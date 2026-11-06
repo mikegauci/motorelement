@@ -34,3 +34,19 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Supabase keep-alive
+
+Vercel calls `/api/cron/heartbeat` daily at 08:00 UTC, as configured in
+`vercel.json`. Each call reads at most one product ID from Supabase to generate
+database activity without modifying data. The route is dynamic so each run
+performs a fresh query.
+
+Set a strong random `CRON_SECRET` in the Vercel project's Production environment
+variables before deploying. Vercel automatically sends it as an
+`Authorization: Bearer <CRON_SECRET>` header. Requests with a missing or incorrect
+secret are rejected.
+
+The endpoint uses the existing `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` variables. Cron jobs become active on a production
+deployment. A failed database query returns HTTP 500 and is logged in Vercel.
