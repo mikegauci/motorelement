@@ -173,25 +173,61 @@ export type Database = {
       }
       order_items: {
         Row: {
+          addons_total: number
+          back_artwork_url: string | null
+          color: string | null
+          customization: NonNullable<Json>
+          designer_priority: boolean
+          download_artwork: boolean
+          front_artwork_url: string | null
           id: string
+          illustration_mode: string
+          include_source_files: boolean
+          line_total: number | null
           order_id: string
           price: number
+          printify_product_id: string | null
+          printify_variant_id: number | null
           product_id: string
           quantity: number
           size: string
         }
         Insert: {
+          addons_total?: number
+          back_artwork_url?: string | null
+          color?: string | null
+          customization?: NonNullable<Json>
+          designer_priority?: boolean
+          download_artwork?: boolean
+          front_artwork_url?: string | null
           id?: string
+          illustration_mode?: string
+          include_source_files?: boolean
+          line_total?: never
           order_id: string
           price: number
+          printify_product_id?: string | null
+          printify_variant_id?: number | null
           product_id: string
           quantity: number
           size: string
         }
         Update: {
+          addons_total?: number
+          back_artwork_url?: string | null
+          color?: string | null
+          customization?: NonNullable<Json>
+          designer_priority?: boolean
+          download_artwork?: boolean
+          front_artwork_url?: string | null
           id?: string
+          illustration_mode?: string
+          include_source_files?: boolean
+          line_total?: never
           order_id?: string
           price?: number
+          printify_product_id?: string | null
+          printify_variant_id?: number | null
           product_id?: string
           quantity?: number
           size?: string
@@ -217,7 +253,7 @@ export type Database = {
         Row: {
           channel: string
           created_at: string
-          customer_id: string
+          customer_id: string | null
           id: string
           printify_order_id: string | null
           status: string
@@ -228,7 +264,7 @@ export type Database = {
         Insert: {
           channel?: string
           created_at?: string
-          customer_id: string
+          customer_id?: string | null
           id?: string
           printify_order_id?: string | null
           status?: string
@@ -239,7 +275,7 @@ export type Database = {
         Update: {
           channel?: string
           created_at?: string
-          customer_id?: string
+          customer_id?: string | null
           id?: string
           printify_order_id?: string | null
           status?: string

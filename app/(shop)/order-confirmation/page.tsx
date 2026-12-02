@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { retrieveCheckoutSession } from "@/lib/stripe/helpers";
 import { Button } from "@/components/ui/Button";
+import { ClearCartOnMount } from "@/components/shop/ClearCartOnMount";
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -53,6 +54,7 @@ export default async function OrderConfirmationPage({
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-24">
+      {session.payment_status === "paid" && <ClearCartOnMount />}
       <div className="text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-ignition/20 text-3xl">
           &#10003;

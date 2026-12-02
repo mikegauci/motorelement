@@ -65,7 +65,7 @@ export default async function AdminOrdersPage() {
                     {order.id.slice(0, 8)}...
                   </td>
                   <td className="py-4 font-mono text-sm text-muted">
-                    {order.customerId.slice(0, 8)}...
+                    {order.customerId ? `${order.customerId.slice(0, 8)}...` : "Guest"}
                   </td>
                   <td className="py-4 font-mono text-sm text-white">
                     {order.items?.length ?? 0}

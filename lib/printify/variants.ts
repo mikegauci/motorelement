@@ -88,6 +88,19 @@ function normalizeSize(size: string): string {
   return trimmed.toUpperCase();
 }
 
+export function resolveExactVariantId(
+  printifyProductId: string,
+  size: string,
+  color?: string
+): number | null {
+  const entry = PRODUCT_VARIANTS[printifyProductId];
+  if (!entry) return null;
+  const colorKey = color?.trim() ? normalizeColor(color, entry.defaultColor) : entry.defaultColor;
+  const colorMap = entry.map[colorKey];
+  if (!colorMap) return null;
+  return lookupSize(colorMap, normalizeSize(size));
+}
+
 function lookupSize(colorMap: Record<string, number>, size: string): number | null {
   if (colorMap[size] != null) return colorMap[size];
   const lower = size.toLowerCase();
@@ -111,24 +124,4 @@ export function resolvePrintifyProductId(
   if (primaryProductId !== MUG_PRODUCT_ID) return primaryProductId;
   const normalized = normalizeColor(color, "white");
   return MUG_COLOR_PRODUCT_IDS[normalized] ?? MUG_PRODUCT_ID;
-}
-
-/**
- * Resolve a Printify variant ID given a product, size, and optional color.
- * Falls back to the product's default color if `color` is omitted or unknown.
- */
-export function resolveVariantIdForProduct(
-  printifyProductId: string,
-  size: string,
-  color?: string
-): number | null {
-  const entry = PRODUCT_VARIANTS[printifyProductId];
-  if (!entry) return null;
-
-  const normalizedColor = normalizeColor(color, entry.defaultColor);
-  const normalizedSize = normalizeSize(size);
-
-  const colorMap = entry.map[normalizedColor] ?? entry.map[entry.defaultColor];
-  if (!colorMap) return null;
-  return lookupSize(colorMap, normalizedSize);
 }

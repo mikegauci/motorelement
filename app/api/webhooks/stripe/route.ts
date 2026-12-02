@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import { getStripe, Stripe } from "@/lib/stripe/client";
 import {
-  createOrder,
+  getOrderById,
+  markOrderPaid,
   updateOrderPrintifyId,
 } from "@/lib/supabase/queries/orders";
 import { getProductById } from "@/lib/supabase/queries/products";
 import { createPrintifyOrder } from "@/lib/printify/helpers";
 import { buildPrintAreas } from "@/lib/printify/printAreas";
-import {
-  resolvePrintifyProductId,
-  resolveVariantIdForProduct,
-} from "@/lib/printify/variants";
 
 export async function POST(request: Request) {
   const body = await request.text();
@@ -38,122 +35,82 @@ export async function POST(request: Request) {
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
-      const customerId = session.metadata?.customerId;
-      const artworkUrl = session.metadata?.artworkUrl;
-      const artworkSide: "front" | "back" =
-        session.metadata?.artworkSide === "back" ? "back" : "front";
-      const textArtworkUrl = session.metadata?.textArtworkUrl;
-      const textArtworkSideRaw = session.metadata?.textArtworkSide;
-      const textArtworkSide: "front" | "back" | null =
-        textArtworkSideRaw === "back" ? "back" : textArtworkSideRaw === "front" ? "front" : null;
+      const orderId = session.metadata?.orderId;
+      if (!orderId) {
+        console.error("[stripe-webhook] Session has no orderId:", session.id);
+        break;
+      }
 
-      const stripeLineItems = await stripe.checkout.sessions.listLineItems(
-        session.id,
-        { expand: ["data.price.product"] }
+      const { data: order, error: orderError } = await getOrderById(orderId);
+      if (!order) {
+        console.error("[stripe-webhook] Order not found:", orderId, orderError);
+        break;
+      }
+
+      const paymentIntentId =
+        typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : session.payment_intent?.id ?? null;
+      await markOrderPaid(order.id, paymentIntentId);
+
+      const shipping = session.collected_information?.shipping_details;
+      const printableItems = (order.items ?? []).filter(
+        (item) =>
+          item.illustrationMode === "ai" &&
+          item.printifyProductId &&
+          item.printifyVariantId &&
+          (item.frontArtworkUrl || item.backArtworkUrl)
       );
 
-      const items = stripeLineItems.data.map((item) => {
-        const product = item.price?.product;
-        const meta =
-          typeof product === "object" && product && "metadata" in product
-            ? (product as { metadata: Record<string, string> }).metadata
-            : {};
-        return {
-          productId: meta.productId ?? "",
-          quantity: item.quantity ?? 1,
-          size: meta.size ?? "default",
-          color: meta.color ?? "",
-          price: item.amount_total,
-        };
-      });
-
-      // 1. Save order in Supabase
-      const { data: supabaseOrder } = await createOrder({
-        customerId: customerId ?? "anonymous",
-        total: session.amount_total ?? 0,
-        stripePaymentId: session.payment_intent as string,
-        stripeSessionId: session.id,
-        channel: "web",
-        items,
-      });
-
-      // 2. Submit to Printify if artwork and shipping address exist
-      const shipping = session.collected_information?.shipping_details;
-      if (artworkUrl && shipping?.address && supabaseOrder) {
+      if (shipping?.address && printableItems.length > 0 && !order.printifyOrderId) {
         try {
           const addr = shipping.address;
           const name = shipping.name ?? "";
           const [firstName, ...lastParts] = name.split(" ");
 
-          // Look up Printify product ID per cart item from Supabase
-          const printifyLineItems = (
-            await Promise.all(
-              items.map(async (item) => {
-                const { data: dbProduct } = await getProductById(item.productId);
-                if (!dbProduct) {
-                  console.warn(`[stripe-webhook] No DB product for id ${item.productId}`);
-                  return null;
-                }
-                const printifyProductId = resolvePrintifyProductId(
-                  dbProduct.printifyBlueprintId,
-                  item.color || undefined
-                );
-                const variantId = resolveVariantIdForProduct(
-                  printifyProductId,
-                  item.size,
-                  item.color || undefined
-                );
-                if (!variantId) {
-                  console.warn(
-                    `[stripe-webhook] No variant for ${printifyProductId} ${item.color} ${item.size}`
-                  );
-                  return null;
-                }
-                return {
-                  product_id: printifyProductId,
-                  variant_id: variantId,
-                  quantity: item.quantity,
-                  print_areas: buildPrintAreas({
-                    productType: dbProduct.type,
-                    artworkUrl,
-                    artworkSide,
-                    textArtworkUrl,
-                    textArtworkSide,
-                    color: item.color || undefined,
-                  }),
-                };
-              })
-            )
-          ).filter(Boolean) as Array<{
-            product_id: string;
-            variant_id: number;
-            quantity: number;
-            print_areas: ReturnType<typeof buildPrintAreas>;
-          }>;
+          const printifyLineItems = await Promise.all(
+            printableItems.map(async (item) => {
+              const { data: dbProduct } = await getProductById(item.productId);
+              const primarySide: "front" | "back" = item.frontArtworkUrl ? "front" : "back";
+              const secondarySide: "front" | "back" | null =
+                primarySide === "front" && item.backArtworkUrl ? "back" : null;
+              return {
+                product_id: item.printifyProductId!,
+                variant_id: item.printifyVariantId!,
+                quantity: item.quantity,
+                print_areas: buildPrintAreas({
+                  productType: dbProduct?.type,
+                  artworkUrl: (item.frontArtworkUrl ?? item.backArtworkUrl)!,
+                  artworkSide: primarySide,
+                  textArtworkUrl: secondarySide ? item.backArtworkUrl : null,
+                  textArtworkSide: secondarySide,
+                  color: item.color,
+                }),
+              };
+            })
+          );
 
-          if (printifyLineItems.length > 0) {
-            const printifyOrder = await createPrintifyOrder({
-              externalId: supabaseOrder.id,
-              lineItems: printifyLineItems,
-              address: {
-                first_name: firstName ?? "",
-                last_name: lastParts.join(" ") || "",
-                email: session.customer_details?.email ?? "",
-                country: addr.country ?? "US",
-                region: addr.state ?? "",
-                address1: addr.line1 ?? "",
-                address2: addr.line2 ?? "",
-                city: addr.city ?? "",
-                zip: addr.postal_code ?? "",
-              },
-            });
+          const printifyOrder = await createPrintifyOrder({
+            externalId: order.id,
+            lineItems: printifyLineItems,
+            address: {
+              first_name: firstName ?? "",
+              last_name: lastParts.join(" ") || "",
+              email: session.customer_details?.email ?? "",
+              country: addr.country ?? "US",
+              region: addr.state ?? "",
+              address1: addr.line1 ?? "",
+              address2: addr.line2 ?? "",
+              city: addr.city ?? "",
+              zip: addr.postal_code ?? "",
+            },
+          });
 
-            await updateOrderPrintifyId(supabaseOrder.id, printifyOrder.id);
-            console.log(
-              "[stripe-webhook] Printify order created:",
-              printifyOrder.id
-            );
-          }
+          await updateOrderPrintifyId(order.id, printifyOrder.id);
+          console.log(
+            "[stripe-webhook] Printify order created:",
+            printifyOrder.id
+          );
         } catch (err) {
           console.error(
             "[stripe-webhook] Printify order failed:",
@@ -162,7 +119,7 @@ export async function POST(request: Request) {
         }
       }
 
-      console.log("[stripe-webhook] checkout.session.completed:", session.id);
+      console.log("[stripe-webhook] checkout.session.completed:", session.id, order.id);
       break;
     }
 
