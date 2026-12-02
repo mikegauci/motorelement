@@ -5,7 +5,7 @@ import {
 } from "@/lib/printify/variants";
 import { getProductById } from "@/lib/supabase/queries/products";
 import type { PendingOrderItemInput } from "@/lib/supabase/queries/orders";
-import { downloadArtworkFeeCents } from "@/lib/shop/downloadArtwork";
+import { downloadArtworkFeeCents, isPrivateDownloadRef } from "@/lib/shop/downloadArtwork";
 import {
   designerPriorityFeeCents,
   designerSourceFilesFeeCents,
@@ -32,7 +32,7 @@ interface CheckoutItemInput {
     includeSourceFiles?: boolean;
     designerPriority?: boolean;
   };
-  downloads?: { full?: string; carOnly?: string; text?: string };
+  downloads?: { full?: string; carOnly?: string };
   thumbnailUrl?: string;
   designer?: {
     artworkSide?: "front" | "back";
@@ -100,6 +100,11 @@ function optionalOwnUrl(value: unknown, field: string): string | undefined {
   if (value == null || value === "") return undefined;
   if (!isOwnStorageUrl(value)) fail(`Invalid ${field}`);
   return value;
+}
+
+function optionalDownloadRef(value: unknown): string | undefined {
+  if (isPrivateDownloadRef(value)) return value;
+  return optionalOwnUrl(value, "download");
 }
 
 function optionalImageRef(value: unknown): string | undefined {
@@ -251,8 +256,7 @@ export async function priceCheckoutItems(
         if (addons.downloadArtwork === true) {
           const downloads = {
             downloadFullUrl: optionalOwnUrl(item.downloads?.full, "download"),
-            downloadCarOnlyUrl: optionalOwnUrl(item.downloads?.carOnly, "download"),
-            downloadTextUrl: optionalOwnUrl(item.downloads?.text, "download"),
+            downloadCarOnlyUrl: optionalDownloadRef(item.downloads?.carOnly),
           };
           if (!downloads.downloadFullUrl && !downloads.downloadCarOnlyUrl) {
             fail("Digital download files are missing. Re-add the item to your cart.");

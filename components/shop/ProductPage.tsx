@@ -274,6 +274,14 @@ export default function ProductPage({
     [mockupPlacement],
   );
 
+  const uploadPrivateDownload = useCallback(async (blob: Blob, filename: string) => {
+    const fd = new FormData();
+    fd.append("file", blob, filename);
+    const res = await fetch("/api/save-download", { method: "POST", body: fd });
+    if (res.ok) return (await res.json()).ref as string;
+    return undefined;
+  }, []);
+
   async function handleAddToCart() {
     if (!selectedVariant || !selectedSizeObj) return;
 
@@ -465,7 +473,6 @@ export default function ProductPage({
     let persistedTextArtworkUrl: string | undefined;
     let persistedDownloadFullUrl: string | undefined;
     let persistedDownloadCarOnlyUrl: string | undefined;
-    let persistedDownloadTextUrl: string | undefined;
     setDownloadExportError(null);
 
     const isOpposite = textPlacement === 'opposite' && !!textOnlyDataUrl;
@@ -556,18 +563,13 @@ export default function ProductPage({
                   printMultiplierOverrides,
                   null,
                 );
-                persistedDownloadCarOnlyUrl = await uploadPng(
+                persistedDownloadCarOnlyUrl = await uploadPrivateDownload(
                   carOnlyBlob,
-                  "download_car_only",
                   "download-car-only.png"
                 );
               } catch (err) {
                 console.error("Failed to save download car-only artwork:", err);
               }
-            }
-
-            if (persistedTextArtworkUrl) {
-              persistedDownloadTextUrl = persistedTextArtworkUrl;
             }
           } else {
             persistedDownloadCarOnlyUrl = printResult;
@@ -612,9 +614,6 @@ export default function ProductPage({
         : {}),
       ...(downloadExportsReady && persistedDownloadCarOnlyUrl
         ? { downloadCarOnlyUrl: persistedDownloadCarOnlyUrl }
-        : {}),
-      ...(downloadExportsReady && persistedDownloadTextUrl
-        ? { downloadTextUrl: persistedDownloadTextUrl }
         : {}),
     });
     setAdded(true);

@@ -66,7 +66,6 @@ function toCheckoutItem(item: CartItem) {
             ? {
                 full: item.downloadFullUrl,
                 carOnly: item.downloadCarOnlyUrl,
-                text: item.downloadTextUrl,
               }
             : undefined,
         }),
