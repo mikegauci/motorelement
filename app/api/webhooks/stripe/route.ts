@@ -47,9 +47,10 @@ function shippingAddressFrom(
 }
 
 async function handleSessionPaid(
-  session: Stripe.Checkout.Session,
+  eventSession: Stripe.Checkout.Session,
   event: Stripe.Event
 ): Promise<void> {
+  const session = await getStripe().checkout.sessions.retrieve(eventSession.id);
   const orderId = session.metadata?.orderId;
   if (!orderId) {
     console.error("[stripe-webhook] Session has no orderId:", session.id);
