@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import { getAllProducts } from "@/lib/supabase/queries/products";
 
 function formatPrice(cents: number) {
@@ -5,6 +6,7 @@ function formatPrice(cents: number) {
 }
 
 export default async function AdminProductsPage() {
+  await requireAdmin();
   const { data: products, error } = await getAllProducts();
 
   return (

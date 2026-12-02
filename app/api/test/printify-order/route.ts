@@ -3,6 +3,7 @@ import {
   createPrintifyOrder,
   getProduct,
 } from "@/lib/printify/helpers";
+import { requireAdminApi } from "@/lib/auth/admin";
 import { getProductById } from "@/lib/supabase/queries/products";
 import { buildPrintAreas } from "@/lib/printify/printAreas";
 import {
@@ -33,6 +34,9 @@ interface TestItem {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdminApi();
+  if (auth.response) return auth.response;
+
   try {
     const { items } = (await request.json()) as { items: TestItem[] };
 

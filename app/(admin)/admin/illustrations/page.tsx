@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import Image from "next/image";
 import { getAllIllustrations } from "@/lib/supabase/queries/illustrations";
 
@@ -9,6 +10,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default async function AdminIllustrationsPage() {
+  await requireAdmin();
   const { data: illustrations, error } = await getAllIllustrations();
 
   return (
