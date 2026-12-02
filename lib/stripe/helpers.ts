@@ -114,10 +114,3 @@ export async function createCheckoutSession({
     { idempotencyKey: `checkout-${orderId}` }
   );
 }
-
-export async function retrieveCheckoutSession(sessionId: string) {
-  const stripe = getStripe();
-  return stripe.checkout.sessions.retrieve(sessionId, {
-    expand: ["line_items"],
-  });
-}

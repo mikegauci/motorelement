@@ -6,6 +6,7 @@ export type OrderStatus =
   | "shipped"
   | "delivered"
   | "cancelled"
+  | "expired"
   | "refunded"
   | "fulfillment_failed";
 
@@ -61,5 +62,19 @@ export interface Order {
   printifyOrderId: string;
   total: number;
   createdAt: string;
+  customerEmail: string | null;
+  shippingAddress: OrderShippingAddress | null;
+  paidAt: string | null;
   items?: OrderItem[];
+}
+
+export interface OrderShippingAddress {
+  name: string;
+  phone?: string | null;
+  line1: string;
+  line2?: string | null;
+  city: string;
+  state?: string | null;
+  postalCode: string;
+  country: string;
 }

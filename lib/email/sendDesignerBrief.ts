@@ -93,7 +93,10 @@ function buildItemHtml(item: DesignerBriefItem, index: number) {
   return parts.join('\n')
 }
 
-export async function sendDesignerBrief(items: DesignerBriefItem[]) {
+export async function sendDesignerBrief(
+  items: DesignerBriefItem[],
+  context: { orderId?: string; customerEmail?: string | null } = {}
+) {
   const to = process.env.DESIGNER_EMAIL
   const from = process.env.EMAIL_FROM || 'Motor Element <onboarding@resend.dev>'
 
@@ -132,13 +135,21 @@ export async function sendDesignerBrief(items: DesignerBriefItem[]) {
   }
 
   const hasPriority = safeItems.some((item) => item.designerPriority)
+  const orderSuffix = context.orderId ? ` — order ${context.orderId.slice(0, 8)}` : ''
   const subject =
     safeItems.length === 1
-      ? `${hasPriority ? 'PRIORITY — ' : ''}Designer illustration brief — ${safeItems[0].productType} (${safeItems[0].color || 'no color'})`
-      : `${hasPriority ? 'PRIORITY — ' : ''}Designer illustration brief — ${safeItems.length} items`
+      ? `${hasPriority ? 'PRIORITY — ' : ''}Designer illustration brief — ${safeItems[0].productType} (${safeItems[0].color || 'no color'})${orderSuffix}`
+      : `${hasPriority ? 'PRIORITY — ' : ''}Designer illustration brief — ${safeItems.length} items${orderSuffix}`
+
+  const orderHeader = context.orderId
+    ? `<p><strong>Order:</strong> ${escapeHtml(context.orderId)}${
+        context.customerEmail ? ` · <strong>Customer:</strong> ${escapeHtml(context.customerEmail)}` : ''
+      }</p><hr style="margin:24px 0;border:none;border-top:1px solid #ddd;" />`
+    : ''
 
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.5;color:#111;">
+      ${orderHeader}
       ${safeItems.map((item, i) => buildItemHtml(item, i)).join('<hr style="margin:24px 0;border:none;border-top:1px solid #ddd;" />')}
     </div>
   `
