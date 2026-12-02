@@ -13,14 +13,25 @@ import {
   applyPrintifyEvent,
   type PrintifyEventOutcome,
 } from "@/lib/orders/applyPrintifyEvent";
+import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
+import type { OrderEmailType } from "@/lib/email/templates/orderEmails";
+import type { OrderStatus } from "@/types/order";
 
 export const runtime = "nodejs";
+
+const STATUS_EMAILS: Partial<Record<OrderStatus, OrderEmailType>> = {
+  shipped: "order_shipped",
+  delivered: "order_delivered",
+  fulfillment_failed: "fulfillment_problem",
+};
 
 async function onOrderStatusChanged(outcome: PrintifyEventOutcome) {
   if (!outcome.orderId || !outcome.statusChange) return;
   console.log(
     `[printify-webhook] Order ${outcome.orderId} ${outcome.statusChange.from} → ${outcome.statusChange.to}`
   );
+  const emailType = STATUS_EMAILS[outcome.statusChange.to];
+  if (emailType) await sendOrderEmail(outcome.orderId, emailType);
 }
 
 export async function POST(request: Request) {

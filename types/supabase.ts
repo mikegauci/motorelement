@@ -171,6 +171,56 @@ export type Database = {
           },
         ]
       }
+      order_emails: {
+        Row: {
+          attempts: number
+          created_at: string
+          error: string | null
+          id: string
+          order_id: string
+          recipient: string
+          resend_id: string | null
+          sent_at: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          id?: string
+          order_id: string
+          recipient: string
+          resend_id?: string | null
+          sent_at?: string | null
+          status?: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          id?: string
+          order_id?: string
+          recipient?: string
+          resend_id?: string | null
+          sent_at?: string | null
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_emails_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_events: {
         Row: {
           created_at: string

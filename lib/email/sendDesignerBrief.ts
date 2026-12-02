@@ -1,4 +1,5 @@
 import { getResend } from './resend'
+import { emailFrom } from './layout'
 import { isRealBackgroundUrl } from '@/components/shop/customizer/constants'
 import { sanitizeBriefImageUrl } from './safeImageUrl'
 
@@ -98,7 +99,7 @@ export async function sendDesignerBrief(
   context: { orderId?: string; customerEmail?: string | null } = {}
 ) {
   const to = process.env.DESIGNER_EMAIL
-  const from = process.env.EMAIL_FROM || 'Motor Element <onboarding@resend.dev>'
+  const from = emailFrom()
 
   const safeItems = items.map((item) => {
     const customerPhotoUrl = sanitizeBriefImageUrl(item.customerPhotoUrl)

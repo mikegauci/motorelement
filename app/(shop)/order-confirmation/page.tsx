@@ -6,8 +6,8 @@ import { ClearCartOnMount } from "@/components/shop/ClearCartOnMount";
 import { RefreshWhilePending } from "@/components/shop/RefreshWhilePending";
 import { getOrderByStripeSessionId } from "@/lib/supabase/queries/orders";
 import { getProductsByIds } from "@/lib/supabase/queries/products";
-import { DOWNLOAD_ARTWORK_LABEL } from "@/lib/shop/downloadArtwork";
-import type { Order, OrderItem, OrderStatus } from "@/types/order";
+import { DOWNLOAD_ARTWORK_LABEL, orderItemDownloadLinks } from "@/lib/shop/downloadArtwork";
+import type { Order, OrderStatus } from "@/types/order";
 
 const SESSION_ID_PATTERN = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
 
@@ -22,22 +22,6 @@ const PAID_STATUSES: OrderStatus[] = [
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
-}
-
-function withDownloadName(url: string, filename: string) {
-  const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}download=${encodeURIComponent(filename)}`;
-}
-
-function downloadLinks(item: OrderItem, index: number) {
-  if (!item.downloadArtwork) return [];
-  const c = item.customization ?? {};
-  const prefix = `motor-element-${index + 1}`;
-  return [
-    c.downloadFullUrl && { label: "Full design", url: withDownloadName(c.downloadFullUrl, `${prefix}-full.png`) },
-    c.downloadCarOnlyUrl && { label: "Car only", url: withDownloadName(c.downloadCarOnlyUrl, `${prefix}-car.png`) },
-    c.downloadTextUrl && { label: "Text layer", url: withDownloadName(c.downloadTextUrl, `${prefix}-text.png`) },
-  ].filter((link): link is { label: string; url: string } => Boolean(link));
 }
 
 function Shell({
@@ -150,7 +134,7 @@ export default async function OrderConfirmationPage({
 
         <div className="mt-6 divide-y divide-border">
           {items.map((item, index) => {
-            const links = isPaid ? downloadLinks(item, index) : [];
+            const links = isPaid ? orderItemDownloadLinks(item, index) : [];
             const label = [
               names.get(item.productId) ?? "Item",
               item.color,

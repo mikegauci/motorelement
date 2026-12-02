@@ -1,0 +1,351 @@
+import {
+  button,
+  detailsTable,
+  escapeHtml,
+  formatPrice,
+  link,
+  mutedParagraph,
+  paragraph,
+  renderLayout,
+  sectionHeading,
+} from '../layout'
+import type { OrderShippingAddress } from '@/types/order'
+
+export type OrderEmailType =
+  | 'order_confirmation'
+  | 'designer_order_received'
+  | 'order_shipped'
+  | 'order_delivered'
+  | 'order_refunded'
+  | 'fulfillment_problem'
+
+export interface OrderEmailItem {
+  name: string
+  size: string
+  color: string | null
+  quantity: number
+  lineTotal: number
+  thumbnailUrl: string | null
+  designer: boolean
+  designerPriority: boolean
+  downloads: Array<{ label: string; url: string }>
+}
+
+export interface OrderEmailData {
+  orderId: string
+  customerName: string | null
+  total: number
+  items: OrderEmailItem[]
+  shippingAddress: OrderShippingAddress | null
+  orderUrl: string | null
+  tracking: { carrier: string | null; number: string | null; url: string | null } | null
+  refundAmount: number | null
+}
+
+interface RenderedEmail {
+  subject: string
+  html: string
+  text: string
+}
+
+function orderNumber(orderId: string) {
+  return orderId.slice(0, 8).toUpperCase()
+}
+
+function greeting(data: OrderEmailData) {
+  const first = data.customerName?.trim().split(/\s+/)[0]
+  return first ? `Hi ${first},` : 'Hi there,'
+}
+
+function itemMeta(item: OrderEmailItem) {
+  return [item.size, item.color, item.quantity > 1 ? `Qty ${item.quantity}` : null]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function itemRowHtml(item: OrderEmailItem, withDownloads: boolean) {
+  const thumb = item.thumbnailUrl
+    ? `<img src="${escapeHtml(item.thumbnailUrl)}" width="88" height="88" alt="${escapeHtml(item.name)}" style="display:block;width:88px;height:88px;object-fit:cover;border-radius:6px;border:1px solid #E5E7EB;background:#F3F4F6;" />`
+    : `<div style="width:88px;height:88px;border-radius:6px;background:#F3F4F6;border:1px solid #E5E7EB;"></div>`
+  const designerNote = item.designer
+    ? `<div style="margin-top:4px;font-size:12px;color:#DC2626;">Hand-illustrated by our designer${item.designerPriority ? ' · priority' : ''}</div>`
+    : ''
+  const downloads =
+    withDownloads && item.downloads.length
+      ? `<div style="margin-top:8px;font-size:13px;">HQ artwork: ${item.downloads
+          .map((d) => link(d.label, d.url))
+          .join(' · ')}</div>`
+      : ''
+  return `<tr>
+<td style="padding:12px 16px 12px 0;vertical-align:top;width:88px;">${thumb}</td>
+<td style="padding:12px 0;vertical-align:top;">
+<div style="font-size:15px;font-weight:600;color:#0A0A0A;">${escapeHtml(item.name)}</div>
+<div style="margin-top:2px;font-size:13px;color:#6B7280;">${escapeHtml(itemMeta(item))}</div>
+${designerNote}${downloads}
+</td>
+<td style="padding:12px 0 12px 12px;vertical-align:top;text-align:right;font-size:14px;color:#1A1A1A;white-space:nowrap;">${formatPrice(item.lineTotal)}</td>
+</tr>`
+}
+
+function itemsHtml(data: OrderEmailData, withDownloads: boolean, withTotal: boolean) {
+  const rows = data.items.map((item) => itemRowHtml(item, withDownloads)).join('')
+  const total = withTotal
+    ? `<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#0A0A0A;">Total</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;font-weight:600;color:#0A0A0A;">${formatPrice(data.total)}</td></tr>`
+    : ''
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${rows}${total}</table>`
+}
+
+function addressLines(address: OrderShippingAddress) {
+  return [
+    address.name,
+    address.line1,
+    address.line2,
+    [address.city, address.state, address.postalCode].filter(Boolean).join(', '),
+    address.country,
+  ].filter((line): line is string => Boolean(line && line.trim()))
+}
+
+function addressHtml(address: OrderShippingAddress | null) {
+  if (!address) return ''
+  return `${sectionHeading('Shipping to')}<p style="margin:0;font-size:14px;line-height:1.6;color:#1A1A1A;">${addressLines(address)
+    .map(escapeHtml)
+    .join('<br />')}</p>`
+}
+
+function itemsText(data: OrderEmailData, withDownloads: boolean, withTotal: boolean) {
+  const lines: string[] = []
+  for (const item of data.items) {
+    lines.push(`- ${item.name} (${itemMeta(item)}) ${formatPrice(item.lineTotal)}`)
+    if (item.designer) lines.push(`  Hand-illustrated by our designer${item.designerPriority ? ' (priority)' : ''}`)
+    if (withDownloads) {
+      for (const d of item.downloads) lines.push(`  HQ artwork, ${d.label}: ${d.url}`)
+    }
+  }
+  if (withTotal) lines.push(`Total: ${formatPrice(data.total)}`)
+  return lines.join('\n')
+}
+
+function addressText(address: OrderShippingAddress | null) {
+  return address ? `Shipping to:\n${addressLines(address).join('\n')}` : ''
+}
+
+function trackingRows(data: OrderEmailData): Array<[string, string]> {
+  const t = data.tracking
+  if (!t) return []
+  const rows: Array<[string, string]> = []
+  if (t.carrier) rows.push(['Carrier', escapeHtml(t.carrier)])
+  if (t.number) rows.push(['Tracking number', t.url ? link(t.number, t.url) : escapeHtml(t.number)])
+  return rows
+}
+
+function orderButton(data: OrderEmailData) {
+  return data.orderUrl ? button('View your order', data.orderUrl) : ''
+}
+
+function joinText(parts: Array<string | null | false | undefined>) {
+  return parts.filter(Boolean).join('\n\n')
+}
+
+function signOff() {
+  return 'Motor Element'
+}
+
+function confirmation(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const hasDownloads = data.items.some((item) => item.downloads.length > 0)
+  const intro = "Thanks for your order. We've received your payment and your custom piece is being prepared for print. We'll email you again with tracking as soon as it ships."
+  const downloadNote = hasDownloads
+    ? 'Your high-resolution artwork files are ready. Download them from the links below.'
+    : null
+  const html = renderLayout({
+    preheader: `Order ${number} confirmed. We'll email tracking when it ships.`,
+    eyebrow: `Order ${number}`,
+    heading: 'Your order is confirmed',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      downloadNote ? paragraph(downloadNote) : '',
+      orderButton(data),
+      sectionHeading('Order summary'),
+      itemsHtml(data, true, true),
+      addressHtml(data.shippingAddress),
+    ].join(''),
+  })
+  const text = joinText([
+    greeting(data),
+    intro,
+    downloadNote,
+    `Order ${number}`,
+    itemsText(data, true, true),
+    addressText(data.shippingAddress),
+    data.orderUrl && `View your order: ${data.orderUrl}`,
+    `Questions? Just reply to this email.\n${signOff()}`,
+  ])
+  return { subject: `Order confirmed: ${number}`, html, text }
+}
+
+function designerReceived(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const priority = data.items.some((item) => item.designer && item.designerPriority)
+  const turnaround = priority
+    ? 'You chose priority, so our designer will have your illustration ready within 24 hours.'
+    : 'Our designer usually completes illustrations within 1 to 3 days.'
+  const intro = "Thanks for your order. We've received your payment and your car photo, and our designer is starting on your hand-made illustration."
+  const next = "Once the artwork is finished we'll send your order to print, and you'll get another email with tracking when it ships."
+  const html = renderLayout({
+    preheader: `Order ${number} received. Your illustration is in the works.`,
+    eyebrow: `Order ${number}`,
+    heading: 'Your designer order is in',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      paragraph(turnaround),
+      paragraph(next),
+      orderButton(data),
+      sectionHeading('Order summary'),
+      itemsHtml(data, true, true),
+      addressHtml(data.shippingAddress),
+    ].join(''),
+  })
+  const text = joinText([
+    greeting(data),
+    intro,
+    turnaround,
+    next,
+    `Order ${number}`,
+    itemsText(data, true, true),
+    addressText(data.shippingAddress),
+    data.orderUrl && `View your order: ${data.orderUrl}`,
+    `Questions? Just reply to this email.\n${signOff()}`,
+  ])
+  return { subject: `We've received your designer order: ${number}`, html, text }
+}
+
+function shipped(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const intro = 'Good news: your order has left the print shop and is on its way to you.'
+  const rows = trackingRows(data)
+  const trackUrl = data.tracking?.url ?? null
+  const html = renderLayout({
+    preheader: `Order ${number} has shipped${data.tracking?.carrier ? ` with ${data.tracking.carrier}` : ''}.`,
+    eyebrow: `Order ${number}`,
+    heading: 'Your order has shipped',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      rows.length ? detailsTable(rows) : '',
+      trackUrl ? `<div style="margin-top:16px;">${button('Track your parcel', trackUrl)}</div>` : '',
+      mutedParagraph('Tracking can take up to 24 hours to show the first update.'),
+      sectionHeading("What's in the box"),
+      itemsHtml(data, false, false),
+      addressHtml(data.shippingAddress),
+    ].join(''),
+  })
+  const text = joinText([
+    greeting(data),
+    intro,
+    [
+      data.tracking?.carrier && `Carrier: ${data.tracking.carrier}`,
+      data.tracking?.number && `Tracking number: ${data.tracking.number}`,
+      trackUrl && `Track your parcel: ${trackUrl}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    'Tracking can take up to 24 hours to show the first update.',
+    itemsText(data, false, false),
+    addressText(data.shippingAddress),
+    `Questions? Just reply to this email.\n${signOff()}`,
+  ])
+  return { subject: `Your order ${number} has shipped`, html, text }
+}
+
+function delivered(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const intro = 'Your order has been delivered. We hope it looks great and that you enjoy wearing it.'
+  const issue = "If anything isn't right with your order, reply to this email within 30 days and we'll sort it out."
+  const html = renderLayout({
+    preheader: `Order ${number} has been delivered.`,
+    eyebrow: `Order ${number}`,
+    heading: 'Your order has arrived',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      paragraph(issue),
+      sectionHeading('Delivered'),
+      itemsHtml(data, false, false),
+    ].join(''),
+  })
+  const text = joinText([greeting(data), intro, issue, itemsText(data, false, false), signOff()])
+  return { subject: `Your order ${number} has been delivered`, html, text }
+}
+
+function refunded(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const amount = formatPrice(data.refundAmount ?? data.total)
+  const intro = `We've refunded ${amount} for order ${number} to your original payment method.`
+  const timing = 'Refunds usually appear within 5 to 10 business days, depending on your bank.'
+  const html = renderLayout({
+    preheader: `${amount} refunded for order ${number}.`,
+    eyebrow: `Order ${number}`,
+    heading: 'Your refund is on its way',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      paragraph(timing),
+      detailsTable([
+        ['Order', escapeHtml(number)],
+        ['Refunded', escapeHtml(amount)],
+      ]),
+    ].join(''),
+  })
+  const text = joinText([
+    greeting(data),
+    intro,
+    timing,
+    `Questions? Just reply to this email.\n${signOff()}`,
+  ])
+  return { subject: `Refund issued for order ${number}`, html, text }
+}
+
+function fulfillmentProblem(data: OrderEmailData): RenderedEmail {
+  const number = orderNumber(data.orderId)
+  const intro = "We've hit a problem producing your order, and our print partner can't complete it as it stands."
+  const next = "We're looking into it now and will contact you shortly with your options, including a full refund if you'd prefer. You don't need to do anything yet."
+  const html = renderLayout({
+    preheader: `An update on order ${number}.`,
+    eyebrow: `Order ${number}`,
+    heading: 'An update on your order',
+    bodyHtml: [
+      paragraph(greeting(data)),
+      paragraph(intro),
+      paragraph(next),
+      paragraph('Sorry for the delay. You can reply to this email at any time.'),
+      sectionHeading('Order summary'),
+      itemsHtml(data, false, true),
+    ].join(''),
+  })
+  const text = joinText([
+    greeting(data),
+    intro,
+    next,
+    'Sorry for the delay. You can reply to this email at any time.',
+    itemsText(data, false, true),
+    signOff(),
+  ])
+  return { subject: `An update on your order ${number}`, html, text }
+}
+
+const RENDERERS: Record<OrderEmailType, (data: OrderEmailData) => RenderedEmail> = {
+  order_confirmation: confirmation,
+  designer_order_received: designerReceived,
+  order_shipped: shipped,
+  order_delivered: delivered,
+  order_refunded: refunded,
+  fulfillment_problem: fulfillmentProblem,
+}
+
+export const ORDER_EMAIL_TYPES = Object.keys(RENDERERS) as OrderEmailType[]
+
+export function renderOrderEmail(type: OrderEmailType, data: OrderEmailData): RenderedEmail {
+  return RENDERERS[type](data)
+}
