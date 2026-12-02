@@ -4,7 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminUser } from "@/lib/auth/roles";
 
-async function getSessionUser() {
+export async function getSessionUser() {
   const supabase = await createClient();
   const {
     data: { user },

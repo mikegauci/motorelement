@@ -1,5 +1,13 @@
 import sharp from 'sharp'
-import { parseDataUrlToBuffer } from '@/lib/api/fal'
+import { enforceRateLimits, ipRule } from '@/lib/api/rateLimit'
+import {
+  checkImageBuffer,
+  checkImageDataUrl,
+  imageError,
+  isTrustedImageUrl,
+  readBodyWithLimit,
+  readJsonBody,
+} from '@/lib/api/imageInput'
 import { computeAlphaBoundsRaw, regionCoversFullImage } from '@/lib/image/alphaBounds'
 
 const WHITE_THRESHOLD = 248
@@ -8,6 +16,10 @@ const FRINGE_ITERATIONS = 3
 const MATTING_BAND_PX = 3
 const MATTING_ALPHA_OPAQUE = 0.96
 const MATTING_ALPHA_CLEAR = 0.05
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024
+const MAX_BODY_BYTES = 21 * 1024 * 1024
+const MAX_INPUT_PIXELS = 40_000_000
+const PROCESSABLE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 
 /** True if RGB reads as flat background white (before alpha is cleared). */
 function isNearWhite(out: Buffer, i: number): boolean {
@@ -322,37 +334,51 @@ function removeOutsideDetectedCircle(
 }
 
 export async function POST(request: Request) {
+  const limited = await enforceRateLimits([
+    ipRule(request, 'approve-transparent', 40, 10 * 60),
+  ])
+  if (limited) return limited
+
   let buffer: Buffer
   let mode = 'default'
   let circleInsetPx = 0
   try {
-    const body = (await request.json()) as Record<string, unknown>
+    const parsed = await readJsonBody(request, MAX_BODY_BYTES)
+    if (parsed.response) return parsed.response
+    const body = parsed.data
     const { imageUrl, imageBase64 } = body
     if (typeof body?.mode === 'string' && body.mode.trim()) {
       mode = body.mode.trim()
     }
     if (typeof body?.circleInsetPx === 'number' && Number.isFinite(body.circleInsetPx)) {
-      circleInsetPx = Math.max(0, Math.round(body.circleInsetPx))
+      circleInsetPx = Math.min(200, Math.max(0, Math.round(body.circleInsetPx)))
     }
 
     if (imageBase64 && typeof imageBase64 === 'string') {
-      const parsed = parseDataUrlToBuffer(imageBase64)
-      if (!parsed) {
-        return Response.json({ error: 'Invalid imageBase64 data URL' }, { status: 400 })
-      }
-      buffer = parsed
+      const check = checkImageDataUrl(imageBase64, MAX_IMAGE_BYTES, PROCESSABLE_MIME_TYPES)
+      if (!check.ok) return imageError(check, 'imageBase64')
+      buffer = check.buffer
     } else if (imageUrl && typeof imageUrl === 'string') {
-      if (!/^https?:\/\//i.test(imageUrl)) {
-        return Response.json({ error: 'imageUrl must be http(s)' }, { status: 400 })
+      if (!isTrustedImageUrl(imageUrl)) {
+        return Response.json(
+          { error: 'imageUrl must point to fal.ai or Motor Element storage', code: 'UNTRUSTED_IMAGE_HOST' },
+          { status: 400 }
+        )
       }
-      const res = await fetch(imageUrl)
+      const res = await fetch(imageUrl, { redirect: 'error', signal: AbortSignal.timeout(20000) })
       if (!res.ok) {
         return Response.json(
           { error: `Failed to fetch image: ${res.status}` },
           { status: 502 }
         )
       }
-      buffer = Buffer.from(await res.arrayBuffer())
+      const fetched = await readBodyWithLimit(res, MAX_IMAGE_BYTES)
+      if (!fetched) {
+        return Response.json({ error: 'Image too large (max 15 MB)', code: 'PAYLOAD_TOO_LARGE' }, { status: 413 })
+      }
+      const check = checkImageBuffer(fetched, MAX_IMAGE_BYTES, PROCESSABLE_MIME_TYPES)
+      if (!check.ok) return imageError(check, 'imageUrl')
+      buffer = check.buffer
     } else {
       return Response.json(
         { error: 'Provide imageUrl (https) or imageBase64 (data URL)' },
@@ -360,7 +386,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data, info } = await sharp(buffer)
+    const { data, info } = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS })
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })

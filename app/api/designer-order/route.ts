@@ -2,12 +2,15 @@ import { NextResponse } from 'next/server'
 import { sendDesignerBrief, type DesignerBriefItem } from '@/lib/email/sendDesignerBrief'
 import { isRealBackgroundUrl } from '@/components/shop/customizer/constants'
 import { sanitizeBriefImageUrl } from '@/lib/email/safeImageUrl'
-import { clientIp, isSameOriginRequest, rateLimit } from '@/lib/api/rateLimit'
+import { enforceRateLimits, ipRule, isSameOriginRequest } from '@/lib/api/rateLimit'
+import { readJsonBody } from '@/lib/api/imageInput'
 
 export const runtime = 'nodejs'
 
 const RATE_LIMIT = 8
-const RATE_WINDOW_MS = 15 * 60 * 1000
+const RATE_WINDOW_SEC = 15 * 60
+const MAX_BODY_BYTES = 256 * 1024
+const MAX_ITEMS = 20
 
 interface DesignerOrderItem {
   productId: string
@@ -38,19 +41,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    const ip = clientIp(request)
-    const limited = rateLimit(`designer-order:${ip}`, RATE_LIMIT, RATE_WINDOW_MS)
-    if (!limited.ok) {
-      return NextResponse.json(
-        { error: 'Too many designer requests. Please try again later.' },
-        {
-          status: 429,
-          headers: { 'Retry-After': String(limited.retryAfterSec) },
-        }
-      )
-    }
+    const limited = await enforceRateLimits([
+      ipRule(request, 'designer-order', RATE_LIMIT, RATE_WINDOW_SEC, 'Too many designer requests. Please try again later.'),
+    ])
+    if (limited) return limited
 
-    const { items } = (await request.json()) as { items: DesignerOrderItem[] }
+    const parsed = await readJsonBody<{ items: DesignerOrderItem[] }>(request, MAX_BODY_BYTES)
+    if (parsed.response) return parsed.response
+    const items = parsed.data?.items
+
+    if (Array.isArray(items) && items.length > MAX_ITEMS) {
+      return NextResponse.json({ error: `Too many items (max ${MAX_ITEMS})` }, { status: 400 })
+    }
 
     console.log('[designer-order] received', {
       totalItems: items?.length ?? 0,
