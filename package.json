@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "knip": "knip"
+    "knip": "knip",
+    "printify:webhooks": "jiti scripts/printify-register-webhooks.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^18",
     "eslint": "^8",
     "eslint-config-next": "14.2.35",
+    "jiti": "^1.21.7",
     "knip": "^6.4.1",
     "postcss": "^8",
     "postcss-load-config": "^6.0.1",

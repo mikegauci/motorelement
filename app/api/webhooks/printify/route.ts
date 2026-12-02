@@ -1,96 +1,92 @@
 import { NextResponse } from "next/server";
 import {
-  getOrderByPrintifyId,
-  updateOrderStatus,
-} from "@/lib/supabase/queries/orders";
-import type { OrderStatus } from "@/types/order";
+  parsePrintifyEvent,
+  toIsoTimestamp,
+  verifyPrintifySignature,
+} from "@/lib/printify/webhook";
+import {
+  claimPrintifyEvent,
+  completePrintifyEvent,
+  releasePrintifyEvent,
+} from "@/lib/printify/webhookEvents";
+import {
+  applyPrintifyEvent,
+  type PrintifyEventOutcome,
+} from "@/lib/orders/applyPrintifyEvent";
 
-interface PrintifyWebhookPayload {
-  id: string;
-  type: string;
-  data: {
-    shop_id?: number;
-    status?: string;
-    shipped_at?: string;
-    carrier?: {
-      code: string;
-      tracking_number: string;
-    };
-  };
+export const runtime = "nodejs";
+
+async function onOrderStatusChanged(outcome: PrintifyEventOutcome) {
+  if (!outcome.orderId || !outcome.statusChange) return;
+  console.log(
+    `[printify-webhook] Order ${outcome.orderId} ${outcome.statusChange.from} → ${outcome.statusChange.to}`
+  );
 }
 
-const STATUS_MAP: Record<string, OrderStatus> = {
-  "in-production": "in_production",
-  "shipping": "shipped",
-  "delivered": "delivered",
-  "canceled": "cancelled",
-};
-
 export async function POST(request: Request) {
-  let payload: PrintifyWebhookPayload;
+  const secret = process.env.PRINTIFY_WEBHOOK_SECRET;
+  if (!secret) {
+    console.error("[printify-webhook] PRINTIFY_WEBHOOK_SECRET is not set");
+    return NextResponse.json({ error: "Webhook not configured" }, { status: 500 });
+  }
+
+  const rawBody = await request.text();
+  if (!verifyPrintifySignature(rawBody, request.headers.get("x-pfy-signature"), secret)) {
+    console.error("[printify-webhook] Signature verification failed");
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
+
+  const event = parsePrintifyEvent(rawBody);
+  if (!event) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+
+  const shopId = event.resource.data?.shop_id;
+  if (shopId !== undefined && String(shopId) !== process.env.PRINTIFY_SHOP_ID) {
+    console.warn("[printify-webhook] Ignoring event for another shop", event.id, event.type);
+    return NextResponse.json({ received: true, ignored: "shop" });
+  }
+
+  if (event.resource.type !== "order" || !event.type.startsWith("order:")) {
+    console.log("[printify-webhook] Ignoring event", event.type);
+    return NextResponse.json({ received: true, ignored: "type" });
+  }
+
+  let claim;
   try {
-    payload = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    claim = await claimPrintifyEvent({
+      id: event.id,
+      type: event.type,
+      printifyOrderId: event.resource.id,
+      createdAt: toIsoTimestamp(event.created_at),
+    });
+  } catch (err) {
+    console.error("[printify-webhook] claim failed", event.id, err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Temporarily unavailable" }, { status: 500 });
   }
 
-  const { id: printifyOrderId, type: eventType, data } = payload;
-  console.log(`[printify-webhook] ${eventType} for order ${printifyOrderId}`);
-
-  switch (eventType) {
-    case "order:updated": {
-      if (data.status) {
-        const mappedStatus = STATUS_MAP[data.status];
-        if (mappedStatus) {
-          const { data: order } =
-            await getOrderByPrintifyId(printifyOrderId);
-          if (order) {
-            await updateOrderStatus(order.id, mappedStatus);
-            console.log(
-              `[printify-webhook] Updated order ${order.id} to ${mappedStatus}`
-            );
-          }
-        }
-      }
-      break;
-    }
-
-    case "order:sent-to-production": {
-      const { data: order } = await getOrderByPrintifyId(printifyOrderId);
-      if (order) {
-        await updateOrderStatus(order.id, "in_production");
-        console.log(
-          `[printify-webhook] Order ${order.id} sent to production`
-        );
-      }
-      break;
-    }
-
-    case "order:shipment:created": {
-      const { data: order } = await getOrderByPrintifyId(printifyOrderId);
-      if (order) {
-        await updateOrderStatus(order.id, "shipped");
-        console.log(
-          `[printify-webhook] Order ${order.id} shipped via ${data.carrier?.code ?? "unknown"}, tracking: ${data.carrier?.tracking_number ?? "none"}`
-        );
-      }
-      break;
-    }
-
-    case "order:shipment:delivered": {
-      const { data: order } = await getOrderByPrintifyId(printifyOrderId);
-      if (order) {
-        await updateOrderStatus(order.id, "delivered");
-        console.log(
-          `[printify-webhook] Order ${order.id} delivered`
-        );
-      }
-      break;
-    }
-
-    default:
-      console.log(`[printify-webhook] Unhandled event: ${eventType}`);
+  if (claim === "duplicate") {
+    return NextResponse.json({ received: true, duplicate: true });
+  }
+  if (claim === "in_progress") {
+    return NextResponse.json({ error: "Event is being processed" }, { status: 409 });
   }
 
-  return NextResponse.json({ received: true });
+  let outcome: PrintifyEventOutcome;
+  try {
+    outcome = await applyPrintifyEvent(event);
+  } catch (err) {
+    console.error(
+      "[printify-webhook] handler failed, Printify will retry",
+      event.id,
+      event.type,
+      err instanceof Error ? err.message : err
+    );
+    await releasePrintifyEvent(event.id);
+    return NextResponse.json({ error: "Processing failed" }, { status: 500 });
+  }
+
+  await completePrintifyEvent(event.id);
+  await onOrderStatusChanged(outcome);
+  return NextResponse.json({ received: true, matched: !!outcome.orderId });
 }
