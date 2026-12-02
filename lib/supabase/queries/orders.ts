@@ -1,32 +1,22 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
+import type { Database, Json } from "@/types/supabase";
 import type {
+  IllustrationMode,
   Order,
   OrderChannel,
   OrderItem,
+  OrderItemCustomization,
   OrderStatus,
 } from "@/types/order";
 import type { QueryResult } from "./types";
 
-function toOrder(row: {
-  id: string;
-  customer_id: string;
-  status: string;
-  channel: string;
-  stripe_payment_id: string | null;
-  stripe_session_id: string | null;
-  printify_order_id: string | null;
-  total: number;
-  created_at: string;
-  order_items?: Array<{
-    id: string;
-    order_id: string;
-    product_id: string;
-    quantity: number;
-    size: string;
-    price: number;
-  }>;
-}): Order {
+type OrderItemRow = Database["public"]["Tables"]["order_items"]["Row"];
+type OrderRow = Database["public"]["Tables"]["orders"]["Row"] & {
+  order_items?: OrderItemRow[];
+};
+
+function toOrder(row: OrderRow): Order {
   return {
     id: row.id,
     customerId: row.customer_id,
@@ -41,21 +31,26 @@ function toOrder(row: {
   };
 }
 
-function toOrderItem(row: {
-  id: string;
-  order_id: string;
-  product_id: string;
-  quantity: number;
-  size: string;
-  price: number;
-}): OrderItem {
+function toOrderItem(row: OrderItemRow): OrderItem {
   return {
     id: row.id,
     orderId: row.order_id,
     productId: row.product_id,
     quantity: row.quantity,
     size: row.size,
+    color: row.color,
     price: row.price,
+    addonsTotal: row.addons_total,
+    lineTotal: row.line_total ?? row.price * row.quantity + row.addons_total,
+    printifyProductId: row.printify_product_id,
+    printifyVariantId: row.printify_variant_id,
+    illustrationMode: row.illustration_mode as IllustrationMode,
+    frontArtworkUrl: row.front_artwork_url,
+    backArtworkUrl: row.back_artwork_url,
+    downloadArtwork: row.download_artwork,
+    includeSourceFiles: row.include_source_files,
+    designerPriority: row.designer_priority,
+    customization: row.customization as OrderItemCustomization,
   };
 }
 
@@ -90,58 +85,116 @@ export async function getOrdersByCustomer(
   return { data: data.map(toOrder), error: null };
 }
 
-export async function createOrder(order: {
-  customerId: string;
+export type PendingOrderItemInput = {
+  productId: string;
+  quantity: number;
+  size: string;
+  color: string | null;
+  price: number;
+  addonsTotal: number;
+  printifyProductId: string;
+  printifyVariantId: number;
+  illustrationMode: IllustrationMode;
+  frontArtworkUrl: string | null;
+  backArtworkUrl: string | null;
+  downloadArtwork: boolean;
+  includeSourceFiles: boolean;
+  designerPriority: boolean;
+  customization: OrderItemCustomization;
+};
+
+export async function createPendingOrder(order: {
   total: number;
-  stripePaymentId?: string;
-  stripeSessionId?: string;
-  channel?: OrderChannel;
-  items: Array<{
-    productId: string;
-    quantity: number;
-    size: string;
-    price: number;
-  }>;
-}): Promise<QueryResult<Order>> {
+  channel: OrderChannel;
+  items: PendingOrderItemInput[];
+}): Promise<QueryResult<{ id: string }>> {
   const supabase = requireServiceClient();
 
   const { data: orderRow, error: orderError } = await supabase
     .from("orders")
-    .insert({
-      customer_id: order.customerId,
-      total: order.total,
-      ...(order.stripePaymentId && {
-        stripe_payment_id: order.stripePaymentId,
-      }),
-      ...(order.stripeSessionId && {
-        stripe_session_id: order.stripeSessionId,
-      }),
-      ...(order.channel && { channel: order.channel }),
-    })
-    .select()
+    .insert({ total: order.total, channel: order.channel, status: "pending" })
+    .select("id")
     .single();
 
   if (orderError) {
     return { data: null, error: orderError.message };
   }
 
-  const itemInserts = order.items.map((item) => ({
-    order_id: orderRow.id,
-    product_id: item.productId,
-    quantity: item.quantity,
-    size: item.size,
-    price: item.price,
-  }));
-
-  const { error: itemsError } = await supabase
-    .from("order_items")
-    .insert(itemInserts);
+  const { error: itemsError } = await supabase.from("order_items").insert(
+    order.items.map((item) => ({
+      order_id: orderRow.id,
+      product_id: item.productId,
+      quantity: item.quantity,
+      size: item.size,
+      color: item.color,
+      price: item.price,
+      addons_total: item.addonsTotal,
+      printify_product_id: item.printifyProductId,
+      printify_variant_id: item.printifyVariantId,
+      illustration_mode: item.illustrationMode,
+      front_artwork_url: item.frontArtworkUrl,
+      back_artwork_url: item.backArtworkUrl,
+      download_artwork: item.downloadArtwork,
+      include_source_files: item.includeSourceFiles,
+      designer_priority: item.designerPriority,
+      customization: item.customization as Json,
+    }))
+  );
 
   if (itemsError) {
+    await supabase.from("orders").delete().eq("id", orderRow.id);
     return { data: null, error: itemsError.message };
   }
 
-  return { data: toOrder(orderRow), error: null };
+  return { data: { id: orderRow.id }, error: null };
+}
+
+export async function setOrderStripeSession(
+  orderId: string,
+  stripeSessionId: string
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({ stripe_session_id: stripeSessionId })
+    .eq("id", orderId)
+    .eq("status", "pending");
+
+  return { error: error?.message ?? null };
+}
+
+export async function getOrderById(
+  orderId: string
+): Promise<QueryResult<Order>> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("id", orderId)
+    .single();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+
+  return { data: toOrder(data), error: null };
+}
+
+export async function markOrderPaid(
+  orderId: string,
+  stripePaymentId: string | null
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      status: "paid",
+      ...(stripePaymentId && { stripe_payment_id: stripePaymentId }),
+    })
+    .eq("id", orderId)
+    .eq("status", "pending");
+
+  return { error: error?.message ?? null };
 }
 
 export async function updateOrderPrintifyId(

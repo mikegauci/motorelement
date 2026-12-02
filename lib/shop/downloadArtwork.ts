@@ -24,10 +24,3 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   a.remove()
   URL.revokeObjectURL(objectUrl)
 }
-
-export async function triggerBrowserDownload(url: string, filename: string) {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Download failed (${res.status})`)
-  const blob = await res.blob()
-  triggerBlobDownload(blob, filename)
-}

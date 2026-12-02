@@ -71,11 +71,3 @@ export async function createPrintifyOrder({
     }),
   });
 }
-
-// ---------------------------------------------------------------------------
-// Products (read-only helpers for admin/debugging)
-// ---------------------------------------------------------------------------
-
-export async function getProduct(productId: string) {
-  return printifyFetch(shopPath(`/products/${productId}.json`)  );
-}
