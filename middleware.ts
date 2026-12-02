@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isAdminUser } from "@/lib/auth/roles";
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -27,10 +28,11 @@ export async function middleware(request: NextRequest) {
   );
 
   const { pathname } = request.nextUrl;
-  const isProtected =
-    pathname.startsWith("/admin") || pathname.startsWith("/account");
+  const isAdminPath = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isAccountPath =
+    pathname === "/account" || pathname.startsWith("/account/");
 
-  if (isProtected) {
+  if (isAdminPath || isAccountPath) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -38,7 +40,16 @@ export async function middleware(request: NextRequest) {
     if (!user) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
+      loginUrl.search = "";
+      loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);
+    }
+
+    if (isAdminPath && !isAdminUser(user)) {
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/";
+      homeUrl.search = "";
+      return NextResponse.redirect(homeUrl);
     }
   }
 

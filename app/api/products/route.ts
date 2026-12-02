@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getActiveProducts } from "@/lib/supabase/queries/products";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdminApi } from "@/lib/auth/admin";
 
 export async function GET() {
   const { data, error } = await getActiveProducts();
@@ -13,6 +14,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdminApi();
+  if (auth.response) return auth.response;
+
   const body = await request.json();
   const { name, type, basePrice, printifyBlueprintId } = body;
 

@@ -1,6 +1,8 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import { getAllCustomers } from "@/lib/supabase/queries/customers";
 
 export default async function AdminCustomersPage() {
+  await requireAdmin();
   const { data: customers, error } = await getAllCustomers();
 
   return (

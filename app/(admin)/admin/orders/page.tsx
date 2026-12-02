@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import { getAllOrders } from "@/lib/supabase/queries/orders";
 
 function formatPrice(cents: number) {
@@ -17,6 +18,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default async function AdminOrdersPage() {
+  await requireAdmin();
   const { data: orders, error } = await getAllOrders();
 
   return (

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth/admin";
 import Link from "next/link";
 import { getDashboardMetrics } from "@/lib/supabase/queries/metrics";
 
@@ -33,6 +34,7 @@ function MetricCard({
 }
 
 export default async function AdminDashboardPage() {
+  await requireAdmin();
   const { data: metrics, error } = await getDashboardMetrics();
 
   return (
