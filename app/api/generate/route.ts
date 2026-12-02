@@ -1,6 +1,18 @@
 import { fal } from '@fal-ai/client'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { cookies } from 'next/headers'
+import { getSessionUser } from '@/lib/auth/admin'
+import { isAdminUser } from '@/lib/auth/roles'
+import { enforceRateLimits, ipRule } from '@/lib/api/rateLimit'
+import {
+  checkImageDataUrl,
+  imageError,
+  isTrustedImageUrl,
+  readJsonBody,
+} from '@/lib/api/imageInput'
+import { uploadImageBuffer } from '@/lib/api/fal'
 import {
   persistFalImageToSupabase,
   type PersistFalKind,
@@ -20,11 +32,22 @@ const IMAGE_BACKGROUNDS = 'fal-ai/nano-banana-2/edit'
 const TEXT_BACKGROUNDS = 'fal-ai/nano-banana-2'
 const MODEL_TWEAK = 'fal-ai/gemini-3-pro-image-preview/edit'
 
+const ALLOWED_ENDPOINTS = new Set([FAL_MODEL, IMAGE_BACKGROUNDS, TEXT_BACKGROUNDS, MODEL_TWEAK])
+
 const STYLE_REFERENCE_ROOT = path.join(process.cwd(), 'public', 'style-reference')
 const STYLE_REFERENCE_PATH = path.join(STYLE_REFERENCE_ROOT, 'style-reference.png')
 
-async function loadStyleReference() {
-  return loadStyleReferenceDataUrl(STYLE_REFERENCE_PATH)
+const MAX_BODY_BYTES = 25 * 1024 * 1024
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_TEXT_LENGTH = 2000
+
+const SESSION_COOKIE = 'me_gen_sid'
+const SESSION_QUOTA = 25
+const DAY_SEC = 24 * 60 * 60
+
+async function uploadStyleReference() {
+  const buffer = await readFile(STYLE_REFERENCE_PATH)
+  return uploadImageBuffer(buffer, getMimeTypeForFile(STYLE_REFERENCE_PATH))
 }
 
 function getCustomerNotesValue({ customerNotes }: VehiclePayload) {
@@ -179,8 +202,6 @@ Keep the existing composition, style, and circular crop intact.
 Only apply the requested changes.`
 }
 
-import { uploadDataUrl } from '@/lib/api/fal'
-
 function resolvePersistKind({
   mode,
   endpointId,
@@ -218,17 +239,70 @@ function getMimeTypeForFile(filePath: string) {
   return 'image/png'
 }
 
-async function loadStyleReferenceDataUrl(filePath: string) {
-  const buffer = await readFile(filePath)
-  const mime = getMimeTypeForFile(filePath)
-  return `data:${mime};base64,${buffer.toString('base64')}`
+type ImageReference =
+  | { upload: () => Promise<string>; response?: never }
+  | { upload?: never; response: Response }
+
+function checkImageReference(value: unknown, field: string): ImageReference {
+  if (typeof value === 'string' && value.startsWith('data:')) {
+    const check = checkImageDataUrl(value, MAX_IMAGE_BYTES)
+    if (!check.ok) return { response: imageError(check, field) }
+    return { upload: () => uploadImageBuffer(check.buffer, check.mime) }
+  }
+  if (isTrustedImageUrl(value)) return { upload: async () => value }
+  return {
+    response: Response.json(
+      { error: `${field} must be an image data URL or a fal.ai / Motor Element storage URL`, code: 'UNTRUSTED_IMAGE_HOST' },
+      { status: 400 },
+    ),
+  }
 }
 
+function textTooLong(...values: unknown[]) {
+  return values.some((v) => typeof v === 'string' && v.length > MAX_TEXT_LENGTH)
+}
 
+function generationSessionId() {
+  const store = cookies()
+  const existing = store.get(SESSION_COOKIE)?.value
+  if (existing && /^[0-9a-f-]{36}$/.test(existing)) return existing
+  const sid = randomUUID()
+  store.set(SESSION_COOKIE, sid, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 30 * DAY_SEC,
+  })
+  return sid
+}
+
+async function enforceGenerationLimits(request: Request) {
+  const user = await getSessionUser().catch(() => null)
+  if (isAdminUser(user)) return null
+  const sessionKey = user ? `user:${user.id}` : `sid:${generationSessionId()}`
+  return enforceRateLimits([
+    ipRule(request, 'generate', 10, 10 * 60, 'You are generating designs too quickly. Please wait a few minutes and try again.'),
+    ipRule(request, 'generate-day', 60, DAY_SEC, 'Daily design limit reached for this network. Please try again tomorrow.'),
+    {
+      key: `generate:quota:${sessionKey}`,
+      limit: SESSION_QUOTA,
+      windowSec: DAY_SEC,
+      code: 'GENERATION_QUOTA_EXCEEDED',
+      message: `You have used all ${SESSION_QUOTA} design generations for today. Please come back tomorrow, or contact us if you need more.`,
+    },
+  ])
+}
 
 export async function POST(request: Request) {
   const apiKey = process.env.FAL_API_KEY
-  const body = (await request.json()) as Record<string, unknown>
+  if (!apiKey || typeof apiKey !== 'string') {
+    return Response.json({ error: 'Server missing FAL_API_KEY' }, { status: 500 })
+  }
+
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES)
+  if (parsed.response) return parsed.response
+  const body = parsed.data
   const {
     action,
     requestId,
@@ -244,17 +318,23 @@ export async function POST(request: Request) {
 
   const persistKindForStatus = resolvePersistKind({ mode, endpointId })
 
-  if (!apiKey || typeof apiKey !== 'string') {
-    return Response.json({ error: 'Server missing FAL_API_KEY' }, { status: 500 })
-  }
   try {
     fal.config({ credentials: apiKey.trim() })
-    let result: Awaited<ReturnType<typeof fal.subscribe>>
 
-    if (action === 'status') {
+    if (action === 'status' || action === 'cancel') {
       if (!requestId || !endpointId) {
         return Response.json({ error: 'requestId and endpointId are required' }, { status: 400 })
       }
+      if (!ALLOWED_ENDPOINTS.has(String(endpointId))) {
+        return Response.json({ error: 'Unknown endpointId' }, { status: 400 })
+      }
+      const limited = await enforceRateLimits([
+        ipRule(request, 'generate-status', 1500, 10 * 60),
+      ])
+      if (limited) return limited
+    }
+
+    if (action === 'status') {
       const statusResult = await fal.queue.status(String(endpointId), {
         requestId: String(requestId),
         logs: true,
@@ -312,9 +392,6 @@ export async function POST(request: Request) {
     }
 
     if (action === 'cancel') {
-      if (!requestId || !endpointId) {
-        return Response.json({ error: 'requestId and endpointId are required' }, { status: 400 })
-      }
       await fal.queue.cancel(String(endpointId), { requestId: String(requestId) })
       return Response.json({
         status: 'CANCELED',
@@ -323,106 +400,103 @@ export async function POST(request: Request) {
       })
     }
 
-    if (action === 'submit') {
-      if (mode === 'background') {
-        if (!backgroundValue || !String(backgroundValue).trim()) {
-          return Response.json({ error: 'Background value is required' }, { status: 400 })
-        }
+    if (action !== 'submit') {
+      return Response.json({ error: 'action must be submit, status or cancel' }, { status: 400 })
+    }
 
-        if (backgroundTweakImageUrl && typeof backgroundTweakImageUrl === 'string') {
-          const prompt = buildBackgroundTweakPrompt(String(backgroundValue ?? ''))
-          console.log(`\n[generate-background-tweak] Prompt sent to Fal (${MODEL_TWEAK}):\n`)
-          console.log(prompt)
-          const queued = await fal.queue.submit(MODEL_TWEAK, {
-            input: {
-              prompt,
-              image_urls: [String(backgroundTweakImageUrl)],
-              aspect_ratio: '1:1',
-              output_format: 'png',
-            },
-          })
-          const queuedId = getFalQueueId(queued)
-          return Response.json({ requestId: queuedId, endpointId: MODEL_TWEAK, status: 'IN_QUEUE' })
-        }
+    if (textTooLong(customerNotes, backgroundValue)) {
+      return Response.json(
+        { error: `Notes must be ${MAX_TEXT_LENGTH} characters or fewer` },
+        { status: 400 }
+      )
+    }
 
-        if (backgroundImageDataUrl && typeof backgroundImageDataUrl === 'string') {
-          const imageUrl = await uploadDataUrl(backgroundImageDataUrl)
-          const prompt = buildBackgroundPrompt(String(backgroundValue ?? ''))
-          console.log(`\n[generate-background-edit] Prompt sent to Fal (${IMAGE_BACKGROUNDS}):\n`)
-          console.log(prompt)
-          const queued = await fal.queue.submit(IMAGE_BACKGROUNDS, {
-            input: {
-              prompt,
-              image_urls: [imageUrl],
-              image_size: '1024x1024',
-              background: 'transparent',
-              quality: 'high',
-            },
-          })
-          const queuedId = getFalQueueId(queued)
-          return Response.json({ requestId: queuedId, endpointId: IMAGE_BACKGROUNDS, status: 'IN_QUEUE' })
-        }
-
-        const prompt = buildNanoBananaBackgroundPrompt(String(backgroundValue ?? ''))
-        console.log(`\n[generate-background-text] Prompt sent to Fal (${TEXT_BACKGROUNDS}):\n`)
-        console.log(prompt)
-        const queued = await fal.queue.submit(TEXT_BACKGROUNDS, {
-          input: { prompt },
-        })
-        const queuedId = getFalQueueId(queued)
-        return Response.json({
-          requestId: queuedId,
-          endpointId: TEXT_BACKGROUNDS,
-          status: 'IN_QUEUE',
-        })
+    if (mode === 'background') {
+      if (!backgroundValue || !String(backgroundValue).trim()) {
+        return Response.json({ error: 'Background value is required' }, { status: 400 })
       }
 
-      if (tweakImageUrl && typeof tweakImageUrl === 'string') {
-        const prompt = typeof customerNotes === 'string' ? customerNotes.trim() : ''
-        const hasOriginalPhoto =
-          typeof carImageDataUrl === 'string' && carImageDataUrl.length > 0
-        const originalPhotoUrl = hasOriginalPhoto
-          ? await uploadDataUrl(String(carImageDataUrl))
-          : null
-        const imageUrls = originalPhotoUrl
-          ? [originalPhotoUrl, String(tweakImageUrl)]
-          : [String(tweakImageUrl)]
-        console.log(`\n[generate-car-tweak] Prompt sent to Fal (${FAL_MODEL}):\n`)
+      if (backgroundTweakImageUrl) {
+        const tweakImage = checkImageReference(backgroundTweakImageUrl, 'backgroundTweakImageUrl')
+        if (tweakImage.response) return tweakImage.response
+        const limited = await enforceGenerationLimits(request)
+        if (limited) return limited
+        const tweakImageUrlForFal = await tweakImage.upload()
+        const prompt = buildBackgroundTweakPrompt(String(backgroundValue ?? ''))
+        console.log(`\n[generate-background-tweak] Prompt sent to Fal (${MODEL_TWEAK}):\n`)
         console.log(prompt)
-        const queued = await fal.queue.submit(FAL_MODEL, {
+        const queued = await fal.queue.submit(MODEL_TWEAK, {
           input: {
             prompt,
-            image_urls: imageUrls,
-            image_size: { width: 1024, height: 1024 },
-            quality: 'medium',
+            image_urls: [tweakImageUrlForFal],
+            aspect_ratio: '1:1',
             output_format: 'png',
-            num_images: 1,
           },
         })
         const queuedId = getFalQueueId(queued)
-        return Response.json({ requestId: queuedId, endpointId: FAL_MODEL, status: 'IN_QUEUE' })
+        return Response.json({ requestId: queuedId, endpointId: MODEL_TWEAK, status: 'IN_QUEUE' })
       }
 
-      if (typeof carImageDataUrl !== 'string' || !carImageDataUrl) {
-        return Response.json({ error: 'Car image is required' }, { status: 400 })
+      if (backgroundImageDataUrl) {
+        const check = checkImageDataUrl(backgroundImageDataUrl, MAX_IMAGE_BYTES)
+        if (!check.ok) return imageError(check, 'backgroundImageDataUrl')
+        const limited = await enforceGenerationLimits(request)
+        if (limited) return limited
+        const imageUrl = await uploadImageBuffer(check.buffer, check.mime)
+        const prompt = buildBackgroundPrompt(String(backgroundValue ?? ''))
+        console.log(`\n[generate-background-edit] Prompt sent to Fal (${IMAGE_BACKGROUNDS}):\n`)
+        console.log(prompt)
+        const queued = await fal.queue.submit(IMAGE_BACKGROUNDS, {
+          input: {
+            prompt,
+            image_urls: [imageUrl],
+            image_size: '1024x1024',
+            background: 'transparent',
+            quality: 'high',
+          },
+        })
+        const queuedId = getFalQueueId(queued)
+        return Response.json({ requestId: queuedId, endpointId: IMAGE_BACKGROUNDS, status: 'IN_QUEUE' })
       }
-      const [styleRefDataUrl, carImageUrl] = await Promise.all([
-        loadStyleReference(),
-        uploadDataUrl(carImageDataUrl),
-      ])
-      const styleRefUrl = await uploadDataUrl(styleRefDataUrl)
-      const prompt = buildFullPrompt({
-        customerNotes: typeof customerNotes === 'string' ? customerNotes : undefined,
+
+      const limited = await enforceGenerationLimits(request)
+      if (limited) return limited
+      const prompt = buildNanoBananaBackgroundPrompt(String(backgroundValue ?? ''))
+      console.log(`\n[generate-background-text] Prompt sent to Fal (${TEXT_BACKGROUNDS}):\n`)
+      console.log(prompt)
+      const queued = await fal.queue.submit(TEXT_BACKGROUNDS, {
+        input: { prompt },
       })
-      const imageUrlsForFal = [carImageUrl, styleRefUrl]
-      console.log(`\n[generate-car] Prompt sent to Fal (${FAL_MODEL}) with ${imageUrlsForFal.length} image_urls:`)
-      console.log(`  [1] (original) ${carImageUrl}`)
-      console.log(`  [2] (style-ref) ${styleRefUrl}`)
+      const queuedId = getFalQueueId(queued)
+      return Response.json({
+        requestId: queuedId,
+        endpointId: TEXT_BACKGROUNDS,
+        status: 'IN_QUEUE',
+      })
+    }
+
+    if (tweakImageUrl) {
+      const originalCheck =
+        typeof carImageDataUrl === 'string' && carImageDataUrl.length > 0
+          ? checkImageDataUrl(carImageDataUrl, MAX_IMAGE_BYTES)
+          : null
+      if (originalCheck && !originalCheck.ok) return imageError(originalCheck, 'carImageDataUrl')
+      const tweakImage = checkImageReference(tweakImageUrl, 'tweakImageUrl')
+      if (tweakImage.response) return tweakImage.response
+      const limited = await enforceGenerationLimits(request)
+      if (limited) return limited
+      const tweakImageUrlForFal = await tweakImage.upload()
+      const prompt = typeof customerNotes === 'string' ? customerNotes.trim() : ''
+      const originalPhotoUrl = originalCheck?.ok
+        ? await uploadImageBuffer(originalCheck.buffer, originalCheck.mime)
+        : null
+      const imageUrls = originalPhotoUrl ? [originalPhotoUrl, tweakImageUrlForFal] : [tweakImageUrlForFal]
+      console.log(`\n[generate-car-tweak] Prompt sent to Fal (${FAL_MODEL}):\n`)
       console.log(prompt)
       const queued = await fal.queue.submit(FAL_MODEL, {
         input: {
           prompt,
-          image_urls: imageUrlsForFal,
+          image_urls: imageUrls,
           image_size: { width: 1024, height: 1024 },
           quality: 'medium',
           output_format: 'png',
@@ -433,103 +507,37 @@ export async function POST(request: Request) {
       return Response.json({ requestId: queuedId, endpointId: FAL_MODEL, status: 'IN_QUEUE' })
     }
 
-    if (mode === 'background') {
-      if (!backgroundValue || !String(backgroundValue).trim()) {
-        return Response.json({ error: 'Background value is required' }, { status: 400 })
-      }
-      if (backgroundImageDataUrl && typeof backgroundImageDataUrl === 'string') {
-        const imageUrl = await uploadDataUrl(backgroundImageDataUrl)
-        const prompt = buildBackgroundPrompt(String(backgroundValue ?? ''))
-        console.log(`\n[generate-background-edit] Prompt sent to Fal (${IMAGE_BACKGROUNDS}):\n`)
-        console.log(prompt)
-        result = await fal.subscribe(IMAGE_BACKGROUNDS, {
-          input: {
-            prompt,
-            image_urls: [imageUrl],
-            image_size: '1024x1024',
-            background: 'transparent',
-            quality: 'high',
-          },
-          logs: true,
-        })
-      } else {
-        const prompt = buildNanoBananaBackgroundPrompt(String(backgroundValue ?? ''))
-        console.log(`\n[generate-background-text] Prompt sent to Fal (${TEXT_BACKGROUNDS}):\n`)
-        console.log(prompt)
-        result = await fal.subscribe(TEXT_BACKGROUNDS, {
-          input: {
-            prompt,
-          },
-          logs: true,
-        })
-      }
-    } else {
-      if (typeof carImageDataUrl !== 'string' || !carImageDataUrl) {
-        return Response.json({ error: 'Car image is required' }, { status: 400 })
-      }
-      const [styleRefDataUrl, carImageUrl] = await Promise.all([
-        loadStyleReference(),
-        uploadDataUrl(carImageDataUrl),
-      ])
-      const styleRefUrl = await uploadDataUrl(styleRefDataUrl)
-      const prompt = buildFullPrompt({
-        customerNotes: typeof customerNotes === 'string' ? customerNotes : undefined,
-      })
-      const imageUrlsForFal = [carImageUrl, styleRefUrl]
-      console.log(`\n[generate] Prompt sent to Fal (${FAL_MODEL}) with ${imageUrlsForFal.length} image_urls:`)
-      console.log(`  [1] (original) ${carImageUrl}`)
-      console.log(`  [2] (style-ref) ${styleRefUrl}`)
-      console.log(prompt)
-      result = await fal.subscribe(FAL_MODEL, {
-        input: {
-          prompt,
-          image_urls: imageUrlsForFal,
-          image_size: { width: 1024, height: 1024 },
-          quality: 'medium',
-          output_format: 'png',
-          num_images: 1,
-        },
-        logs: true,
-      })
+    if (typeof carImageDataUrl !== 'string' || !carImageDataUrl) {
+      return Response.json({ error: 'Car image is required' }, { status: 400 })
     }
-
-    const data = result.data
-    const imageUrl = data?.images?.[0]?.url
-    if (!imageUrl) {
-      return Response.json(
-        { error: 'No image URL in Fal response', detail: data },
-        { status: 500 }
-      )
-    }
-
-    const syncPersistKind = mode === 'background' ? 'background' : 'car'
-    if (syncPersistKind === 'car') {
-      console.log(`\n[generate-car] Result (no transparency): ${imageUrl}\n`)
-    }
-    const metadata =
-      syncPersistKind === 'background'
-        ? {
-            source: 'fal_subscribe',
-            background_value: backgroundValue != null ? String(backgroundValue) : '',
-            has_custom_background_image: Boolean(backgroundImageDataUrl),
-            fal_request_id: result.requestId != null ? String(result.requestId) : null,
-          }
-        : {
-            source: 'fal_subscribe',
-            customer_notes: customerNotes != null ? String(customerNotes) : '',
-            fal_request_id: result.requestId != null ? String(result.requestId) : null,
-          }
-    const supabase = await tryPersistGeneratedImage({
-      imageUrl,
-      kind: syncPersistKind,
-      metadata,
+    const carCheck = checkImageDataUrl(carImageDataUrl, MAX_IMAGE_BYTES)
+    if (!carCheck.ok) return imageError(carCheck, 'carImageDataUrl')
+    const limited = await enforceGenerationLimits(request)
+    if (limited) return limited
+    const [styleRefUrl, carImageUrl] = await Promise.all([
+      uploadStyleReference(),
+      uploadImageBuffer(carCheck.buffer, carCheck.mime),
+    ])
+    const prompt = buildFullPrompt({
+      customerNotes: typeof customerNotes === 'string' ? customerNotes : undefined,
     })
-
-    return Response.json({
-      url: imageUrl,
-      requestId: result.requestId,
-      supabase,
+    const imageUrlsForFal = [carImageUrl, styleRefUrl]
+    console.log(`\n[generate-car] Prompt sent to Fal (${FAL_MODEL}) with ${imageUrlsForFal.length} image_urls:`)
+    console.log(`  [1] (original) ${carImageUrl}`)
+    console.log(`  [2] (style-ref) ${styleRefUrl}`)
+    console.log(prompt)
+    const queued = await fal.queue.submit(FAL_MODEL, {
+      input: {
+        prompt,
+        image_urls: imageUrlsForFal,
+        image_size: { width: 1024, height: 1024 },
+        quality: 'medium',
+        output_format: 'png',
+        num_images: 1,
+      },
     })
+    const queuedId = getFalQueueId(queued)
+    return Response.json({ requestId: queuedId, endpointId: FAL_MODEL, status: 'IN_QUEUE' })
   } catch (err: unknown) {
     const falErr = err as { message?: string; body?: unknown }
     const message = falErr?.message || String(err)
