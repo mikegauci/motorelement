@@ -1,12 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Order, OrderItem, OrderStatus } from "@/types/order";
+import { requireServiceClient } from "@/lib/supabase/storage";
+import type {
+  Order,
+  OrderChannel,
+  OrderItem,
+  OrderStatus,
+} from "@/types/order";
 import type { QueryResult } from "./types";
 
 function toOrder(row: {
   id: string;
   customer_id: string;
   status: string;
+  channel: string;
   stripe_payment_id: string | null;
+  stripe_session_id: string | null;
   printify_order_id: string | null;
   total: number;
   created_at: string;
@@ -23,7 +31,9 @@ function toOrder(row: {
     id: row.id,
     customerId: row.customer_id,
     status: row.status as OrderStatus,
+    channel: row.channel as OrderChannel,
     stripePaymentId: row.stripe_payment_id ?? "",
+    stripeSessionId: row.stripe_session_id,
     printifyOrderId: row.printify_order_id ?? "",
     total: row.total,
     createdAt: row.created_at,
@@ -84,6 +94,8 @@ export async function createOrder(order: {
   customerId: string;
   total: number;
   stripePaymentId?: string;
+  stripeSessionId?: string;
+  channel?: OrderChannel;
   items: Array<{
     productId: string;
     quantity: number;
@@ -91,7 +103,7 @@ export async function createOrder(order: {
     price: number;
   }>;
 }): Promise<QueryResult<Order>> {
-  const supabase = await createClient();
+  const supabase = requireServiceClient();
 
   const { data: orderRow, error: orderError } = await supabase
     .from("orders")
@@ -101,6 +113,10 @@ export async function createOrder(order: {
       ...(order.stripePaymentId && {
         stripe_payment_id: order.stripePaymentId,
       }),
+      ...(order.stripeSessionId && {
+        stripe_session_id: order.stripeSessionId,
+      }),
+      ...(order.channel && { channel: order.channel }),
     })
     .select()
     .single();
@@ -132,7 +148,7 @@ export async function updateOrderPrintifyId(
   orderId: string,
   printifyOrderId: string
 ): Promise<{ error: string | null }> {
-  const supabase = await createClient();
+  const supabase = requireServiceClient();
   const { error } = await supabase
     .from("orders")
     .update({ printify_order_id: printifyOrderId })
@@ -145,7 +161,7 @@ export async function updateOrderStatus(
   orderId: string,
   status: OrderStatus
 ): Promise<{ error: string | null }> {
-  const supabase = await createClient();
+  const supabase = requireServiceClient();
   const { error } = await supabase
     .from("orders")
     .update({ status })
@@ -157,7 +173,7 @@ export async function updateOrderStatus(
 export async function getOrderByPrintifyId(
   printifyOrderId: string
 ): Promise<QueryResult<Order>> {
-  const supabase = await createClient();
+  const supabase = requireServiceClient();
   const { data, error } = await supabase
     .from("orders")
     .select("*, order_items(*)")

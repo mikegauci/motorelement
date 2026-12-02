@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Product, ProductType } from "@/types/product";
+import { requireServiceClient } from "@/lib/supabase/storage";
+import type {
+  Product,
+  ProductType,
+  ProductVisibility,
+} from "@/types/product";
 import type { QueryResult } from "./types";
 
 function toProduct(row: {
@@ -10,6 +15,7 @@ function toProduct(row: {
   base_price: number;
   printify_blueprint_id: string;
   active: boolean;
+  visibility: string;
   thumbnail_url: string | null;
 }): Product {
   return {
@@ -20,6 +26,7 @@ function toProduct(row: {
     basePrice: row.base_price,
     printifyBlueprintId: row.printify_blueprint_id,
     active: row.active,
+    visibility: row.visibility as ProductVisibility,
     thumbnailUrl: row.thumbnail_url,
   };
 }
@@ -44,6 +51,7 @@ export async function getActiveProducts(): Promise<QueryResult<Product[]>> {
     .from("products")
     .select("*")
     .eq("active", true)
+    .eq("visibility", "public")
     .order("name");
 
   if (error) {
@@ -56,7 +64,7 @@ export async function getActiveProducts(): Promise<QueryResult<Product[]>> {
 export async function getProductById(
   id: string
 ): Promise<QueryResult<Product>> {
-  const supabase = await createClient();
+  const supabase = requireServiceClient();
   const { data, error } = await supabase
     .from("products")
     .select("*")
@@ -78,6 +86,8 @@ export async function getProductBySlug(
     .from("products")
     .select("*")
     .eq("slug", slug)
+    .eq("active", true)
+    .eq("visibility", "public")
     .single();
 
   if (error) {

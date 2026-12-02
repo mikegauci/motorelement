@@ -9,6 +9,12 @@ export function getServiceClient(): SupabaseClient | null {
   })
 }
 
+export function requireServiceClient(): SupabaseClient {
+  const client = getServiceClient()
+  if (!client) throw new Error('Supabase service role key is not configured')
+  return client
+}
+
 export function datedPath(prefix: string, filename: string): string {
   const day = new Date().toISOString().slice(0, 10)
   return `${prefix}/${day}/${filename}`

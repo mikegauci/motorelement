@@ -20,9 +20,9 @@ interface PrintifyWebhookPayload {
 }
 
 const STATUS_MAP: Record<string, OrderStatus> = {
-  "in-production": "fulfilled",
+  "in-production": "in_production",
   "shipping": "shipped",
-  "delivered": "shipped",
+  "delivered": "delivered",
   "canceled": "cancelled",
 };
 
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     case "order:sent-to-production": {
       const { data: order } = await getOrderByPrintifyId(printifyOrderId);
       if (order) {
-        await updateOrderStatus(order.id, "fulfilled");
+        await updateOrderStatus(order.id, "in_production");
         console.log(
           `[printify-webhook] Order ${order.id} sent to production`
         );
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     case "order:shipment:delivered": {
       const { data: order } = await getOrderByPrintifyId(printifyOrderId);
       if (order) {
-        await updateOrderStatus(order.id, "shipped");
+        await updateOrderStatus(order.id, "delivered");
         console.log(
           `[printify-webhook] Order ${order.id} delivered`
         );

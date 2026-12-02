@@ -1,9 +1,15 @@
 export type OrderStatus =
   | "pending"
   | "paid"
-  | "fulfilled"
+  | "awaiting_artwork"
+  | "in_production"
   | "shipped"
-  | "cancelled";
+  | "delivered"
+  | "cancelled"
+  | "refunded"
+  | "fulfillment_failed";
+
+export type OrderChannel = "web" | "etsy" | "manual";
 
 export interface OrderItem {
   id: string;
@@ -18,7 +24,9 @@ export interface Order {
   id: string;
   customerId: string;
   status: OrderStatus;
+  channel: OrderChannel;
   stripePaymentId: string;
+  stripeSessionId: string | null;
   printifyOrderId: string;
   total: number;
   createdAt: string;
