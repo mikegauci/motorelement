@@ -1,131 +1,326 @@
 import { NextResponse } from "next/server";
 import { getStripe, Stripe } from "@/lib/stripe/client";
 import {
+  claimStripeEvent,
+  completeStripeEvent,
+  releaseStripeEvent,
+} from "@/lib/stripe/webhookEvents";
+import {
+  addOrderEvent,
   getOrderById,
+  getOrderByStripePaymentId,
   markOrderPaid,
-  updateOrderPrintifyId,
+  transitionOrderStatus,
 } from "@/lib/supabase/queries/orders";
-import { getProductById } from "@/lib/supabase/queries/products";
-import { createPrintifyOrder } from "@/lib/printify/helpers";
-import { buildPrintAreas } from "@/lib/printify/printAreas";
+import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
+import { fulfillOrder } from "@/lib/orders/fulfillOrder";
+import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
+import type { OrderShippingAddress } from "@/types/order";
+
+export const runtime = "nodejs";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function paymentIntentId(session: Stripe.Checkout.Session): string | null {
+  return typeof session.payment_intent === "string"
+    ? session.payment_intent
+    : session.payment_intent?.id ?? null;
+}
+
+function shippingAddressFrom(
+  session: Stripe.Checkout.Session
+): OrderShippingAddress | null {
+  const shipping = session.collected_information?.shipping_details;
+  const address = shipping?.address;
+  if (!address?.line1 || !address.country) return null;
+  return {
+    name: shipping?.name ?? session.customer_details?.name ?? "",
+    phone: session.customer_details?.phone ?? null,
+    line1: address.line1,
+    line2: address.line2 ?? null,
+    city: address.city ?? "",
+    state: address.state ?? null,
+    postalCode: address.postal_code ?? "",
+    country: address.country,
+  };
+}
+
+async function handleSessionPaid(
+  session: Stripe.Checkout.Session,
+  event: Stripe.Event
+): Promise<void> {
+  const orderId = session.metadata?.orderId;
+  if (!orderId) {
+    console.error("[stripe-webhook] Session has no orderId:", session.id);
+    return;
+  }
+
+  if (session.payment_status === "unpaid") {
+    await addOrderEvent({
+      orderId,
+      type: "payment_processing",
+      message: `Checkout completed with payment_status=${session.payment_status}`,
+      stripeEventId: event.id,
+    });
+    return;
+  }
+
+  const { data: order, error: orderError } = UUID_PATTERN.test(orderId)
+    ? await getOrderById(orderId)
+    : { data: null, error: null };
+  if (orderError) throw new Error(`Order lookup failed: ${orderError}`);
+  if (!order) {
+    console.error("[stripe-webhook] Order not found:", orderId);
+    await sendAdminAlert({
+      subject: "Paid Stripe session with unknown order",
+      lines: [
+        ["Stripe session", session.id],
+        ["Order id in metadata", orderId],
+        ["Amount", `$${((session.amount_total ?? 0) / 100).toFixed(2)}`],
+      ],
+    });
+    return;
+  }
+
+  const email = session.customer_details?.email?.trim().toLowerCase() ?? null;
+  let customerId: string | null = order.customerId;
+  if (email) {
+    const { data: customer, error: customerError } = await upsertCustomerByEmail({
+      email,
+      name: session.customer_details?.name ?? null,
+    });
+    if (customerError) throw new Error(`Customer upsert failed: ${customerError}`);
+    customerId = customer?.id ?? customerId;
+  }
+
+  const shippingAddress = shippingAddressFrom(session);
+  const { updated, error: paidError } = await markOrderPaid(order.id, {
+    stripePaymentId: paymentIntentId(session),
+    customerId,
+    customerEmail: email,
+    shippingAddress,
+  });
+  if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
+
+  const resumingPaidOrder = !updated && order.status === "paid" && !order.printifyOrderId;
+
+  if (!updated && !resumingPaidOrder) {
+    console.warn("[stripe-webhook] Order not pending, skipping:", order.id, order.status);
+    if (order.status === "cancelled" || order.status === "refunded") {
+      await addOrderEvent({
+        orderId: order.id,
+        type: "payment_on_closed_order",
+        message: `Payment received while order was ${order.status}`,
+        data: { sessionId: session.id, amountTotal: session.amount_total },
+        stripeEventId: event.id,
+      });
+      await sendAdminAlert({
+        subject: `Payment received on ${order.status} order ${order.id}`,
+        lines: [
+          ["Order", order.id],
+          ["Stripe session", session.id],
+          ["Customer", email],
+          ["Next step", "Review and refund or fulfil manually."],
+        ],
+      });
+    }
+    return;
+  }
+
+  await addOrderEvent({
+    orderId: order.id,
+    type: updated ? "paid" : "fulfillment_resumed",
+    message: updated ? "Payment received" : "Retrying fulfillment after an interrupted run",
+    data: {
+      sessionId: session.id,
+      paymentIntentId: paymentIntentId(session),
+      amountTotal: session.amount_total,
+      currency: session.currency,
+      orderTotal: order.total,
+    },
+    stripeEventId: event.id,
+  });
+
+  const outcome = await fulfillOrder(
+    {
+      ...order,
+      status: "paid",
+      customerId,
+      customerEmail: email,
+      shippingAddress,
+    },
+    event.id
+  );
+  console.log("[stripe-webhook] order paid:", order.id, "fulfillment:", outcome);
+}
+
+async function handleSessionExpired(
+  session: Stripe.Checkout.Session,
+  event: Stripe.Event
+): Promise<void> {
+  const orderId = session.metadata?.orderId;
+  if (!orderId) return;
+
+  const email = session.customer_details?.email?.trim().toLowerCase() ?? null;
+  const { updated, error } = await transitionOrderStatus(
+    orderId,
+    ["pending"],
+    "expired",
+    { customerEmail: email }
+  );
+  if (error) throw new Error(`Expire order failed: ${error}`);
+  if (!updated) return;
+
+  await addOrderEvent({
+    orderId,
+    type: "checkout_expired",
+    message: email ? "Checkout expired; email captured" : "Checkout expired",
+    data: { sessionId: session.id, hasEmail: Boolean(email) },
+    stripeEventId: event.id,
+  });
+}
+
+async function handleSessionPaymentFailed(
+  session: Stripe.Checkout.Session,
+  event: Stripe.Event
+): Promise<void> {
+  const orderId = session.metadata?.orderId;
+  if (!orderId) return;
+
+  const { error } = await transitionOrderStatus(orderId, ["pending"], "cancelled");
+  if (error) throw new Error(`Cancel order failed: ${error}`);
+  await addOrderEvent({
+    orderId,
+    type: "payment_failed",
+    message: "Delayed payment failed",
+    data: { sessionId: session.id },
+    stripeEventId: event.id,
+  });
+}
+
+async function handleChargeRefunded(
+  charge: Stripe.Charge,
+  event: Stripe.Event
+): Promise<void> {
+  const paymentIntent =
+    typeof charge.payment_intent === "string"
+      ? charge.payment_intent
+      : charge.payment_intent?.id ?? null;
+  if (!paymentIntent) return;
+
+  const { data: order, error } = await getOrderByStripePaymentId(paymentIntent);
+  if (error) throw new Error(`Order lookup failed: ${error}`);
+  if (!order) {
+    console.warn("[stripe-webhook] Refund for unknown payment:", paymentIntent);
+    return;
+  }
+
+  const fullyRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
+
+  if (fullyRefunded) {
+    const { error: statusError } = await transitionOrderStatus(
+      order.id,
+      [
+        "paid",
+        "awaiting_artwork",
+        "in_production",
+        "shipped",
+        "delivered",
+        "fulfillment_failed",
+      ],
+      "refunded"
+    );
+    if (statusError) throw new Error(`Refund status update failed: ${statusError}`);
+  }
+
+  await addOrderEvent({
+    orderId: order.id,
+    type: fullyRefunded ? "refunded" : "partially_refunded",
+    message: `Refunded $${(charge.amount_refunded / 100).toFixed(2)} of $${(charge.amount / 100).toFixed(2)}`,
+    data: { chargeId: charge.id, amountRefunded: charge.amount_refunded, amount: charge.amount },
+    stripeEventId: event.id,
+  });
+
+  if (order.printifyOrderId) {
+    await sendAdminAlert({
+      subject: `Refund on order ${order.id} already sent to Printify`,
+      lines: [
+        ["Order", order.id],
+        ["Printify order", order.printifyOrderId],
+        ["Refunded", `$${(charge.amount_refunded / 100).toFixed(2)} of $${(charge.amount / 100).toFixed(2)}`],
+        ["Next step", "Cancel the Printify order if it has not gone to production."],
+      ],
+    });
+  }
+}
+
+async function handleEvent(event: Stripe.Event): Promise<void> {
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+      return handleSessionPaid(event.data.object, event);
+    case "checkout.session.async_payment_failed":
+      return handleSessionPaymentFailed(event.data.object, event);
+    case "checkout.session.expired":
+      return handleSessionExpired(event.data.object, event);
+    case "charge.refunded":
+      return handleChargeRefunded(event.data.object, event);
+    default:
+      console.log("[stripe-webhook] Unhandled event:", event.type);
+  }
+}
 
 export async function POST(request: Request) {
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
 
   if (!signature) {
     return NextResponse.json({ error: "Missing signature" }, { status: 400 });
   }
-
-  const stripe = getStripe();
+  if (!secret) {
+    console.error("[stripe-webhook] STRIPE_WEBHOOK_SECRET is not set");
+    return NextResponse.json({ error: "Webhook not configured" }, { status: 500 });
+  }
 
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(
-      body,
-      signature,
-      process.env.STRIPE_WEBHOOK_SECRET!
-    );
+    event = getStripe().webhooks.constructEvent(body, signature, secret);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Invalid signature";
     console.error("[stripe-webhook] Signature verification failed:", message);
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  switch (event.type) {
-    case "checkout.session.completed": {
-      const session = event.data.object as Stripe.Checkout.Session;
-      const orderId = session.metadata?.orderId;
-      if (!orderId) {
-        console.error("[stripe-webhook] Session has no orderId:", session.id);
-        break;
-      }
-
-      const { data: order, error: orderError } = await getOrderById(orderId);
-      if (!order) {
-        console.error("[stripe-webhook] Order not found:", orderId, orderError);
-        break;
-      }
-
-      const paymentIntentId =
-        typeof session.payment_intent === "string"
-          ? session.payment_intent
-          : session.payment_intent?.id ?? null;
-      await markOrderPaid(order.id, paymentIntentId);
-
-      const shipping = session.collected_information?.shipping_details;
-      const printableItems = (order.items ?? []).filter(
-        (item) =>
-          item.illustrationMode === "ai" &&
-          item.printifyProductId &&
-          item.printifyVariantId &&
-          (item.frontArtworkUrl || item.backArtworkUrl)
-      );
-
-      if (shipping?.address && printableItems.length > 0 && !order.printifyOrderId) {
-        try {
-          const addr = shipping.address;
-          const name = shipping.name ?? "";
-          const [firstName, ...lastParts] = name.split(" ");
-
-          const printifyLineItems = await Promise.all(
-            printableItems.map(async (item) => {
-              const { data: dbProduct } = await getProductById(item.productId);
-              const primarySide: "front" | "back" = item.frontArtworkUrl ? "front" : "back";
-              const secondarySide: "front" | "back" | null =
-                primarySide === "front" && item.backArtworkUrl ? "back" : null;
-              return {
-                product_id: item.printifyProductId!,
-                variant_id: item.printifyVariantId!,
-                quantity: item.quantity,
-                print_areas: buildPrintAreas({
-                  productType: dbProduct?.type,
-                  artworkUrl: (item.frontArtworkUrl ?? item.backArtworkUrl)!,
-                  artworkSide: primarySide,
-                  textArtworkUrl: secondarySide ? item.backArtworkUrl : null,
-                  textArtworkSide: secondarySide,
-                  color: item.color,
-                }),
-              };
-            })
-          );
-
-          const printifyOrder = await createPrintifyOrder({
-            externalId: order.id,
-            lineItems: printifyLineItems,
-            address: {
-              first_name: firstName ?? "",
-              last_name: lastParts.join(" ") || "",
-              email: session.customer_details?.email ?? "",
-              country: addr.country ?? "US",
-              region: addr.state ?? "",
-              address1: addr.line1 ?? "",
-              address2: addr.line2 ?? "",
-              city: addr.city ?? "",
-              zip: addr.postal_code ?? "",
-            },
-          });
-
-          await updateOrderPrintifyId(order.id, printifyOrder.id);
-          console.log(
-            "[stripe-webhook] Printify order created:",
-            printifyOrder.id
-          );
-        } catch (err) {
-          console.error(
-            "[stripe-webhook] Printify order failed:",
-            err instanceof Error ? err.message : err
-          );
-        }
-      }
-
-      console.log("[stripe-webhook] checkout.session.completed:", session.id, order.id);
-      break;
-    }
-
-    default:
-      console.log("[stripe-webhook] Unhandled event:", event.type);
+  let claim;
+  try {
+    claim = await claimStripeEvent(event.id, event.type);
+  } catch (err) {
+    console.error("[stripe-webhook] claim failed", event.id, err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Temporarily unavailable" }, { status: 500 });
   }
 
+  if (claim === "duplicate") {
+    return NextResponse.json({ received: true, duplicate: true });
+  }
+  if (claim === "in_progress") {
+    return NextResponse.json({ error: "Event is being processed" }, { status: 409 });
+  }
+
+  try {
+    await handleEvent(event);
+  } catch (err) {
+    console.error(
+      "[stripe-webhook] handler failed, Stripe will retry",
+      event.id,
+      event.type,
+      err instanceof Error ? err.message : err
+    );
+    await releaseStripeEvent(event.id);
+    return NextResponse.json({ error: "Processing failed" }, { status: 500 });
+  }
+
+  await completeStripeEvent(event.id);
   return NextResponse.json({ received: true });
 }

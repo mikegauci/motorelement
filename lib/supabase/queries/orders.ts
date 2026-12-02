@@ -7,6 +7,7 @@ import type {
   OrderChannel,
   OrderItem,
   OrderItemCustomization,
+  OrderShippingAddress,
   OrderStatus,
 } from "@/types/order";
 import type { QueryResult } from "./types";
@@ -27,6 +28,9 @@ function toOrder(row: OrderRow): Order {
     printifyOrderId: row.printify_order_id ?? "",
     total: row.total,
     createdAt: row.created_at,
+    customerEmail: row.customer_email,
+    shippingAddress: row.shipping_address as OrderShippingAddress | null,
+    paidAt: row.paid_at,
     items: row.order_items?.map(toOrderItem),
   };
 }
@@ -171,10 +175,53 @@ export async function getOrderById(
     .from("orders")
     .select("*, order_items(*)")
     .eq("id", orderId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: null };
+  }
+
+  return { data: toOrder(data), error: null };
+}
+
+export async function getOrderByStripeSessionId(
+  stripeSessionId: string
+): Promise<QueryResult<Order>> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("stripe_session_id", stripeSessionId)
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: null };
+  }
+
+  return { data: toOrder(data), error: null };
+}
+
+export async function getOrderByStripePaymentId(
+  stripePaymentId: string
+): Promise<QueryResult<Order>> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("stripe_payment_id", stripePaymentId)
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: null };
   }
 
   return { data: toOrder(data), error: null };
@@ -182,18 +229,72 @@ export async function getOrderById(
 
 export async function markOrderPaid(
   orderId: string,
-  stripePaymentId: string | null
-): Promise<{ error: string | null }> {
+  payment: {
+    stripePaymentId: string | null;
+    customerId: string | null;
+    customerEmail: string | null;
+    shippingAddress: OrderShippingAddress | null;
+  }
+): Promise<{ updated: boolean; error: string | null }> {
   const supabase = requireServiceClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("orders")
     .update({
       status: "paid",
-      ...(stripePaymentId && { stripe_payment_id: stripePaymentId }),
+      paid_at: new Date().toISOString(),
+      customer_id: payment.customerId,
+      customer_email: payment.customerEmail,
+      shipping_address: payment.shippingAddress as Json,
+      ...(payment.stripePaymentId && {
+        stripe_payment_id: payment.stripePaymentId,
+      }),
     })
     .eq("id", orderId)
-    .eq("status", "pending");
+    .in("status", ["pending", "expired"])
+    .select("id");
 
+  return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
+}
+
+export async function transitionOrderStatus(
+  orderId: string,
+  from: OrderStatus[],
+  to: OrderStatus,
+  extra: { customerEmail?: string | null } = {}
+): Promise<{ updated: boolean; error: string | null }> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .update({
+      status: to,
+      ...(extra.customerEmail && { customer_email: extra.customerEmail }),
+    })
+    .eq("id", orderId)
+    .in("status", from)
+    .select("id");
+
+  return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
+}
+
+export async function addOrderEvent(event: {
+  orderId: string;
+  type: string;
+  message?: string;
+  data?: Record<string, unknown>;
+  stripeEventId?: string;
+}): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase.from("order_events").insert({
+    order_id: event.orderId,
+    type: event.type,
+    message: event.message ?? null,
+    data: (event.data ?? {}) as Json,
+    stripe_event_id: event.stripeEventId ?? null,
+  });
+
+  if (error) {
+    console.error("[order-events] insert failed", event.orderId, event.type, error.message);
+  }
   return { error: error?.message ?? null };
 }
 

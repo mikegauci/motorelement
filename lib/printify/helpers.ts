@@ -1,7 +1,7 @@
 import { printifyFetch, shopPath } from "./client";
 import type { PrintAreas } from "./printAreas";
 
-interface PrintifyAddress {
+export interface PrintifyAddress {
   first_name: string;
   last_name: string;
   email: string;
@@ -14,7 +14,7 @@ interface PrintifyAddress {
   zip: string;
 }
 
-interface PrintifyLineItem {
+export interface PrintifyLineItem {
   product_id?: string;
   blueprint_id?: number;
   print_provider_id?: number;
@@ -42,10 +42,6 @@ interface PrintifyOrder {
     delivered_at: string | null;
   }>;
 }
-
-// ---------------------------------------------------------------------------
-// Orders
-// ---------------------------------------------------------------------------
 
 export async function createPrintifyOrder({
   externalId,

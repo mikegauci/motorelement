@@ -34,7 +34,6 @@ import TextOverlayToggle from './TextOverlayToggle'
 import TextPlacementSelector from './TextPlacementSelector'
 import ArtworkPositionSelector from './ArtworkPositionSelector'
 import DownloadArtworkSection from './DownloadArtworkSection'
-import TestArtworkDownload from './TestArtworkDownload'
 import DesignerYesNoSection from './DesignerYesNoSection'
 import MockupPreviewModal from './MockupPreviewModal'
 import CollapsibleTweak from './parts/CollapsibleTweak'
@@ -58,14 +57,10 @@ export default function ProductCustomizer() {
     setArtworkSide,
     textPlacement,
     setTextPlacement,
-    artworkUrl,
     setArtworkUrl,
-    compositeDataUrl,
     artworkOnlyDataUrl,
     setArtworkOnlyDataUrl,
-    textOnlyDataUrl,
     setTextOnlyDataUrl,
-    cornersOnlyDataUrl,
     setCornersOnlyDataUrl,
     setCompositeDataUrl,
     setGenerationStatus,
@@ -1075,18 +1070,6 @@ export default function ProductCustomizer() {
                         <DownloadArtworkSection
                           enabled={downloadArtworkEnabled}
                           onChange={setDownloadArtworkEnabled}
-                          disabled={backgroundControlsLocked}
-                        />
-                        <TestArtworkDownload
-                          artworkUrl={artworkUrl}
-                          compositeDataUrl={compositeDataUrl}
-                          artworkOnlyDataUrl={artworkOnlyDataUrl}
-                          textOnlyDataUrl={textOnlyDataUrl}
-                          cornersOnlyDataUrl={cornersOnlyDataUrl}
-                          mockupPlacement={mockupPlacement}
-                          productType={productType}
-                          artworkSide={artworkSide}
-                          textPlacement={textPlacement}
                           disabled={backgroundControlsLocked}
                         />
                       </>

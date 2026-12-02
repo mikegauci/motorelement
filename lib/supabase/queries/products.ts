@@ -96,3 +96,20 @@ export async function getProductBySlug(
 
   return { data: toProduct(data), error: null };
 }
+
+export async function getProductsByIds(
+  ids: string[]
+): Promise<QueryResult<Product[]>> {
+  if (ids.length === 0) return { data: [], error: null };
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("*")
+    .in("id", ids);
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+
+  return { data: data.map(toProduct), error: null };
+}
