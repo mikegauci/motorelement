@@ -72,6 +72,8 @@ export async function POST(request: Request) {
         customerId: customerId ?? "anonymous",
         total: session.amount_total ?? 0,
         stripePaymentId: session.payment_intent as string,
+        stripeSessionId: session.id,
+        channel: "web",
         items,
       });
 

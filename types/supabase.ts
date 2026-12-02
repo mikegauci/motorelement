@@ -1,0 +1,321 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
+  public: {
+    Tables: {
+      artwork: {
+        Row: {
+          bytes: number
+          content_type: string
+          created_at: string
+          id: string
+          metadata: Json | null
+          storage_path: string
+        }
+        Insert: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          storage_path: string
+        }
+        Update: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          storage_path?: string
+        }
+        Relationships: []
+      }
+      customers: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      generated_backgrounds: {
+        Row: {
+          bytes: number
+          content_type: string
+          created_at: string
+          id: string
+          metadata: Json
+          storage_path: string
+        }
+        Insert: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          storage_path: string
+        }
+        Update: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          storage_path?: string
+        }
+        Relationships: []
+      }
+      generated_car_images: {
+        Row: {
+          bytes: number
+          content_type: string
+          created_at: string
+          id: string
+          metadata: Json
+          storage_path: string
+        }
+        Insert: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          storage_path: string
+        }
+        Update: {
+          bytes?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          metadata?: Json
+          storage_path?: string
+        }
+        Relationships: []
+      }
+      illustrations: {
+        Row: {
+          car_make: string
+          car_model: string
+          car_year: number
+          created_at: string
+          customer_id: string
+          generated_image_url: string | null
+          id: string
+          notes: string | null
+          order_id: string | null
+          original_image_url: string
+          status: string
+        }
+        Insert: {
+          car_make: string
+          car_model: string
+          car_year: number
+          created_at?: string
+          customer_id: string
+          generated_image_url?: string | null
+          id?: string
+          notes?: string | null
+          order_id?: string | null
+          original_image_url: string
+          status?: string
+        }
+        Update: {
+          car_make?: string
+          car_model?: string
+          car_year?: number
+          created_at?: string
+          customer_id?: string
+          generated_image_url?: string | null
+          id?: string
+          notes?: string | null
+          order_id?: string | null
+          original_image_url?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "illustrations_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "illustrations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_items: {
+        Row: {
+          id: string
+          order_id: string
+          price: number
+          product_id: string
+          quantity: number
+          size: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          price: number
+          product_id: string
+          quantity: number
+          size: string
+        }
+        Update: {
+          id?: string
+          order_id?: string
+          price?: number
+          product_id?: string
+          quantity?: number
+          size?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          channel: string
+          created_at: string
+          customer_id: string
+          id: string
+          printify_order_id: string | null
+          status: string
+          stripe_payment_id: string | null
+          stripe_session_id: string | null
+          total: number
+        }
+        Insert: {
+          channel?: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          printify_order_id?: string | null
+          status?: string
+          stripe_payment_id?: string | null
+          stripe_session_id?: string | null
+          total: number
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          printify_order_id?: string | null
+          status?: string
+          stripe_payment_id?: string | null
+          stripe_session_id?: string | null
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          active: boolean
+          base_price: number
+          id: string
+          name: string
+          printify_blueprint_id: string
+          slug: string
+          thumbnail_url: string | null
+          type: string
+          visibility: string
+        }
+        Insert: {
+          active?: boolean
+          base_price: number
+          id?: string
+          name: string
+          printify_blueprint_id: string
+          slug: string
+          thumbnail_url?: string | null
+          type: string
+          visibility?: string
+        }
+        Update: {
+          active?: boolean
+          base_price?: number
+          id?: string
+          name?: string
+          printify_blueprint_id?: string
+          slug?: string
+          thumbnail_url?: string | null
+          type?: string
+          visibility?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DefaultSchema = Database["public"]
+
+export type Tables<T extends keyof DefaultSchema["Tables"]> =
+  DefaultSchema["Tables"][T]["Row"]
+
+export type TablesInsert<T extends keyof DefaultSchema["Tables"]> =
+  DefaultSchema["Tables"][T]["Insert"]
+
+export type TablesUpdate<T extends keyof DefaultSchema["Tables"]> =
+  DefaultSchema["Tables"][T]["Update"]

@@ -7,9 +7,13 @@ function formatPrice(cents: number) {
 const STATUS_COLORS: Record<string, string> = {
   pending: "bg-yellow-900/30 text-yellow-400",
   paid: "bg-green-900/30 text-green-400",
-  fulfilled: "bg-blue-900/30 text-blue-400",
+  awaiting_artwork: "bg-orange-900/30 text-orange-400",
+  in_production: "bg-blue-900/30 text-blue-400",
   shipped: "bg-purple-900/30 text-purple-400",
+  delivered: "bg-emerald-900/30 text-emerald-400",
   cancelled: "bg-red-900/30 text-red-400",
+  refunded: "bg-zinc-800 text-zinc-300",
+  fulfillment_failed: "bg-red-900/50 text-red-300",
 };
 
 export default async function AdminOrdersPage() {
