@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "knip": "knip",
-    "printify:webhooks": "jiti scripts/printify-register-webhooks.ts"
+    "printify:webhooks": "jiti scripts/printify-register-webhooks.ts",
+    "email:preview": "jiti scripts/email-preview.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

@@ -1,0 +1,142 @@
+import { existsSync, mkdirSync, writeFileSync } from "fs";
+import { join, resolve } from "path";
+import { Resend } from "resend";
+import { emailFrom, emailReplyTo, siteUrl } from "../lib/email/layout";
+import {
+  ORDER_EMAIL_TYPES,
+  renderOrderEmail,
+  type OrderEmailData,
+  type OrderEmailType,
+} from "../lib/email/templates/orderEmails";
+
+const USAGE = `Usage:
+  npm run email:preview -- [--out <dir>] [--only <type>]
+  npm run email:preview -- --send <address> [--only <type>]
+
+Writes every customer email as .html and .txt (default dir: .email-previews).
+--send delivers each one to <address> with a [TEST] subject through RESEND_API_KEY.
+Types: ${ORDER_EMAIL_TYPES.join(", ")}`;
+
+function loadEnv() {
+  const candidates = [process.env.ENV_FILE, ".env.local", ".env"].filter(
+    (file): file is string => !!file
+  );
+  const file = candidates.find((candidate) => existsSync(candidate));
+  if (file) process.loadEnvFile(file);
+}
+
+function argValue(args: string[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function sampleData(type: OrderEmailType): OrderEmailData {
+  const base = siteUrl();
+  const designer = type === "designer_order_received";
+  return {
+    orderId: "4f9c2a1e-7b3d-4c55-9e21-0a8b6c4d2f10",
+    customerName: "Alex Driver",
+    total: designer ? 6498 : 5497,
+    items: [
+      {
+        name: "Classic Tee",
+        size: "L",
+        color: "Black",
+        quantity: 1,
+        lineTotal: designer ? 4499 : 3498,
+        thumbnailUrl: `${base}/images/gallery/builds/mr2-after-1.jpg`,
+        designer,
+        designerPriority: designer,
+        downloads: designer
+          ? []
+          : [
+              { label: "Full design", url: `${base}/images/gallery/builds/mr2-after-1.jpg` },
+              { label: "Car only", url: `${base}/images/gallery/builds/mr2-after-1.jpg` },
+            ],
+      },
+      {
+        name: "Pullover Hoodie",
+        size: "M",
+        color: "Grey",
+        quantity: 1,
+        lineTotal: 1999,
+        thumbnailUrl: `${base}/images/gallery/builds/mustang-after-1.jpg`,
+        designer: false,
+        designerPriority: false,
+        downloads: [],
+      },
+    ],
+    shippingAddress: {
+      name: "Alex Driver",
+      line1: "12 Harbour Street",
+      line2: "Flat 3",
+      city: "Valletta",
+      state: null,
+      postalCode: "VLT 1234",
+      country: "MT",
+    },
+    orderUrl: `${base}/order-confirmation?session_id=cs_test_sample`,
+    tracking: {
+      carrier: "DHL eCommerce",
+      number: "GM6053402930001",
+      url: "https://www.dhl.com/track?tracking-id=GM6053402930001",
+    },
+    refundAmount: designer ? 6498 : 5497,
+  };
+}
+
+async function main() {
+  loadEnv();
+  const args = process.argv.slice(2);
+  if (args.includes("--help")) {
+    console.log(USAGE);
+    return;
+  }
+
+  const only = argValue(args, "--only") as OrderEmailType | undefined;
+  if (only && !ORDER_EMAIL_TYPES.includes(only)) {
+    throw new Error(`Unknown type ${only}\n\n${USAGE}`);
+  }
+  const types = only ? [only] : ORDER_EMAIL_TYPES;
+  const sendTo = argValue(args, "--send");
+
+  if (sendTo) {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error("RESEND_API_KEY is not set");
+    const resend = new Resend(apiKey);
+    for (const type of types) {
+      const email = renderOrderEmail(type, sampleData(type));
+      const { data, error } = await resend.emails.send({
+        from: emailFrom(),
+        to: [sendTo],
+        replyTo: emailReplyTo(),
+        subject: `[TEST] ${email.subject}`,
+        html: email.html,
+        text: email.text,
+      });
+      if (error) throw new Error(`${type}: ${error.message}`);
+      console.log(`sent ${type} → ${data?.id}`);
+    }
+    return;
+  }
+
+  const outDir = resolve(argValue(args, "--out") ?? ".email-previews");
+  mkdirSync(outDir, { recursive: true });
+  const links: string[] = [];
+  for (const type of types) {
+    const email = renderOrderEmail(type, sampleData(type));
+    writeFileSync(join(outDir, `${type}.html`), email.html);
+    writeFileSync(join(outDir, `${type}.txt`), `Subject: ${email.subject}\n\n${email.text}\n`);
+    links.push(`<li><a href="${type}.html">${email.subject}</a> · <a href="${type}.txt">text</a></li>`);
+  }
+  writeFileSync(
+    join(outDir, "index.html"),
+    `<!DOCTYPE html><meta charset="utf-8"><title>Email previews</title><ul style="font-family:sans-serif;line-height:2">${links.join("")}</ul>`
+  );
+  console.log(`Wrote ${types.length} previews to ${outDir}`);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

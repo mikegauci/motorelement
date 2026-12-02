@@ -74,8 +74,8 @@ async function sendDesignerBriefs(
     });
     await sendAdminAlert({
       subject: `Designer brief failed for order ${order.id}`,
+      orderId: order.id,
       lines: [
-        ["Order", order.id],
         ["Customer", order.customerEmail],
         ["Error", message],
       ],
@@ -142,8 +142,8 @@ export async function fulfillOrder(
     });
     await sendAdminAlert({
       subject: `Printify submission failed for order ${order.id}`,
+      orderId: order.id,
       lines: [
-        ["Order", order.id],
         ["Customer", order.customerEmail],
         ["Total", `$${(order.total / 100).toFixed(2)}`],
         ["Error", message.slice(0, 4000)],

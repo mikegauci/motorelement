@@ -15,6 +15,7 @@ import {
 import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
+import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import type { OrderShippingAddress } from "@/types/order";
 
 export const runtime = "nodejs";
@@ -118,8 +119,8 @@ async function handleSessionPaid(
       });
       await sendAdminAlert({
         subject: `Payment received on ${order.status} order ${order.id}`,
+        orderId: order.id,
         lines: [
-          ["Order", order.id],
           ["Stripe session", session.id],
           ["Customer", email],
           ["Next step", "Review and refund or fulfil manually."],
@@ -153,7 +154,21 @@ async function handleSessionPaid(
     },
     event.id
   );
-  console.log("[stripe-webhook] order paid:", order.id, "fulfillment:", outcome);
+  const hasDesignerItems = (order.items ?? []).some(
+    (item) => item.illustrationMode === "designer"
+  );
+  const emailOutcome = await sendOrderEmail(
+    order.id,
+    hasDesignerItems ? "designer_order_received" : "order_confirmation"
+  );
+  console.log(
+    "[stripe-webhook] order paid:",
+    order.id,
+    "fulfillment:",
+    outcome,
+    "email:",
+    emailOutcome
+  );
 }
 
 async function handleSessionExpired(
@@ -243,11 +258,17 @@ async function handleChargeRefunded(
     stripeEventId: event.id,
   });
 
+  if (fullyRefunded) {
+    await sendOrderEmail(order.id, "order_refunded", {
+      refundAmount: charge.amount_refunded,
+    });
+  }
+
   if (order.printifyOrderId) {
     await sendAdminAlert({
       subject: `Refund on order ${order.id} already sent to Printify`,
+      orderId: order.id,
       lines: [
-        ["Order", order.id],
         ["Printify order", order.printifyOrderId],
         ["Refunded", `$${(charge.amount_refunded / 100).toFixed(2)} of $${(charge.amount / 100).toFixed(2)}`],
         ["Next step", "Cancel the Printify order if it has not gone to production."],

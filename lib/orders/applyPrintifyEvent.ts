@@ -131,8 +131,8 @@ async function alertAdmin(subject: string, order: Order, event: PrintifyWebhookE
   const data = event.resource.data ?? {};
   await sendAdminAlert({
     subject,
+    orderId: order.id,
     lines: [
-      ["Order", order.id],
       ["Printify order", event.resource.id],
       ["Printify event", `${event.type} (${event.id})`],
       ["Printify status", data.status],
