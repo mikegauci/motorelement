@@ -7,6 +7,7 @@ import type {
   OrderChannel,
   OrderItem,
   OrderItemCustomization,
+  OrderShipment,
   OrderShippingAddress,
   OrderStatus,
 } from "@/types/order";
@@ -31,6 +32,16 @@ function toOrder(row: OrderRow): Order {
     customerEmail: row.customer_email,
     shippingAddress: row.shipping_address as OrderShippingAddress | null,
     paidAt: row.paid_at,
+    printifyStatus: row.printify_status,
+    printifyStatusAt: row.printify_status_at,
+    trackingCarrier: row.tracking_carrier,
+    trackingNumber: row.tracking_number,
+    trackingUrl: row.tracking_url,
+    shippedAt: row.shipped_at,
+    deliveredAt: row.delivered_at,
+    shipments: Array.isArray(row.shipments)
+      ? (row.shipments as unknown as OrderShipment[])
+      : [],
     items: row.order_items?.map(toOrderItem),
   };
 }
@@ -282,6 +293,7 @@ export async function addOrderEvent(event: {
   message?: string;
   data?: Record<string, unknown>;
   stripeEventId?: string;
+  printifyEventId?: string;
 }): Promise<{ error: string | null }> {
   const supabase = requireServiceClient();
   const { error } = await supabase.from("order_events").insert({
@@ -290,6 +302,7 @@ export async function addOrderEvent(event: {
     message: event.message ?? null,
     data: (event.data ?? {}) as Json,
     stripe_event_id: event.stripeEventId ?? null,
+    printify_event_id: event.printifyEventId ?? null,
   });
 
   if (error) {
@@ -332,11 +345,61 @@ export async function getOrderByPrintifyId(
     .from("orders")
     .select("*, order_items(*)")
     .eq("printify_order_id", printifyOrderId)
-    .single();
+    .maybeSingle();
 
   if (error) {
     return { data: null, error: error.message };
   }
+  if (!data) {
+    return { data: null, error: null };
+  }
 
   return { data: toOrder(data), error: null };
+}
+
+export type OrderFulfillmentUpdate = {
+  printifyStatus?: string;
+  printifyStatusAt?: string;
+  trackingCarrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  shipments?: OrderShipment[];
+};
+
+export async function updateOrderFulfillment(
+  orderId: string,
+  update: OrderFulfillmentUpdate
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      ...(update.printifyStatus !== undefined && {
+        printify_status: update.printifyStatus,
+      }),
+      ...(update.printifyStatusAt !== undefined && {
+        printify_status_at: update.printifyStatusAt,
+      }),
+      ...(update.trackingCarrier !== undefined && {
+        tracking_carrier: update.trackingCarrier,
+      }),
+      ...(update.trackingNumber !== undefined && {
+        tracking_number: update.trackingNumber,
+      }),
+      ...(update.trackingUrl !== undefined && {
+        tracking_url: update.trackingUrl,
+      }),
+      ...(update.shippedAt !== undefined && { shipped_at: update.shippedAt }),
+      ...(update.deliveredAt !== undefined && {
+        delivered_at: update.deliveredAt,
+      }),
+      ...(update.shipments !== undefined && {
+        shipments: update.shipments as unknown as Json,
+      }),
+    })
+    .eq("id", orderId);
+
+  return { error: error?.message ?? null };
 }

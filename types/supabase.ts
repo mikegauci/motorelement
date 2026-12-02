@@ -178,6 +178,7 @@ export type Database = {
           id: string
           message: string | null
           order_id: string
+          printify_event_id: string | null
           stripe_event_id: string | null
           type: string
         }
@@ -187,6 +188,7 @@ export type Database = {
           id?: string
           message?: string | null
           order_id: string
+          printify_event_id?: string | null
           stripe_event_id?: string | null
           type: string
         }
@@ -196,6 +198,7 @@ export type Database = {
           id?: string
           message?: string | null
           order_id?: string
+          printify_event_id?: string | null
           stripe_event_id?: string | null
           type?: string
         }
@@ -293,42 +296,66 @@ export type Database = {
           created_at: string
           customer_email: string | null
           customer_id: string | null
+          delivered_at: string | null
           id: string
           paid_at: string | null
           printify_order_id: string | null
+          printify_status: string | null
+          printify_status_at: string | null
+          shipments: Json
+          shipped_at: string | null
           shipping_address: Json | null
           status: string
           stripe_payment_id: string | null
           stripe_session_id: string | null
           total: number
+          tracking_carrier: string | null
+          tracking_number: string | null
+          tracking_url: string | null
         }
         Insert: {
           channel?: string
           created_at?: string
           customer_email?: string | null
           customer_id?: string | null
+          delivered_at?: string | null
           id?: string
           paid_at?: string | null
           printify_order_id?: string | null
+          printify_status?: string | null
+          printify_status_at?: string | null
+          shipments?: Json
+          shipped_at?: string | null
           shipping_address?: Json | null
           status?: string
           stripe_payment_id?: string | null
           stripe_session_id?: string | null
           total: number
+          tracking_carrier?: string | null
+          tracking_number?: string | null
+          tracking_url?: string | null
         }
         Update: {
           channel?: string
           created_at?: string
           customer_email?: string | null
           customer_id?: string | null
+          delivered_at?: string | null
           id?: string
           paid_at?: string | null
           printify_order_id?: string | null
+          printify_status?: string | null
+          printify_status_at?: string | null
+          shipments?: Json
+          shipped_at?: string | null
           shipping_address?: Json | null
           status?: string
           stripe_payment_id?: string | null
           stripe_session_id?: string | null
           total?: number
+          tracking_carrier?: string | null
+          tracking_number?: string | null
+          tracking_url?: string | null
         }
         Relationships: [
           {
@@ -339,6 +366,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      printify_events: {
+        Row: {
+          event_created_at: string | null
+          id: string
+          printify_order_id: string | null
+          processed_at: string | null
+          received_at: string
+          type: string
+        }
+        Insert: {
+          event_created_at?: string | null
+          id: string
+          printify_order_id?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type: string
+        }
+        Update: {
+          event_created_at?: string | null
+          id?: string
+          printify_order_id?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type?: string
+        }
+        Relationships: []
       }
       products: {
         Row: {

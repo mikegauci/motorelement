@@ -65,7 +65,24 @@ export interface Order {
   customerEmail: string | null;
   shippingAddress: OrderShippingAddress | null;
   paidAt: string | null;
+  printifyStatus: string | null;
+  printifyStatusAt: string | null;
+  trackingCarrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  shipments: OrderShipment[];
   items?: OrderItem[];
+}
+
+export interface OrderShipment {
+  carrier: string;
+  trackingNumber: string;
+  trackingUrl: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  lineItemIds: string[];
 }
 
 export interface OrderShippingAddress {
