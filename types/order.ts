@@ -19,7 +19,6 @@ export interface OrderItemCustomization {
   thumbnailUrl?: string;
   downloadFullUrl?: string;
   downloadCarOnlyUrl?: string;
-  downloadTextUrl?: string;
   customerPhotoUrl?: string;
   customerNotes?: string;
   aiArtworkUrl?: string;

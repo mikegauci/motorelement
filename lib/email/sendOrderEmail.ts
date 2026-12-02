@@ -107,7 +107,7 @@ async function buildOrderEmailData(
     orderId: order.id,
     customerName: order.shippingAddress?.name ?? null,
     total: order.total,
-    items: items.map((item, index) => ({
+    items: items.map((item) => ({
       name: productNames.get(item.productId) ?? 'Custom item',
       size: item.size,
       color: item.color,
@@ -120,7 +120,7 @@ async function buildOrderEmailData(
         null,
       designer: item.illustrationMode === 'designer',
       designerPriority: item.designerPriority,
-      downloads: orderItemDownloadLinks(item, index),
+      downloads: orderItemDownloadLinks(item, order.stripeSessionId, siteUrl()),
     })),
     shippingAddress: order.shippingAddress,
     orderUrl: orderConfirmationUrl(order),

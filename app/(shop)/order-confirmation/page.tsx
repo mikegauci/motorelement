@@ -6,19 +6,14 @@ import { ClearCartOnMount } from "@/components/shop/ClearCartOnMount";
 import { RefreshWhilePending } from "@/components/shop/RefreshWhilePending";
 import { getOrderByStripeSessionId } from "@/lib/supabase/queries/orders";
 import { getProductsByIds } from "@/lib/supabase/queries/products";
-import { DOWNLOAD_ARTWORK_LABEL, orderItemDownloadLinks } from "@/lib/shop/downloadArtwork";
-import type { Order, OrderStatus } from "@/types/order";
+import {
+  DOWNLOAD_ARTWORK_LABEL,
+  orderItemDownloadLinks,
+  PAID_ORDER_STATUSES,
+} from "@/lib/shop/downloadArtwork";
+import type { Order } from "@/types/order";
 
 const SESSION_ID_PATTERN = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
-
-const PAID_STATUSES: OrderStatus[] = [
-  "paid",
-  "awaiting_artwork",
-  "in_production",
-  "shipped",
-  "delivered",
-  "fulfillment_failed",
-];
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -97,7 +92,7 @@ export default async function OrderConfirmationPage({
     );
   }
 
-  const isPaid = PAID_STATUSES.includes(order.status);
+  const isPaid = PAID_ORDER_STATUSES.includes(order.status);
   const isRefunded = order.status === "refunded";
   const names = await productNames(order);
   const items = order.items ?? [];
@@ -133,8 +128,8 @@ export default async function OrderConfirmationPage({
         <h2 className="font-heading text-2xl text-white">ORDER DETAILS</h2>
 
         <div className="mt-6 divide-y divide-border">
-          {items.map((item, index) => {
-            const links = isPaid ? orderItemDownloadLinks(item, index) : [];
+          {items.map((item) => {
+            const links = isPaid ? orderItemDownloadLinks(item, sessionId) : [];
             const label = [
               names.get(item.productId) ?? "Item",
               item.color,

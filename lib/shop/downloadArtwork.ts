@@ -1,7 +1,27 @@
-import type { OrderItem } from '@/types/order'
+import type { OrderItem, OrderStatus } from '@/types/order'
 
 export const DOWNLOAD_ARTWORK_PRICE_CENTS = 999
 export const DOWNLOAD_ARTWORK_LABEL = 'Digital Artwork Download'
+
+export const PRIVATE_DOWNLOADS_BUCKET = 'downloads'
+
+export const PAID_ORDER_STATUSES: OrderStatus[] = [
+  'paid',
+  'awaiting_artwork',
+  'in_production',
+  'shipped',
+  'delivered',
+  'fulfillment_failed',
+]
+
+export type DownloadFileKind = 'full' | 'car'
+
+const PRIVATE_DOWNLOAD_REF =
+  /^downloads\/pending\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/
+
+export function isPrivateDownloadRef(value: unknown): value is string {
+  return typeof value === 'string' && PRIVATE_DOWNLOAD_REF.test(value)
+}
 
 export function formatDownloadArtworkPrice() {
   return `$${(DOWNLOAD_ARTWORK_PRICE_CENTS / 100).toFixed(2)}`
@@ -16,21 +36,29 @@ export function downloadArtworkFeeCents(
   )
 }
 
-function withDownloadName(url: string, filename: string) {
-  const separator = url.includes('?') ? '&' : '?'
-  return `${url}${separator}download=${encodeURIComponent(filename)}`
+export function downloadFileSource(
+  item: Pick<OrderItem, 'customization'>,
+  kind: DownloadFileKind
+): string | undefined {
+  const c = item.customization ?? {}
+  return kind === 'full' ? c.downloadFullUrl : c.downloadCarOnlyUrl
 }
 
 export function orderItemDownloadLinks(
-  item: Pick<OrderItem, 'downloadArtwork' | 'customization'>,
-  index: number
+  item: Pick<OrderItem, 'id' | 'downloadArtwork' | 'customization'>,
+  sessionId: string | null | undefined,
+  baseUrl = ''
 ): Array<{ label: string; url: string }> {
-  if (!item.downloadArtwork) return []
-  const c = item.customization ?? {}
-  const prefix = `motor-element-${index + 1}`
-  return [
-    c.downloadFullUrl && { label: 'Full design', url: withDownloadName(c.downloadFullUrl, `${prefix}-full.png`) },
-    c.downloadCarOnlyUrl && { label: 'Car only', url: withDownloadName(c.downloadCarOnlyUrl, `${prefix}-car.png`) },
-    c.downloadTextUrl && { label: 'Text layer', url: withDownloadName(c.downloadTextUrl, `${prefix}-text.png`) },
-  ].filter((link): link is { label: string; url: string } => Boolean(link))
+  if (!item.downloadArtwork || !sessionId) return []
+  const query = `?session_id=${encodeURIComponent(sessionId)}`
+  const files: Array<{ kind: DownloadFileKind; label: string }> = [
+    { kind: 'full', label: 'Full design' },
+    { kind: 'car', label: 'Car only' },
+  ]
+  return files
+    .filter((file) => downloadFileSource(item, file.kind))
+    .map((file) => ({
+      label: file.label,
+      url: `${baseUrl}/api/downloads/${item.id}/${file.kind}${query}`,
+    }))
 }

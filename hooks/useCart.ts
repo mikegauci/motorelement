@@ -16,7 +16,6 @@ export interface CartItem {
   downloadArtwork?: boolean;
   downloadFullUrl?: string;
   downloadCarOnlyUrl?: string;
-  downloadTextUrl?: string;
   illustrationMode?: "ai" | "designer";
   customerPhotoUrl?: string;
   customerNotes?: string;
