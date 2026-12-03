@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { directUpload } from "@/lib/uploads/directUpload";
 import styles from "@/components/shop/customizer/styles";
 import { useCustomizer } from "@/components/shop/customizer/CustomizerContext";
 import {
@@ -71,24 +72,28 @@ function exportBaseName(etsyOrderNumber: string) {
   return `studio-${day}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const STUDIO_UPLOAD_ENDPOINT = "/api/admin/studio/files";
+
 async function uploadStudioFile(blob: Blob, filename: string): Promise<ExportedFile> {
-  const fd = new FormData();
-  fd.append("file", blob, filename);
-  fd.append("filename", filename);
-  const res = await fetch("/api/admin/studio/files", { method: "POST", body: fd });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `Upload failed (${res.status})`);
-  return { filename: json.filename, url: json.url };
+  const target = await directUpload(
+    STUDIO_UPLOAD_ENDPOINT,
+    { kind: "export", filename },
+    blob,
+    "image/png"
+  );
+  if (!target.url || !target.filename) throw new Error("Upload failed: no download link");
+  return { filename: target.filename, url: target.url };
 }
 
-async function uploadPublicArtwork(blob: Blob, kind: string, filename: string): Promise<string> {
-  const fd = new FormData();
-  fd.append("file", blob, filename);
-  fd.append("metadata", JSON.stringify({ kind, source: "studio" }));
-  const res = await fetch("/api/save-artwork", { method: "POST", body: fd });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.publicUrl) throw new Error(json.error || `Upload failed (${res.status})`);
-  return json.publicUrl as string;
+async function uploadPublicArtwork(kind: "print" | "thumbnail", blob: Blob): Promise<string> {
+  const target = await directUpload(
+    STUDIO_UPLOAD_ENDPOINT,
+    { kind },
+    blob,
+    kind === "thumbnail" ? "image/jpeg" : "image/png"
+  );
+  if (!target.publicUrl) throw new Error("Upload failed: no public URL");
+  return target.publicUrl;
 }
 
 export default function StudioActions({
@@ -164,13 +169,13 @@ export default function StudioActions({
     try {
       const thumbnail = buildThumbnail();
       const [artworkUrl, textUrl, thumbnailUrl] = await Promise.all([
-        files.artwork.then((blob) => uploadPublicArtwork(blob, "print_area", "print-area-artwork.png")),
+        files.artwork.then((blob) => uploadPublicArtwork("print", blob)),
         files.text
-          ? files.text.then((blob) => uploadPublicArtwork(blob, "print_area_text", "print-area-text.png"))
+          ? files.text.then((blob) => uploadPublicArtwork("print", blob))
           : Promise.resolve(null),
         thumbnail
           ? thumbnail
-              .then((blob) => uploadPublicArtwork(blob, "mockup_thumbnail", "mockup-thumbnail.jpg"))
+              .then((blob) => uploadPublicArtwork("thumbnail", blob))
               .catch(() => null)
           : Promise.resolve(null),
       ]);
