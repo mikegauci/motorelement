@@ -97,6 +97,7 @@ export default function ProductCustomizer() {
     setCustomersCornerOptIn,
     setCarGenerating,
     tshirtBaseImage,
+    setMockupTextDragStart,
   } = useCustomizer()
 
   // ---- Vehicle input state (owned by this component) ----
@@ -371,6 +372,18 @@ export default function ProductCustomizer() {
 
   const mobileResultDockSrc = mockupThumbnailUrl || viewingUrl
   const forceDockForComposition = adjustCompositionInView
+  const beginTextDragRef = useRef(composite.beginTextDragAt)
+  beginTextDragRef.current = composite.beginTextDragAt
+  const textDragEnabled = !isDesignerMode && !!textLayerHook.selectedTextLayerId && !backgroundControlsLocked
+  useEffect(() => {
+    if (!textDragEnabled) {
+      setMockupTextDragStart(null)
+      return
+    }
+    setMockupTextDragStart((xPct, yPct) => beginTextDragRef.current(xPct, yPct))
+    return () => setMockupTextDragStart(null)
+  }, [textDragEnabled, setMockupTextDragStart])
+
   const generatingDockVisible = carGen.running && !isDesignerMode && !mockupInView
   const mobileDockVisible = carGen.running
     ? generatingDockVisible

@@ -73,8 +73,12 @@ interface CustomizerContextValue {
   setCustomersCornerOptIn: (enabled: boolean) => void
   carGenerating: boolean
   setCarGenerating: (running: boolean) => void
+  mockupTextDragStart: MockupTextDragStart | null
+  setMockupTextDragStart: (start: MockupTextDragStart | null) => void
   studio: boolean
 }
+
+export type MockupTextDragStart = (xPct: number, yPct: number) => ((dxPct: number, dyPct: number) => void) | null
 
 const CustomizerContext = createContext<CustomizerContextValue | null>(null)
 
@@ -116,6 +120,10 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
   const [designerPriority, setDesignerPriority] = useState(false)
   const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false)
   const [carGenerating, setCarGenerating] = useState(false)
+  const [mockupTextDragStart, setMockupTextDragStartState] = useState<MockupTextDragStart | null>(null)
+  const setMockupTextDragStart = useCallback((start: MockupTextDragStart | null) => {
+    setMockupTextDragStartState(() => start)
+  }, [])
 
   useEffect(() => {
     setMockupPlacementRaw((prev) =>
@@ -218,6 +226,8 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
         setCustomersCornerOptIn,
         carGenerating,
         setCarGenerating,
+        mockupTextDragStart,
+        setMockupTextDragStart,
         studio,
       }}
     >

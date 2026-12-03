@@ -446,6 +446,7 @@ export default function TextLayerEditor({
                     onNudgeUp={() => onUpdateTextLayer(selectedTextLayer.id, { yPct: Math.min(1, selectedTextLayer.yPct + 0.01) })}
                     onChange={(v) => onUpdateTextLayer(selectedTextLayer.id, { yPct: v / 100 })}
                   />
+                  <p className="mt-2 text-xs text-muted">Tip: drag the text on the shirt preview to move it.</p>
                 </div>
               )}
             </>
