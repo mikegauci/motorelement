@@ -25,6 +25,7 @@ export default function MockupPreview() {
     setMockupViewSide,
     setMockupBaseNaturalSize,
     illustrationMode,
+    carGenerating,
   } = useCustomizer()
 
   const hasBothSides = textPlacement === 'opposite' && !!textOnlyDataUrl
@@ -291,6 +292,13 @@ export default function MockupPreview() {
                 </button>
               )
             })}
+          </div>
+        )}
+        {carGenerating && !isDesignerMode && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-void/60 backdrop-blur-sm" role="status">
+            <span className="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-ignition" aria-hidden />
+            <span className="font-sub text-xs font-bold uppercase tracking-widest text-white">Illustrating your car</span>
+            <span className="font-body text-xs text-muted">Usually about a minute</span>
           </div>
         )}
       </div>

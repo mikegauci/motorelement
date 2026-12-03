@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 import { Check, Clock, Upload, Zap } from 'lucide-react'
 import styles from './styles'
 import type { IllustrationMode } from './CustomizerContext'
@@ -8,6 +7,8 @@ import {
   formatDesignerPriorityPrice,
   formatDesignerSourceFilesPrice,
 } from '@/lib/shop/designerAddons'
+import { DesignerArt, InstantArt } from './IllustrationModeArt'
+import CustomersCornerOptIn from './CustomersCornerOptIn'
 
 interface IllustrationChoiceProps {
   illustrationMode: IllustrationMode
@@ -24,6 +25,8 @@ interface IllustrationChoiceProps {
   onSwitchToAi: () => void
   onCancel: () => void
   onReset: () => void
+  customersCornerOptIn: boolean
+  onCustomersCornerOptInChange: (checked: boolean) => void
 }
 
 function OptionCard({
@@ -31,7 +34,7 @@ function OptionCard({
   meta,
   price,
   description,
-  image,
+  art,
   icon,
   selected,
   disabled,
@@ -41,7 +44,7 @@ function OptionCard({
   meta: string
   price: string
   description: string
-  image?: string
+  art?: React.ReactNode
   icon: React.ReactNode
   selected: boolean
   disabled: boolean
@@ -59,12 +62,9 @@ function OptionCard({
           : 'border-border bg-carbon enabled:hover:border-white/40'
       } ${disabled && !selected ? 'opacity-60' : ''}`}
     >
-      {image && (
-        <span className="relative block aspect-[16/9] w-full overflow-hidden bg-obsidian">
-          <Image src={image} alt="" fill sizes="(max-width: 640px) 100vw, 300px" className="object-cover" />
-          <span className="absolute left-2 top-2 bg-void/80 px-2 py-0.5 font-sub text-[10px] font-bold uppercase tracking-widest text-white">
-            Example
-          </span>
+      {art && (
+        <span className="block aspect-[16/9] w-full overflow-hidden border-b border-border bg-obsidian transition group-enabled:group-hover:brightness-110">
+          {art}
         </span>
       )}
       <span className="flex flex-1 flex-col gap-1.5 p-4">
@@ -101,6 +101,8 @@ export default function IllustrationChoice({
   onSwitchToAi,
   onCancel,
   onReset,
+  customersCornerOptIn,
+  onCustomersCornerOptInChange,
 }: IllustrationChoiceProps) {
   const showModeChoice = !vehicleLocked && illustrationMode === null
   const showAiActions = !vehicleLocked && illustrationMode === 'ai'
@@ -116,7 +118,7 @@ export default function IllustrationChoice({
               meta="Instant"
               price="Included"
               description="Your illustration in about a minute. Refine it with quick tweaks, then style it."
-              image="/images/gallery/builds/nsx-after.jpg"
+              art={<InstantArt />}
               icon={<Zap size={12} />}
               selected={false}
               disabled={!canRun}
@@ -139,7 +141,7 @@ export default function IllustrationChoice({
                 meta="2–3 days"
                 price="Included"
                 description={`Hand-finished by our designer from your photo. Optional rush ${formatDesignerPriorityPrice()}, source files ${formatDesignerSourceFilesPrice()}.`}
-                image="/images/gallery/builds/supra-after.jpg"
+                art={<DesignerArt />}
                 icon={<Clock size={12} />}
                 selected={false}
                 disabled={!canRun || running}
@@ -154,14 +156,14 @@ export default function IllustrationChoice({
       )}
 
       {showAiActions && (
-        <div className={styles.vehicleActions}>
-          <button className={styles.btnPrimary} onClick={onGenerate} disabled={!canRun}>
+        <div className="mt-1.5 flex flex-col gap-2.5">
+          <button className={`${styles.btnPrimary} w-full justify-center`} onClick={onGenerate} disabled={!canRun}>
             {running ? 'Creating…' : 'Create my illustration'}
           </button>
           {studio && (
             <button
               type="button"
-              className={styles.btnSecondaryChoice}
+              className={`${styles.btnSecondaryChoice} w-full justify-center`}
               onClick={onUploadIllustration}
               disabled={running}
             >
@@ -169,12 +171,12 @@ export default function IllustrationChoice({
             </button>
           )}
           {running && (
-            <button type="button" className={styles.btn} onClick={onCancel}>
+            <button type="button" className={`${styles.btn} w-full justify-center`} onClick={onCancel}>
               Cancel request
             </button>
           )}
           {isDone && revCount > 0 && (
-            <button type="button" className={styles.btn} onClick={onReset}>
+            <button type="button" className={`${styles.btn} w-full justify-center`} onClick={onReset}>
               Start over
             </button>
           )}
@@ -198,6 +200,13 @@ export default function IllustrationChoice({
             Switch to instant AI
           </button>
         </div>
+      )}
+
+      {illustrationMode !== null && !studio && (
+        <CustomersCornerOptIn
+          checked={customersCornerOptIn}
+          onChange={onCustomersCornerOptInChange}
+        />
       )}
     </div>
   )

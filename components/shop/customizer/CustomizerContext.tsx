@@ -69,6 +69,10 @@ interface CustomizerContextValue {
   setDesignerIncludeSourceFiles: (enabled: boolean) => void
   designerPriority: boolean
   setDesignerPriority: (enabled: boolean) => void
+  customersCornerOptIn: boolean
+  setCustomersCornerOptIn: (enabled: boolean) => void
+  carGenerating: boolean
+  setCarGenerating: (running: boolean) => void
   studio: boolean
 }
 
@@ -110,6 +114,8 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
   const [aiArtworkUrl, setAiArtworkUrl] = useState<string | null>(null)
   const [designerIncludeSourceFiles, setDesignerIncludeSourceFiles] = useState(false)
   const [designerPriority, setDesignerPriority] = useState(false)
+  const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false)
+  const [carGenerating, setCarGenerating] = useState(false)
 
   useEffect(() => {
     setMockupPlacementRaw((prev) =>
@@ -208,6 +214,10 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
         setDesignerIncludeSourceFiles,
         designerPriority,
         setDesignerPriority,
+        customersCornerOptIn,
+        setCustomersCornerOptIn,
+        carGenerating,
+        setCarGenerating,
         studio,
       }}
     >
