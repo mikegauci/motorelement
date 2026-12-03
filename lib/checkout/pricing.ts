@@ -34,6 +34,7 @@ interface CheckoutItemInput {
   };
   downloads?: { full?: string; carOnly?: string };
   thumbnailUrl?: string;
+  customersCornerOptIn?: boolean;
   designer?: {
     artworkSide?: "front" | "back";
     customerPhotoUrl?: string;
@@ -306,6 +307,7 @@ export async function priceCheckoutItems(
           downloadArtwork,
           includeSourceFiles,
           designerPriority,
+          customersCornerOptIn: item.customersCornerOptIn === true,
           customization: compact(customization),
         },
       } satisfies PricedLine;

@@ -24,7 +24,8 @@ export async function printifyFetch<T = unknown>(
     ...(options.headers as Record<string, string>),
   };
 
-  const res = await fetch(url, { ...options, headers, cache: "no-store" });
+  const cacheMode: RequestInit = options.next ? {} : { cache: "no-store" };
+  const res = await fetch(url, { ...cacheMode, ...options, headers });
 
   if (!res.ok) {
     const body = await res.text();

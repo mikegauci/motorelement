@@ -4,6 +4,7 @@ import { useState } from 'react'
 import styles from './styles'
 import ImageUploadZone from './parts/ImageUploadZone'
 import ImageLightbox from './parts/ImageLightbox'
+import PhotoTips from '@/components/shop/product/PhotoTips'
 import type { IllustrationMode } from './CustomizerContext'
 
 interface VehicleInputFormProps {
@@ -12,20 +13,11 @@ interface VehicleInputFormProps {
   carImagePreview: string | null
   vehicleLocked: boolean
   running: boolean
-  canRun: boolean
-  isDone: boolean
-  revCount: number
   illustrationMode: IllustrationMode
   studio: boolean
   onUploadClick: () => void
   onRemoveCarImage: () => void
   onLoadImageUrl: (url: string) => Promise<void>
-  onGenerate: () => void
-  onChooseDesigner: () => void
-  onUploadIllustration: () => void
-  onSwitchToAi: () => void
-  onCancel: () => void
-  onReset: () => void
 }
 
 export default function VehicleInputForm({
@@ -34,28 +26,16 @@ export default function VehicleInputForm({
   carImagePreview,
   vehicleLocked,
   running,
-  canRun,
-  isDone,
-  revCount,
   illustrationMode,
   studio,
   onUploadClick,
   onRemoveCarImage,
   onLoadImageUrl,
-  onGenerate,
-  onChooseDesigner,
-  onUploadIllustration,
-  onSwitchToAi,
-  onCancel,
-  onReset,
 }: VehicleInputFormProps) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState('')
   const [urlLoading, setUrlLoading] = useState(false)
   const [urlError, setUrlError] = useState<string | null>(null)
-  const showModeChoice = !vehicleLocked && illustrationMode === null
-  const showAiActions = !vehicleLocked && illustrationMode === 'ai'
-  const showDesignerLocked = vehicleLocked && illustrationMode === 'designer'
   const urlDisabled = vehicleLocked || running || urlLoading
 
   async function handleLoadUrl() {
@@ -75,7 +55,7 @@ export default function VehicleInputForm({
       <div className={styles.setupBlock}>
         <ImageUploadZone
           imagePreview={carImagePreview}
-          placeholder="Click to upload your photo"
+          placeholder="Upload a photo of your car"
           altText="Car preview"
           locked={vehicleLocked}
           processing={running}
@@ -84,6 +64,7 @@ export default function VehicleInputForm({
           onReplaceImage={onUploadClick}
           onRemoveImage={onRemoveCarImage}
         />
+        {!carImagePreview && !studio && <PhotoTips />}
         {studio && !vehicleLocked && (
           <div className="mt-3 flex flex-col gap-1.5">
             <label className={styles.label}>Or paste image URL</label>
@@ -127,94 +108,18 @@ export default function VehicleInputForm({
 
       <div className={styles.vehicleFields}>
         <div className={styles.setupBlock}>
-          <label className={styles.label}>Customisation Notes</label>
+          <label htmlFor="customer-notes" className={styles.label}>Notes for your illustration (optional)</label>
           <textarea
+            id="customer-notes"
             className={styles.textarea}
-            rows={3}
-            placeholder="Add any details you wish to include or exclude"
+            rows={4}
+            placeholder="e.g. lower the car, remove the plate, bronze wheels"
             value={customerNotes}
             onChange={(e) => setCustomerNotes(e.target.value)}
             disabled={vehicleLocked && illustrationMode !== 'designer'}
           />
+          <p className={styles.hint}>Tell us anything the photo doesn&apos;t show, or what to change.</p>
         </div>
-        {showModeChoice && (
-          <div className={styles.vehicleActionsStack}>
-            <div className={styles.vehicleActionWithHint}>
-              <button className={styles.btnPrimary} onClick={onGenerate} disabled={!canRun}>
-                {running ? 'Creating...' : 'Create My Illustration Now'}
-              </button>
-              <p className={styles.vehicleActionHint}>Instant</p>
-            </div>
-            {!studio && (
-              <div className={styles.vehicleActionWithHint}>
-                <button
-                  type="button"
-                  className={styles.btnSecondaryChoice}
-                  onClick={onChooseDesigner}
-                  disabled={!canRun || running}
-                >
-                  Create Illustration by a Designer
-                </button>
-                <p className={styles.vehicleActionHint}>2–3 days</p>
-              </div>
-            )}
-            {studio && (
-              <div className={styles.vehicleActionWithHint}>
-                <button
-                  type="button"
-                  className={styles.btnSecondaryChoice}
-                  onClick={onUploadIllustration}
-                  disabled={running}
-                >
-                  Upload Existing Illustration
-                </button>
-                <p className={styles.vehicleActionHint}>Admin</p>
-              </div>
-            )}
-          </div>
-        )}
-        {showAiActions && (
-          <div className={styles.vehicleActions}>
-            <button className={styles.btnPrimary} onClick={onGenerate} disabled={!canRun}>
-              {running ? 'Creating...' : 'Create My Illustration Now'}
-            </button>
-            {studio && (
-              <button
-                type="button"
-                className={styles.btnSecondaryChoice}
-                onClick={onUploadIllustration}
-                disabled={running}
-              >
-                Upload Existing
-              </button>
-            )}
-            {running && (
-              <button type="button" className={styles.btn} onClick={onCancel}>
-                Cancel request
-              </button>
-            )}
-            {isDone && revCount > 0 && (
-              <button type="button" className={styles.btn} onClick={onReset}>
-                Start over
-              </button>
-            )}
-          </div>
-        )}
-        {showDesignerLocked && (
-          <div className={styles.vehicleActionsStack}>
-            <p className={styles.hint}>
-              A designer will illustrate your ride in 1 – 3 days. Continue with the customisation below, then finalise and add to cart.
-            </p>
-            <button
-              type="button"
-              className={styles.btnPrimary}
-              onClick={onSwitchToAi}
-              disabled={running}
-            >
-              Or Get Instant Results
-            </button>
-          </div>
-        )}
       </div>
     </div>
   )

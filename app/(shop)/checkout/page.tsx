@@ -40,6 +40,7 @@ function toCheckoutItem(item: CartItem) {
     quantity: item.quantity,
     illustrationMode: isDesigner ? "designer" : "ai",
     thumbnailUrl: item.thumbnailUrl,
+    customersCornerOptIn: !!item.customersCornerOptIn,
     addons: {
       downloadArtwork: !!item.downloadArtwork,
       includeSourceFiles: !!item.includeSourceFiles,

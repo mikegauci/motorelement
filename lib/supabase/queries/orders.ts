@@ -66,6 +66,7 @@ function toOrderItem(row: OrderItemRow): OrderItem {
     downloadArtwork: row.download_artwork,
     includeSourceFiles: row.include_source_files,
     designerPriority: row.designer_priority,
+    customersCornerOptIn: row.customers_corner_opt_in,
     customization: row.customization as OrderItemCustomization,
   };
 }
@@ -116,6 +117,7 @@ export type PendingOrderItemInput = {
   downloadArtwork: boolean;
   includeSourceFiles: boolean;
   designerPriority: boolean;
+  customersCornerOptIn?: boolean;
   customization: OrderItemCustomization;
 };
 
@@ -136,6 +138,7 @@ function toOrderItemInsert(orderId: string, item: PendingOrderItemInput) {
     download_artwork: item.downloadArtwork,
     include_source_files: item.includeSourceFiles,
     designer_priority: item.designerPriority,
+    customers_corner_opt_in: item.customersCornerOptIn === true,
     customization: item.customization as Json,
   };
 }

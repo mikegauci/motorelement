@@ -28,6 +28,7 @@ export interface CartItem {
   cornerImageLabel?: string;
   includeSourceFiles?: boolean;
   designerPriority?: boolean;
+  customersCornerOptIn?: boolean;
 }
 
 interface CartContextValue {

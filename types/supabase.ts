@@ -267,6 +267,7 @@ export type Database = {
           addons_total: number
           back_artwork_url: string | null
           color: string | null
+          customers_corner_opt_in: boolean
           customization: NonNullable<Json>
           designer_priority: boolean
           download_artwork: boolean
@@ -287,6 +288,7 @@ export type Database = {
           addons_total?: number
           back_artwork_url?: string | null
           color?: string | null
+          customers_corner_opt_in?: boolean
           customization?: NonNullable<Json>
           designer_priority?: boolean
           download_artwork?: boolean
@@ -307,6 +309,7 @@ export type Database = {
           addons_total?: number
           back_artwork_url?: string | null
           color?: string | null
+          customers_corner_opt_in?: boolean
           customization?: NonNullable<Json>
           designer_priority?: boolean
           download_artwork?: boolean

@@ -48,6 +48,7 @@ export interface OrderItem {
   downloadArtwork: boolean;
   includeSourceFiles: boolean;
   designerPriority: boolean;
+  customersCornerOptIn: boolean;
   customization: OrderItemCustomization;
 }
 
