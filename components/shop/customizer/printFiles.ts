@@ -16,14 +16,14 @@ export interface PrintFileSources {
   printMultiplierOverrides: PrintExportMultiplierOverrides | null
 }
 
-export interface PrintFileBlobs {
+interface PrintFileBlobs {
   artwork: Promise<Blob>
   artworkSide: ArtworkSide
   text: Promise<Blob> | null
   textSide: ArtworkSide
 }
 
-export function oppositeSideOf(side: ArtworkSide): ArtworkSide {
+function oppositeSideOf(side: ArtworkSide): ArtworkSide {
   return side === 'front' ? 'back' : 'front'
 }
 

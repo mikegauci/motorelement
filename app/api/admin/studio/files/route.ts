@@ -1,14 +1,16 @@
 import { NextResponse } from 'next/server'
 import { requireAdminApi } from '@/lib/auth/admin'
 import {
-  createStudioUpload,
-  isStudioUploadKind,
+  createSignedUpload,
+  isSignedUploadKind,
   signDownload,
   studioFileObject,
 } from '@/lib/downloads/privateDownloads'
 import { readJsonBody } from '@/lib/api/imageInput'
 
 export const runtime = 'nodejs'
+
+const STUDIO_UPLOAD_KINDS = ['export', 'print', 'thumbnail'] as const
 
 const FILENAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,119}\.png$/
 
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
   const parsed = await readJsonBody<{ kind?: unknown; filename?: unknown }>(request, 4 * 1024)
   if (parsed.response) return parsed.response
   const { kind, filename: rawFilename } = parsed.data ?? {}
-  if (!isStudioUploadKind(kind)) {
+  if (!isSignedUploadKind(kind, STUDIO_UPLOAD_KINDS)) {
     return NextResponse.json({ error: 'Invalid upload kind' }, { status: 400 })
   }
   const filename = kind === 'export' ? safeFilename(rawFilename) : null
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const upload = await createStudioUpload(kind)
+    const upload = await createSignedUpload(kind)
     return NextResponse.json({
       ...upload,
       ...(upload.ref && filename ? { filename, url: signedLinkPath(upload.ref, filename) } : {}),

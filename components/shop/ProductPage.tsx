@@ -24,6 +24,7 @@ import {
   type PrintExportMultiplierOverrides,
 } from "./customizer/constants";
 import { getLinkedPrintifyProductIds } from "@/lib/printify/variants";
+import { directUpload } from "@/lib/uploads/directUpload";
 
 interface PrintifyColor {
   id: number;
@@ -294,13 +295,23 @@ export default function ProductPage({
     [mockupPlacement],
   );
 
-  const uploadPrivateDownload = useCallback(async (blob: Blob, filename: string) => {
-    const fd = new FormData();
-    fd.append("file", blob, filename);
-    const res = await fetch("/api/save-download", { method: "POST", body: fd });
-    if (res.ok) return (await res.json()).ref as string;
-    return undefined;
-  }, []);
+  const uploadDirect = useCallback(
+    async (kind: "print" | "thumbnail" | "download", blob: Blob) => {
+      try {
+        const target = await directUpload(
+          "/api/uploads",
+          { kind },
+          blob,
+          kind === "thumbnail" ? "image/jpeg" : "image/png",
+        );
+        return (kind === "download" ? target.ref : target.publicUrl) ?? undefined;
+      } catch (err) {
+        console.error(`Direct ${kind} upload failed:`, err);
+        return undefined;
+      }
+    },
+    [],
+  );
 
   function currentPrintSources(): PrintFileSources {
     return {
@@ -377,16 +388,7 @@ export default function ProductPage({
               null,
               selectedSizeObj.title,
             );
-            const fd = new FormData();
-            fd.append("file", thumbBlob, "mockup-thumbnail.jpg");
-            fd.append("metadata", JSON.stringify({ kind: "mockup_thumbnail" }));
-            const res = await fetch("/api/save-artwork", {
-              method: "POST",
-              body: fd,
-            });
-            if (res.ok) {
-              persistedThumbnailUrl = (await res.json()).publicUrl as string;
-            }
+            persistedThumbnailUrl = await uploadDirect("thumbnail", thumbBlob);
           } catch (err) {
             console.error("Failed to build designer thumbnail:", err);
           }
@@ -545,19 +547,12 @@ export default function ProductPage({
         const textBlob = files.text;
 
         const [printResult, thumbResult, textResult] = await Promise.all([
-          printBlob.then((b) => uploadPng(b, "print_area", "print-area-artwork.png")),
+          printBlob.then((b) => uploadDirect("print", b)),
           thumbBlob
-            ? thumbBlob.then(async (blob) => {
-                const fd = new FormData();
-                fd.append("file", blob, "mockup-thumbnail.jpg");
-                fd.append("metadata", JSON.stringify({ kind: "mockup_thumbnail" }));
-                const res = await fetch("/api/save-artwork", { method: "POST", body: fd });
-                if (res.ok) return (await res.json()).publicUrl as string;
-                return undefined;
-              })
+            ? thumbBlob.then((b) => uploadDirect("thumbnail", b))
             : Promise.resolve(undefined),
           textBlob
-            ? textBlob.then((b) => uploadPng(b, "print_area_text", "print-area-text.png"))
+            ? textBlob.then((b) => uploadDirect("print", b))
             : Promise.resolve(undefined),
         ]);
 
@@ -572,10 +567,7 @@ export default function ProductPage({
             if (artworkUrl) {
               try {
                 const carOnlyBlob = await buildCarOnlyPrintBlob(printSources)!;
-                persistedDownloadCarOnlyUrl = await uploadPrivateDownload(
-                  carOnlyBlob,
-                  "download-car-only.png"
-                );
+                persistedDownloadCarOnlyUrl = await uploadDirect("download", carOnlyBlob);
               } catch (err) {
                 console.error("Failed to save download car-only artwork:", err);
               }
