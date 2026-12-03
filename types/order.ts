@@ -56,6 +56,7 @@ export interface Order {
   customerId: string | null;
   status: OrderStatus;
   channel: OrderChannel;
+  externalOrderId: string | null;
   stripePaymentId: string;
   stripeSessionId: string | null;
   printifyOrderId: string;

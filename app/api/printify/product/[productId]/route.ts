@@ -44,13 +44,14 @@ type ImageBucket = { front: string | null; back: string | null; other: string[] 
 
 const COLORLESS_IMAGE_KEY = 0;
 
-function isSizesOption(name: string) {
-  const n = name.toLowerCase();
-  return n === "sizes" || n === "size";
+function isSizesOption(option: PrintifyOption) {
+  const n = option.name.toLowerCase();
+  return option.type === "size" || n === "sizes" || n === "size";
 }
 
-function isColorsOption(name: string) {
-  return name.toLowerCase() === "colors" || name.toLowerCase() === "color";
+function isColorsOption(option: PrintifyOption) {
+  const n = option.name.toLowerCase();
+  return option.type === "color" || n === "colors" || n === "color";
 }
 
 function ensureBucket(
@@ -84,8 +85,8 @@ export async function GET(
       shopPath(`/products/${params.productId}.json`)
     );
 
-    const colorsOption = product.options.find((o) => isColorsOption(o.name));
-    const sizesOption = product.options.find((o) => isSizesOption(o.name));
+    const colorsOption = product.options.find(isColorsOption);
+    const sizesOption = product.options.find(isSizesOption);
 
     const colorValueIds = new Set((colorsOption?.values ?? []).map((v) => v.id));
     const sizeValueIds = new Set((sizesOption?.values ?? []).map((v) => v.id));

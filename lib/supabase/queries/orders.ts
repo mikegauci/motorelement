@@ -24,6 +24,7 @@ function toOrder(row: OrderRow): Order {
     customerId: row.customer_id,
     status: row.status as OrderStatus,
     channel: row.channel as OrderChannel,
+    externalOrderId: row.external_order_id,
     stripePaymentId: row.stripe_payment_id ?? "",
     stripeSessionId: row.stripe_session_id,
     printifyOrderId: row.printify_order_id ?? "",
@@ -118,6 +119,27 @@ export type PendingOrderItemInput = {
   customization: OrderItemCustomization;
 };
 
+function toOrderItemInsert(orderId: string, item: PendingOrderItemInput) {
+  return {
+    order_id: orderId,
+    product_id: item.productId,
+    quantity: item.quantity,
+    size: item.size,
+    color: item.color,
+    price: item.price,
+    addons_total: item.addonsTotal,
+    printify_product_id: item.printifyProductId,
+    printify_variant_id: item.printifyVariantId,
+    illustration_mode: item.illustrationMode,
+    front_artwork_url: item.frontArtworkUrl,
+    back_artwork_url: item.backArtworkUrl,
+    download_artwork: item.downloadArtwork,
+    include_source_files: item.includeSourceFiles,
+    designer_priority: item.designerPriority,
+    customization: item.customization as Json,
+  };
+}
+
 export async function createPendingOrder(order: {
   total: number;
   channel: OrderChannel;
@@ -135,26 +157,53 @@ export async function createPendingOrder(order: {
     return { data: null, error: orderError.message };
   }
 
-  const { error: itemsError } = await supabase.from("order_items").insert(
-    order.items.map((item) => ({
-      order_id: orderRow.id,
-      product_id: item.productId,
-      quantity: item.quantity,
-      size: item.size,
-      color: item.color,
-      price: item.price,
-      addons_total: item.addonsTotal,
-      printify_product_id: item.printifyProductId,
-      printify_variant_id: item.printifyVariantId,
-      illustration_mode: item.illustrationMode,
-      front_artwork_url: item.frontArtworkUrl,
-      back_artwork_url: item.backArtworkUrl,
-      download_artwork: item.downloadArtwork,
-      include_source_files: item.includeSourceFiles,
-      designer_priority: item.designerPriority,
-      customization: item.customization as Json,
-    }))
-  );
+  const { error: itemsError } = await supabase
+    .from("order_items")
+    .insert(order.items.map((item) => toOrderItemInsert(orderRow.id, item)));
+
+  if (itemsError) {
+    await supabase.from("orders").delete().eq("id", orderRow.id);
+    return { data: null, error: itemsError.message };
+  }
+
+  return { data: { id: orderRow.id }, error: null };
+}
+
+export async function createManualOrder(order: {
+  channel: Exclude<OrderChannel, "web">;
+  externalOrderId: string;
+  total: number;
+  customerEmail: string;
+  shippingAddress: OrderShippingAddress;
+  items: PendingOrderItemInput[];
+}): Promise<QueryResult<{ id: string }> & { duplicate?: boolean }> {
+  const supabase = requireServiceClient();
+
+  const { data: orderRow, error: orderError } = await supabase
+    .from("orders")
+    .insert({
+      total: order.total,
+      channel: order.channel,
+      external_order_id: order.externalOrderId,
+      status: "paid",
+      paid_at: new Date().toISOString(),
+      customer_email: order.customerEmail,
+      shipping_address: order.shippingAddress as unknown as Json,
+    })
+    .select("id")
+    .single();
+
+  if (orderError) {
+    return {
+      data: null,
+      error: orderError.message,
+      duplicate: orderError.code === "23505",
+    };
+  }
+
+  const { error: itemsError } = await supabase
+    .from("order_items")
+    .insert(order.items.map((item) => toOrderItemInsert(orderRow.id, item)));
 
   if (itemsError) {
     await supabase.from("orders").delete().eq("id", orderRow.id);

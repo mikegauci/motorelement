@@ -84,6 +84,7 @@ export default function ProductCustomizer() {
     setDesignerCornerImageLabel,
     aiArtworkUrl,
     setAiArtworkUrl,
+    studio,
     designerIncludeSourceFiles,
     setDesignerIncludeSourceFiles,
     designerPriority,
@@ -762,6 +763,7 @@ export default function ProductCustomizer() {
         running={carGen.running} canRun={canRun} isDone={isDone}
         revCount={carGen.revisions.length}
         illustrationMode={illustrationMode}
+        studio={studio}
         onUploadClick={() => carFileRef.current?.click()}
         onRemoveCarImage={() => {
           setCarImageDataUrl(null)
@@ -1067,11 +1069,13 @@ export default function ProductCustomizer() {
                             onApplyCornerPreset={applyCornerPreset}
                           />
                         )}
-                        <DownloadArtworkSection
-                          enabled={downloadArtworkEnabled}
-                          onChange={setDownloadArtworkEnabled}
-                          disabled={backgroundControlsLocked}
-                        />
+                        {!studio && (
+                          <DownloadArtworkSection
+                            enabled={downloadArtworkEnabled}
+                            onChange={setDownloadArtworkEnabled}
+                            disabled={backgroundControlsLocked}
+                          />
+                        )}
                       </>
                     )}
                   </>

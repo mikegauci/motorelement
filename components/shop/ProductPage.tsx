@@ -9,7 +9,14 @@ import type { Product } from "@/types/product";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
 import { useCustomizer } from "./customizer/CustomizerContext";
-import { buildPrintAreaPng, buildMockupThumbnail } from "./customizer/helpers";
+import { buildMockupThumbnail } from "./customizer/helpers";
+import {
+  buildCarOnlyPrintBlob,
+  buildPrintFileBlobs,
+  isOppositeText,
+  printSourceFor,
+  type PrintFileSources,
+} from "./customizer/printFiles";
 import {
   getBlankMockupImage,
   getProductGalleryImages,
@@ -108,6 +115,17 @@ function mergeMugPrintifyData(products: PrintifyData[]): PrintifyData {
   };
 }
 
+export interface ProductActionContext {
+  product: Product;
+  variantId: number | null;
+  variantPrice: number | null;
+  colorTitle: string | null;
+  sizeTitle: string | null;
+  ready: boolean;
+  printSources: PrintFileSources;
+  buildThumbnail: () => Promise<Blob> | null;
+}
+
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -116,10 +134,12 @@ export default function ProductPage({
   product,
   printifyProductId,
   children,
+  renderActions,
 }: {
   product: Product;
   printifyProductId: string;
   children?: React.ReactNode;
+  renderActions?: (context: ProductActionContext) => React.ReactNode;
 }) {
   const { addItem, openCart } = useCart();
   const {
@@ -281,6 +301,44 @@ export default function ProductPage({
     if (res.ok) return (await res.json()).ref as string;
     return undefined;
   }, []);
+
+  function currentPrintSources(): PrintFileSources {
+    return {
+      artworkUrl,
+      compositeDataUrl,
+      artworkOnlyDataUrl,
+      textOnlyDataUrl,
+      cornersOnlyDataUrl,
+      textPlacement,
+      artworkSide,
+      mockupPlacement,
+      productType: product.type,
+      printMultiplierOverrides,
+    };
+  }
+
+  function buildThumbnail(): Promise<Blob> | null {
+    const sources = currentPrintSources();
+    const thumbSource = printSourceFor(sources);
+    const thumbBlank = isOppositeText(sources)
+      ? (getBlankMockupImage(
+          product.type,
+          selectedColorObj?.title,
+          artworkSide,
+          selectedSizeObj?.title,
+        ) ?? null)
+      : tshirtBaseImage;
+    if (!thumbBlank || !thumbSource) return null;
+    return buildMockupThumbnail(
+      thumbBlank,
+      thumbSource,
+      mockupPlacement,
+      product.type,
+      artworkSide,
+      textPlacement === 'same' ? cornersOnlyDataUrl : null,
+      selectedSizeObj?.title,
+    );
+  }
 
   async function handleAddToCart() {
     if (!selectedVariant || !selectedSizeObj) return;
@@ -468,6 +526,7 @@ export default function ProductPage({
 
     if (!artworkUrl || generationStatus === "running") return;
 
+    const printSources = currentPrintSources();
     let persistedArtworkUrl: string | undefined;
     let persistedThumbnailUrl: string | undefined;
     let persistedTextArtworkUrl: string | undefined;
@@ -475,58 +534,15 @@ export default function ProductPage({
     let persistedDownloadCarOnlyUrl: string | undefined;
     setDownloadExportError(null);
 
-    const isOpposite = textPlacement === 'opposite' && !!textOnlyDataUrl;
-    const printSource = isOpposite
-      ? (artworkOnlyDataUrl ?? compositeDataUrl ?? artworkUrl)
-      : (compositeDataUrl ?? artworkUrl);
+    const files = buildPrintFileBlobs(printSources);
+    const oppositeSide = files?.textSide ?? (artworkSide === 'front' ? 'back' : 'front');
 
-    const oppositeSide: 'front' | 'back' = artworkSide === 'front' ? 'back' : 'front';
-
-    if (printSource) {
+    if (files) {
       setUploading(true);
       try {
-        const cornersForArtworkSide = textPlacement === 'same' ? cornersOnlyDataUrl : null;
-        const cornersForOppositeSide = textPlacement === 'opposite' ? cornersOnlyDataUrl : null;
-        const printBlob = buildPrintAreaPng(
-          printSource,
-          mockupPlacement,
-          product.type,
-          artworkSide,
-          printMultiplierOverrides,
-          cornersForArtworkSide,
-        );
-        const thumbSource = isOpposite
-          ? (artworkOnlyDataUrl ?? compositeDataUrl ?? artworkUrl)
-          : (compositeDataUrl ?? artworkUrl);
-        const thumbBlank = isOpposite
-          ? (getBlankMockupImage(
-              product.type,
-              selectedColorObj?.title,
-              artworkSide,
-              selectedSizeObj.title,
-            ) ?? null)
-          : tshirtBaseImage;
-        const thumbBlob = thumbBlank && thumbSource
-          ? buildMockupThumbnail(
-              thumbBlank,
-              thumbSource,
-              mockupPlacement,
-              product.type,
-              artworkSide,
-              cornersForArtworkSide,
-              selectedSizeObj.title,
-            )
-          : null;
-        const textBlob = isOpposite && textOnlyDataUrl
-          ? buildPrintAreaPng(
-              textOnlyDataUrl,
-              { xPct: 0.5, yPct: 0.5, scale: 1 },
-              product.type,
-              oppositeSide,
-              printMultiplierOverrides,
-              cornersForOppositeSide,
-            )
-          : null;
+        const printBlob = files.artwork;
+        const thumbBlob = buildThumbnail();
+        const textBlob = files.text;
 
         const [printResult, thumbResult, textResult] = await Promise.all([
           printBlob.then((b) => uploadPng(b, "print_area", "print-area-artwork.png")),
@@ -555,14 +571,7 @@ export default function ProductPage({
 
             if (artworkUrl) {
               try {
-                const carOnlyBlob = await buildPrintAreaPng(
-                  artworkUrl,
-                  mockupPlacement,
-                  product.type,
-                  artworkSide,
-                  printMultiplierOverrides,
-                  null,
-                );
+                const carOnlyBlob = await buildCarOnlyPrintBlob(printSources)!;
                 persistedDownloadCarOnlyUrl = await uploadPrivateDownload(
                   carOnlyBlob,
                   "download-car-only.png"
@@ -844,6 +853,20 @@ export default function ProductPage({
 
           {children}
 
+          {renderActions ? (
+            <div className="mt-10 border-t border-border pt-8">
+              {renderActions({
+                product,
+                variantId: selectedVariant?.id ?? null,
+                variantPrice: selectedVariant?.price ?? null,
+                colorTitle: selectedColorObj?.title ?? (isMug ? "White" : null),
+                sizeTitle: selectedSizeObj?.title ?? null,
+                ready: !!selectedVariant && !!artworkUrl && !generationRunning && !isDesignerMode,
+                printSources: currentPrintSources(),
+                buildThumbnail,
+              })}
+            </div>
+          ) : (
           <div className="mt-10 border-t border-border pt-8">
             <Button
               variant="success"
@@ -879,6 +902,7 @@ export default function ProductPage({
               </p>
             )}
           </div>
+          )}
         </div>
       </div>
 

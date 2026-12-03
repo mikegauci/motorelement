@@ -16,6 +16,7 @@ interface VehicleInputFormProps {
   isDone: boolean
   revCount: number
   illustrationMode: IllustrationMode
+  studio: boolean
   onUploadClick: () => void
   onRemoveCarImage: () => void
   onLoadImageUrl: (url: string) => Promise<void>
@@ -37,6 +38,7 @@ export default function VehicleInputForm({
   isDone,
   revCount,
   illustrationMode,
+  studio,
   onUploadClick,
   onRemoveCarImage,
   onLoadImageUrl,
@@ -82,7 +84,7 @@ export default function VehicleInputForm({
           onReplaceImage={onUploadClick}
           onRemoveImage={onRemoveCarImage}
         />
-        {!vehicleLocked && (
+        {studio && !vehicleLocked && (
           <div className="mt-3 flex flex-col gap-1.5">
             <label className={styles.label}>Or paste image URL</label>
             <div className="flex gap-2 items-stretch">
@@ -143,28 +145,32 @@ export default function VehicleInputForm({
               </button>
               <p className={styles.vehicleActionHint}>Instant</p>
             </div>
-            <div className={styles.vehicleActionWithHint}>
-              <button
-                type="button"
-                className={styles.btnSecondaryChoice}
-                onClick={onChooseDesigner}
-                disabled={!canRun || running}
-              >
-                Create Illustration by a Designer
-              </button>
-              <p className={styles.vehicleActionHint}>2–3 days</p>
-            </div>
-            <div className={styles.vehicleActionWithHint}>
-              <button
-                type="button"
-                className={styles.btnSecondaryChoice}
-                onClick={onUploadIllustration}
-                disabled={running}
-              >
-                Upload Existing Illustration
-              </button>
-              <p className={styles.vehicleActionHint}>Test</p>
-            </div>
+            {!studio && (
+              <div className={styles.vehicleActionWithHint}>
+                <button
+                  type="button"
+                  className={styles.btnSecondaryChoice}
+                  onClick={onChooseDesigner}
+                  disabled={!canRun || running}
+                >
+                  Create Illustration by a Designer
+                </button>
+                <p className={styles.vehicleActionHint}>2–3 days</p>
+              </div>
+            )}
+            {studio && (
+              <div className={styles.vehicleActionWithHint}>
+                <button
+                  type="button"
+                  className={styles.btnSecondaryChoice}
+                  onClick={onUploadIllustration}
+                  disabled={running}
+                >
+                  Upload Existing Illustration
+                </button>
+                <p className={styles.vehicleActionHint}>Admin</p>
+              </div>
+            )}
           </div>
         )}
         {showAiActions && (
@@ -172,14 +178,16 @@ export default function VehicleInputForm({
             <button className={styles.btnPrimary} onClick={onGenerate} disabled={!canRun}>
               {running ? 'Creating...' : 'Create My Illustration Now'}
             </button>
-            <button
-              type="button"
-              className={styles.btnSecondaryChoice}
-              onClick={onUploadIllustration}
-              disabled={running}
-            >
-              Upload Existing
-            </button>
+            {studio && (
+              <button
+                type="button"
+                className={styles.btnSecondaryChoice}
+                onClick={onUploadIllustration}
+                disabled={running}
+              >
+                Upload Existing
+              </button>
+            )}
             {running && (
               <button type="button" className={styles.btn} onClick={onCancel}>
                 Cancel request
