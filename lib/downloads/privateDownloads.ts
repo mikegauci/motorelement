@@ -7,10 +7,16 @@ const PUBLIC_DOWNLOAD_BUCKETS = ['artwork']
 
 type StoredObject = { bucket: string; path: string }
 
-export async function persistPrivateDownload(buffer: Buffer): Promise<string | null> {
+const STUDIO_FILE_REF =
+  /^downloads\/studio\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/
+
+export async function persistPrivateDownload(
+  buffer: Buffer,
+  folder: 'pending' | 'studio' = 'pending'
+): Promise<string | null> {
   const supabase = getServiceClient()
   if (!supabase || !buffer.length) return null
-  const path = datedPath('pending', `${randomUUID()}.png`)
+  const path = datedPath(folder, `${randomUUID()}.png`)
   await uploadToStorage(supabase, PRIVATE_DOWNLOADS_BUCKET, path, buffer, 'image/png')
   return `${PRIVATE_DOWNLOADS_BUCKET}/${path}`
 }
@@ -19,6 +25,11 @@ function publicStoragePrefix(): string | null {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL
   if (!base) return null
   return `${base.replace(/\/$/, '')}/storage/v1/object/public/`
+}
+
+export function studioFileObject(ref: unknown): StoredObject | null {
+  if (typeof ref !== 'string' || !STUDIO_FILE_REF.test(ref)) return null
+  return { bucket: PRIVATE_DOWNLOADS_BUCKET, path: ref.slice(PRIVATE_DOWNLOADS_BUCKET.length + 1) }
 }
 
 export function storedDownloadObject(source: string | undefined): StoredObject | null {

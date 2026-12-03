@@ -144,7 +144,8 @@ async function loadVariantPrices(
 
 async function loadPurchasableProduct(
   productId: string,
-  cache: Map<string, Promise<Product | null>>
+  cache: Map<string, Promise<Product | null>>,
+  allowNonPublic: boolean
 ): Promise<Product> {
   let pending = cache.get(productId);
   if (!pending) {
@@ -152,14 +153,19 @@ async function loadPurchasableProduct(
     cache.set(productId, pending);
   }
   const product = await pending;
-  if (!product || !product.active || product.visibility !== "public") {
+  if (
+    !product ||
+    !product.active ||
+    (!allowNonPublic && product.visibility !== "public")
+  ) {
     fail("A product in your cart is no longer available");
   }
   return product;
 }
 
 export async function priceCheckoutItems(
-  rawItems: unknown
+  rawItems: unknown,
+  { allowNonPublic = false }: { allowNonPublic?: boolean } = {}
 ): Promise<PricedLine[]> {
   if (!Array.isArray(rawItems) || rawItems.length === 0) fail("Cart is empty");
   if (rawItems.length > MAX_CHECKOUT_ITEMS) {
@@ -186,7 +192,11 @@ export async function priceCheckoutItems(
       const color = typeof item.color === "string" ? item.color.trim() : "";
       const size = item.size.trim();
 
-      const product = await loadPurchasableProduct(item.productId, productCache);
+      const product = await loadPurchasableProduct(
+        item.productId,
+        productCache,
+        allowNonPublic
+      );
 
       const printifyProductId = resolvePrintifyProductId(
         product.printifyBlueprintId,

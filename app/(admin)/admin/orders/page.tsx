@@ -63,6 +63,12 @@ export default async function AdminOrdersPage() {
                 <tr key={order.id} className="border-b border-border/50">
                   <td className="py-4 font-mono text-sm text-white">
                     {order.id.slice(0, 8)}...
+                    {order.channel !== "web" && (
+                      <span className="ml-2 font-sub text-xs font-bold uppercase tracking-widest text-ignition">
+                        {order.channel}
+                        {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
+                      </span>
+                    )}
                   </td>
                   <td className="py-4 font-mono text-sm text-muted">
                     {order.customerId ? `${order.customerId.slice(0, 8)}...` : "Guest"}

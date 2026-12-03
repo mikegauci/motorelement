@@ -43,6 +43,15 @@ interface PrintifyOrder {
   }>;
 }
 
+export async function sendPrintifyOrderToProduction(
+  printifyOrderId: string
+): Promise<void> {
+  await printifyFetch<unknown>(
+    shopPath(`/orders/${encodeURIComponent(printifyOrderId)}/send_to_production.json`),
+    { method: "POST" }
+  );
+}
+
 export async function createPrintifyOrder({
   externalId,
   lineItems,

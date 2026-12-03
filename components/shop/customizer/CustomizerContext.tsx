@@ -69,11 +69,12 @@ interface CustomizerContextValue {
   setDesignerIncludeSourceFiles: (enabled: boolean) => void
   designerPriority: boolean
   setDesignerPriority: (enabled: boolean) => void
+  studio: boolean
 }
 
 const CustomizerContext = createContext<CustomizerContextValue | null>(null)
 
-export function CustomizerProvider({ children }: { children: ReactNode }) {
+export function CustomizerProvider({ children, studio = false }: { children: ReactNode; studio?: boolean }) {
   const [artworkUrl, setArtworkUrl] = useState<string | null>(null)
   const [compositeDataUrl, setCompositeDataUrl] = useState<string | null>(null)
   const [artworkOnlyDataUrl, setArtworkOnlyDataUrl] = useState<string | null>(null)
@@ -207,6 +208,7 @@ export function CustomizerProvider({ children }: { children: ReactNode }) {
         setDesignerIncludeSourceFiles,
         designerPriority,
         setDesignerPriority,
+        studio,
       }}
     >
       {children}

@@ -145,6 +145,15 @@ export async function sendOrderEmail(
       console.warn('[order-email] order not found', orderId, type)
       return 'skipped'
     }
+    if (order.channel !== 'web') {
+      await addOrderEvent({
+        orderId,
+        type: 'email_skipped',
+        message: `${order.channel} order; ${type} not sent`,
+        data: { emailType: type },
+      })
+      return 'skipped'
+    }
     const recipient = order.customerEmail?.trim()
     if (!recipient) {
       console.warn('[order-email] order has no customer email', orderId, type)

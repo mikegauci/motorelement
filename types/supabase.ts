@@ -347,6 +347,7 @@ export type Database = {
           customer_email: string | null
           customer_id: string | null
           delivered_at: string | null
+          external_order_id: string | null
           id: string
           paid_at: string | null
           printify_order_id: string | null
@@ -369,6 +370,7 @@ export type Database = {
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
+          external_order_id?: string | null
           id?: string
           paid_at?: string | null
           printify_order_id?: string | null
@@ -391,6 +393,7 @@ export type Database = {
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
+          external_order_id?: string | null
           id?: string
           paid_at?: string | null
           printify_order_id?: string | null
