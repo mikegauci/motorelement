@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { getAllProducts } from "@/lib/supabase/queries/products";
 import StudioWorkspace from "@/components/admin/studio/StudioWorkspace";
+import { getProductOptions } from "@/lib/printify/productOptions";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,9 @@ export default async function AdminStudioPage({
     products.find((product) => product.slug === searchParams.product) ??
     products.find((product) => product.visibility === "internal") ??
     products[0];
+  const options = selected
+    ? await getProductOptions(selected.printifyBlueprintId, selected.type === "mug")
+    : null;
 
   return (
     <div className="min-h-screen bg-void">
@@ -52,7 +56,7 @@ export default async function AdminStudioPage({
         </nav>
       </div>
       {selected ? (
-        <StudioWorkspace key={selected.id} product={selected} />
+        <StudioWorkspace key={selected.id} product={selected} options={options} />
       ) : (
         <p className="mx-auto max-w-7xl px-6 py-12 text-sm text-muted">No active products.</p>
       )}

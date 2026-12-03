@@ -146,7 +146,7 @@ export default function MockupPreview() {
         drawArtworkClipped(ctx, cornersImg, pzr, { xPct: 0.5, yPct: 0.5, scale: 1 })
       }
 
-      if (artworkImg) {
+      {
         const isWhiteMockup =
           tshirtBaseImage?.includes('-white-') ||
           (selectedColorHex && /^#?f{3,6}$/i.test(selectedColorHex))
@@ -158,6 +158,13 @@ export default function MockupPreview() {
         ctx.setLineDash([8 * strokeScale, 5 * strokeScale])
         ctx.strokeRect(pzr.x, pzr.y, pzr.w, pzr.h)
         ctx.setLineDash([])
+        if (!artworkImg && !cornersImg && pzr.w > 0) {
+          ctx.fillStyle = isWhiteMockup ? 'rgba(0,0,0,0.38)' : 'rgba(255,255,255,0.45)'
+          ctx.font = `600 ${Math.round(13 * strokeScale)}px sans-serif`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText('YOUR CAR HERE', pzr.x + pzr.w / 2, pzr.y + pzr.h / 2)
+        }
       }
 
       if (artworkImg && pzr.w > 0 && pzr.h > 0) {
@@ -175,12 +182,6 @@ export default function MockupPreview() {
           setMockupThumbnailUrl(tc.toDataURL('image/jpeg', 0.85))
         } catch { /* ignore */ }
       }
-    } else {
-      // No base image yet - show placeholder text
-      ctx.fillStyle = '#666'
-      ctx.font = '14px sans-serif'
-      ctx.textAlign = 'center'
-      ctx.fillText('Select a product to see mockup', w / 2, h / 2)
     }
   }, [mockupPlacement, pz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide])
 

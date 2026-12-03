@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useCart } from "@/hooks/useCart";
-import { Button } from "@/components/ui/Button";
 import Image from "next/image";
-import { ShoppingBag, Check, Eye } from "lucide-react";
+import { ShoppingBag, Check, Eye, ArrowRight } from "lucide-react";
 import type { Product } from "@/types/product";
+import type { ProductOptions } from "@/types/productOptions";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
 import { useCustomizer } from "./customizer/CustomizerContext";
@@ -23,98 +23,22 @@ import {
   isRealBackgroundUrl,
   type PrintExportMultiplierOverrides,
 } from "./customizer/constants";
-import { getLinkedPrintifyProductIds } from "@/lib/printify/variants";
 import { directUpload } from "@/lib/uploads/directUpload";
-
-interface PrintifyColor {
-  id: number;
-  title: string;
-  hex: string;
-}
-
-interface PrintifySize {
-  id: number;
-  title: string;
-}
-
-interface PrintifyVariant {
-  id: number;
-  title: string;
-  price: number;
-  sizeId: number;
-  colorId: number;
-}
-
-interface PrintifyImages {
-  front: string | null;
-  back: string | null;
-  other: string[];
-}
-
-interface PrintifyData {
-  id: string;
-  title: string;
-  description: string;
-  colors: PrintifyColor[];
-  sizes: PrintifySize[];
-  variants: PrintifyVariant[];
-  images: Record<number, PrintifyImages>;
-}
-
-const MUG_SYNTHETIC_COLORS: PrintifyColor[] = [
-  { id: 1, title: "White", hex: "#ffffff" },
-  { id: 2, title: "Black", hex: "#000000" },
-];
-
-function mergeMugPrintifyData(products: PrintifyData[]): PrintifyData {
-  const primary = products[0];
-  const sizesByTitle = new Map<string, PrintifySize>();
-  for (const product of products) {
-    for (const size of product.sizes) {
-      const key = size.title.toLowerCase().replace(/\s+/g, "");
-      if (!sizesByTitle.has(key)) sizesByTitle.set(key, size);
-    }
-  }
-  const sizes = Array.from(sizesByTitle.values());
-  const sizeIdByTitle = new Map(
-    sizes.map((s) => [s.title.toLowerCase().replace(/\s+/g, ""), s.id])
-  );
-
-  const colorIdBySlug: Record<string, number> = {
-    white: 1,
-    black: 2,
-  };
-
-  const variants: PrintifyVariant[] = [];
-  products.forEach((product, index) => {
-    const colorSlug = index === 0 ? "white" : "black";
-    const colorId = colorIdBySlug[colorSlug];
-    for (const variant of product.variants) {
-      const sizeTitle = product.sizes.find((s) => s.id === variant.sizeId)?.title;
-      if (!sizeTitle) continue;
-      const sizeKey = sizeTitle.toLowerCase().replace(/\s+/g, "");
-      const sizeId = sizeIdByTitle.get(sizeKey);
-      if (sizeId == null) continue;
-      variants.push({
-        id: variant.id,
-        title: variant.title,
-        price: variant.price,
-        sizeId,
-        colorId,
-      });
-    }
-  });
-
-  return {
-    id: primary.id,
-    title: primary.title,
-    description: primary.description,
-    colors: MUG_SYNTHETIC_COLORS,
-    sizes,
-    variants,
-    images: primary.images,
-  };
-}
+import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
+import {
+  DESIGNER_PRIORITY_PRICE_CENTS,
+  DESIGNER_SOURCE_FILES_PRICE_CENTS,
+} from "@/lib/shop/designerAddons";
+import { PRODUCT_PROMISE, productCopy } from "@/lib/shop/productContent";
+import StepSection from "./product/StepSection";
+import TrustBlock from "./product/TrustBlock";
+import StickyCartBar from "./product/StickyCartBar";
+import {
+  PRODUCT_STEPS,
+  READY_STEP,
+  productStepStatus,
+  scrollToStep,
+} from "./product/steps";
 
 export interface ProductActionContext {
   product: Product;
@@ -133,12 +57,12 @@ function formatPrice(cents: number) {
 
 export default function ProductPage({
   product,
-  printifyProductId,
+  options,
   children,
   renderActions,
 }: {
   product: Product;
-  printifyProductId: string;
+  options: ProductOptions | null;
   children?: React.ReactNode;
   renderActions?: (context: ProductActionContext) => React.ReactNode;
 }) {
@@ -155,15 +79,29 @@ export default function ProductPage({
     designerCornerImageUrl, designerCornerImageLabel,
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
   } = useCustomizer();
-  const [data, setData] = useState<PrintifyData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedColor, setSelectedColor] = useState<number | null>(null);
-  const [selectedSize, setSelectedSize] = useState<number | null>(null);
+  const data = options;
+  const isStudio = !!renderActions;
+  const [selectedColor, setSelectedColor] = useState<number | null>(
+    () => options?.colors[0]?.id ?? null
+  );
+  const [selectedSize, setSelectedSize] = useState<number | null>(() => {
+    if (!options || options.sizes.length === 0) return null;
+    const preferred =
+      product.type === "mug" || options.colors.length === 0
+        ? options.sizes[0]
+        : (options.sizes[2] ?? options.sizes[0]);
+    return preferred.id;
+  });
   const [added, setAdded] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [downloadExportError, setDownloadExportError] = useState<string | null>(null);
-  const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
+  const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const galleryImageCount = getProductGalleryImages(product.type).length;
+  const [galleryIndex, setGalleryIndex] = useState<number | null>(
+    () => (!isStudio && galleryImageCount > 0 ? 0 : null)
+  );
 
   const isMug = product.type === "mug";
 
@@ -185,45 +123,6 @@ export default function ProductPage({
       o.back = product.printExportMultiplierBack;
     return Object.keys(o).length ? o : null;
   }, [product.printExportMultiplierFront, product.printExportMultiplierBack]);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const productIds = isMug
-          ? getLinkedPrintifyProductIds(printifyProductId)
-          : [printifyProductId];
-        const responses = await Promise.all(
-          productIds.map((id) =>
-            fetch(`/api/printify/product/${id}`, { cache: "no-store" })
-          )
-        );
-        if (responses.some((res) => !res.ok)) throw new Error("Failed to load");
-        const products = (await Promise.all(
-          responses.map((res) => res.json())
-        )) as PrintifyData[];
-        const json =
-          isMug && products.length > 1
-            ? mergeMugPrintifyData(products)
-            : products[0];
-        setData(json);
-        if (json.colors.length > 0) setSelectedColor(json.colors[0].id);
-        else setSelectedColor(null);
-        if (json.sizes.length > 0) {
-          const defaultSize = isMug
-            ? json.sizes[0]
-            : json.colors.length === 0
-              ? json.sizes[0]
-              : (json.sizes[2] ?? json.sizes[0]);
-          setSelectedSize(defaultSize.id);
-        }
-      } catch {
-        console.error("Failed to load Printify data");
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [printifyProductId, isMug]);
 
   const hasColors = (data?.colors.length ?? 0) > 0;
 
@@ -252,6 +151,28 @@ export default function ProductPage({
       !!artworkUrl &&
       !uploading &&
       !generationRunning;
+  const fromPrice = data?.variants.length
+    ? Math.min(...data.variants.map((v) => v.price))
+    : product.basePrice;
+  const addonCents = isDesignerMode
+    ? (designerIncludeSourceFiles ? DESIGNER_SOURCE_FILES_PRICE_CENTS : 0) +
+      (designerPriority ? DESIGNER_PRIORITY_PRICE_CENTS : 0)
+    : downloadArtworkEnabled
+      ? DOWNLOAD_ARTWORK_PRICE_CENTS
+      : 0;
+  const ctaPrice = formatPrice(displayPrice + addonCents);
+  const steps = productStepStatus({
+    hasVariant: !!selectedVariant,
+    hasPhoto: !!customerPhotoDataUrl,
+    illustrationMode,
+    hasArtwork: !!artworkUrl,
+    generationRunning,
+  });
+  const copy = productCopy(product.type);
+
+  useEffect(() => {
+    if (artworkUrl) setGalleryIndex(null);
+  }, [artworkUrl]);
 
   useEffect(() => {
     const colorTitle = selectedColorObj?.title ?? (isMug ? "White" : undefined);
@@ -508,6 +429,7 @@ export default function ProductPage({
             ? { includeSourceFiles: true }
             : {}),
           ...(designerPriority ? { designerPriority: true } : {}),
+          ...(customersCornerOptIn ? { customersCornerOptIn: true } : {}),
           ...(persistedThumbnailUrl
             ? { thumbnailUrl: persistedThumbnailUrl }
             : {}),
@@ -616,6 +538,7 @@ export default function ProductPage({
       ...(downloadExportsReady && persistedDownloadCarOnlyUrl
         ? { downloadCarOnlyUrl: persistedDownloadCarOnlyUrl }
         : {}),
+      ...(customersCornerOptIn ? { customersCornerOptIn: true } : {}),
     });
     setAdded(true);
     openCart();
@@ -628,33 +551,43 @@ export default function ProductPage({
       .map((v) => v.sizeId) ?? []
   );
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-7xl px-6 py-24">
-        <div className="animate-pulse">
-          <div className="h-8 w-48 bg-carbon rounded mb-8" />
-          <div className="grid gap-12 lg:grid-cols-2">
-            <div className="aspect-square bg-carbon rounded" />
-            <div className="space-y-4">
-              <div className="h-6 w-32 bg-carbon rounded" />
-              <div className="h-10 w-24 bg-carbon rounded" />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  function handlePrimaryAction() {
+    if (uploading) return;
+    if (steps.missingTarget) {
+      scrollToStep(steps.missingTarget);
+      return;
+    }
+    if (canFinalizeCart) void handleAddToCart();
   }
 
+  function openSizeGuide(e: React.MouseEvent<HTMLAnchorElement>) {
+    const el = document.getElementById("size-guide");
+    if (!el) return;
+    e.preventDefault();
+    el.setAttribute("open", "");
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const ctaLabel = uploading
+    ? "Saving your design…"
+    : added
+      ? "Added to cart"
+      : (steps.missingLabel ?? `Add to cart — ${ctaPrice}`);
+  const ctaReady = !steps.missingLabel && canFinalizeCart;
+  const optionsSummary = [selectedColorObj?.title, selectedSizeObj?.title]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="mx-auto max-w-7xl p-6">
-      <div className="grid gap-12 lg:grid-cols-2">
+    <div className="mx-auto max-w-7xl px-6 pb-6 pt-6 lg:pt-10">
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div className="min-w-0 lg:sticky lg:top-20 lg:self-start">
           {hasGeneratedImage && !isDesignerMode && (
-            <div className="flex flex-wrap items-center gap-1 mb-3">
+            <div className="mb-3 flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setGalleryIndex(null)}
-                className={`px-4 py-2 text-xs font-sub font-bold uppercase tracking-widest border transition flex items-center gap-1.5 ${
+                className={`flex items-center gap-1.5 border px-4 py-2 font-sub text-xs font-bold uppercase tracking-widest transition ${
                   !showingGallery
                     ? "border-ignition bg-ignition/10 text-white"
                     : "border-border text-muted hover:border-white/30 hover:text-white"
@@ -662,12 +595,13 @@ export default function ProductPage({
               >
                 Live Mockup
                 {!showingGallery && (
-                  <span className="ml-0.5 inline-block w-1.5 h-1.5 rounded-full bg-ignition" />
+                  <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-ignition" />
                 )}
               </button>
               <button
+                type="button"
                 onClick={() => setShowPreviewModal(true)}
-                className="px-4 py-2 text-xs font-sub font-bold uppercase tracking-widest border border-border text-muted hover:border-white/30 hover:text-white transition flex items-center gap-1.5"
+                className="flex items-center gap-1.5 border border-border px-4 py-2 font-sub text-xs font-bold uppercase tracking-widest text-muted transition hover:border-white/30 hover:text-white"
               >
                 <Eye size={14} />
                 Preview
@@ -678,15 +612,30 @@ export default function ProductPage({
           <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
             <div className="min-w-0 flex-1">
               {showingGallery ? (
-                <div className="relative w-full aspect-square overflow-hidden border border-border bg-obsidian">
+                <div className="relative aspect-square w-full overflow-hidden border border-border bg-obsidian">
                   <Image
                     src={galleryImages[galleryIndex]!}
-                    alt={`${product.name} gallery`}
+                    alt={`${product.name} with a custom car illustration`}
                     fill
                     className="object-cover"
                     sizes="(max-width: 1024px) 100vw, 50vw"
                     priority
                   />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-void/90 via-void/50 to-transparent p-5 pt-16">
+                    <p className="font-heading text-2xl text-white sm:text-3xl">{PRODUCT_PROMISE}</p>
+                    {!isStudio && (
+                      <a
+                        href={`#${PRODUCT_STEPS[1].id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          scrollToStep(PRODUCT_STEPS[1].id);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 font-sub text-xs font-bold uppercase tracking-widest text-ignition"
+                      >
+                        Start with a photo of your car <ArrowRight size={14} />
+                      </a>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <MockupPreview />
@@ -695,6 +644,22 @@ export default function ProductPage({
 
             {galleryImages.length > 0 && (
               <div className="flex gap-2 overflow-x-auto lg:w-20 lg:shrink-0 lg:flex-col lg:overflow-x-visible">
+                {galleryImages.map((src, i) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => setGalleryIndex(i)}
+                    aria-label={`Show photo ${i + 1}`}
+                    aria-pressed={galleryIndex === i}
+                    className={`relative h-20 w-20 shrink-0 overflow-hidden border transition ${
+                      galleryIndex === i
+                        ? "border-ignition"
+                        : "border-border hover:border-white/40"
+                    }`}
+                  >
+                    <Image src={src} alt="" fill className="object-cover" sizes="80px" />
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => setGalleryIndex(null)}
@@ -715,34 +680,15 @@ export default function ProductPage({
                         selectedSizeObj?.title,
                       ) ?? galleryImages[0]
                     }
-                    alt="Mockup"
+                    alt=""
                     fill
                     className="object-cover"
                     sizes="80px"
                   />
+                  <span className="absolute inset-x-0 bottom-0 bg-void/80 py-0.5 text-center font-sub text-[9px] font-bold uppercase tracking-widest text-white">
+                    Yours
+                  </span>
                 </button>
-                {galleryImages.map((src, i) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() => setGalleryIndex(i)}
-                    aria-label={`Show gallery image ${i + 1}`}
-                    aria-pressed={galleryIndex === i}
-                    className={`relative h-20 w-20 shrink-0 overflow-hidden border transition ${
-                      galleryIndex === i
-                        ? "border-ignition"
-                        : "border-border hover:border-white/40"
-                    }`}
-                  >
-                    <Image
-                      src={src}
-                      alt=""
-                      fill
-                      className="object-cover"
-                      sizes="80px"
-                    />
-                  </button>
-                ))}
               </div>
             )}
           </div>
@@ -757,96 +703,180 @@ export default function ProductPage({
             {product.name}
           </h1>
 
-          <p className="mt-4 font-heading text-4xl text-white">
-            {formatPrice(displayPrice)}
+          <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-heading text-4xl text-white">
+              {selectedVariant ? formatPrice(displayPrice) : `From ${formatPrice(fromPrice)}`}
+            </span>
+            <span className="font-sub text-xs font-bold uppercase tracking-widest text-muted">
+              Illustration included
+            </span>
           </p>
 
-          {data && data.colors.length > 0 && (
-            <div className="mt-8">
-              <p className="font-sub text-xs font-bold uppercase tracking-widest text-muted mb-3">
-                Color: {selectedColorObj?.title ?? ""}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {data.colors.map((color) => (
-                  <button
-                    key={color.id}
-                    onClick={() => {
-                      setSelectedColor(color.id);
+          <ul className="mt-4 space-y-1.5">
+            {copy.benefits.map((benefit) => (
+              <li key={benefit} className="flex gap-2 font-body text-sm text-muted">
+                <Check size={16} className="mt-0.5 shrink-0 text-ignition" />
+                {benefit}
+              </li>
+            ))}
+          </ul>
+
+          <ol className="mt-6 grid grid-cols-4 gap-1" aria-label="Progress">
+            {PRODUCT_STEPS.map((step, i) => {
+              const done = steps.done[i];
+              const current = steps.current === i;
+              return (
+                <li key={step.id}>
+                  <a
+                    href={`#${step.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      scrollToStep(step.id);
                     }}
-                    title={color.title}
-                    className={`relative h-9 w-9 rounded-full border-2 transition ${
-                      color.id === selectedColor
-                        ? "border-ignition scale-110"
-                        : "border-border hover:border-white/40"
-                    }`}
+                    aria-current={current ? "step" : undefined}
+                    className="block"
                   >
                     <span
-                      className="absolute inset-1 rounded-full"
-                      style={{ backgroundColor: color.hex }}
+                      className={`block h-1 ${
+                        done ? "bg-ignition" : current ? "bg-ignition/50" : "bg-border"
+                      }`}
                     />
-                    {color.id === selectedColor && (
-                      <span className="absolute inset-0 flex items-center justify-center">
-                        <Check
-                          size={14}
-                          className={
-                            color.hex === "#000000" || color.hex === "#1a2237"
-                              ? "text-white"
-                              : "text-black"
-                          }
-                        />
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {data && data.sizes.length > 0 && (
-            <div className="mt-8">
-              <p className="font-sub text-xs font-bold uppercase tracking-widest text-muted mb-3">
-                Size: {selectedSizeObj?.title ?? ""}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {data.sizes.map((size) => {
-                  const available = availableSizeIds.has(size.id);
-                  return (
-                    <button
-                      key={size.id}
-                      onClick={() => available && setSelectedSize(size.id)}
-                      disabled={!available}
-                      className={`min-w-[3rem] px-3 py-2 font-sub text-xs font-bold uppercase tracking-widest border transition ${
-                        size.id === selectedSize
-                          ? "border-ignition bg-ignition/10 text-white"
-                          : available
-                            ? "border-border text-muted hover:border-white/40 hover:text-white"
-                            : "border-border/50 text-muted/30 cursor-not-allowed"
+                    <span
+                      className={`mt-1.5 block truncate font-sub text-[10px] font-bold uppercase tracking-widest ${
+                        done || current ? "text-white" : "text-muted"
                       }`}
                     >
-                      {size.title}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                      {i + 1}. {step.label}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
 
-          {data?.description && (
-            <div className="mt-10 border-t border-border pt-8">
-              <p className="font-sub text-xs font-bold uppercase tracking-widest text-muted mb-3">
-                Description
-              </p>
-              <div
-                className="font-body text-sm text-muted leading-relaxed [&_strong]:text-white [&_p]:mb-3"
-                dangerouslySetInnerHTML={{ __html: data.description }}
-              />
-            </div>
-          )}
+          <div className="mt-4">
+            <StepSection
+              id={PRODUCT_STEPS[0].id}
+              number={1}
+              title={PRODUCT_STEPS[0].label}
+              state={steps.done[0] ? "done" : "current"}
+              summary={optionsSummary}
+            >
+              {!data && (
+                <p className="font-body text-sm text-redline">
+                  Colours and sizes couldn&apos;t load. Refresh the page to try again.
+                </p>
+              )}
+
+              {data && data.colors.length > 0 && (
+                <div>
+                  <p className="mb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
+                    Colour: <span className="text-white">{selectedColorObj?.title ?? ""}</span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {data.colors.map((color) => (
+                      <button
+                        key={color.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedColor(color.id);
+                          setGalleryIndex(null);
+                        }}
+                        title={color.title}
+                        aria-label={color.title}
+                        aria-pressed={color.id === selectedColor}
+                        className={`relative h-10 w-10 rounded-full border-2 transition ${
+                          color.id === selectedColor
+                            ? "scale-110 border-ignition"
+                            : "border-border hover:border-white/40"
+                        }`}
+                      >
+                        <span
+                          className="absolute inset-1 rounded-full"
+                          style={{ backgroundColor: color.hex }}
+                        />
+                        {color.id === selectedColor && (
+                          <span className="absolute inset-0 flex items-center justify-center">
+                            <Check
+                              size={14}
+                              className={
+                                color.hex === "#000000" || color.hex === "#1a2237"
+                                  ? "text-white"
+                                  : "text-black"
+                              }
+                            />
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {data && data.sizes.length > 0 && (
+                <div className={data.colors.length > 0 ? "mt-6" : ""}>
+                  <div className="mb-3 flex items-center justify-between gap-4">
+                    <p className="font-sub text-xs font-bold uppercase tracking-widest text-muted">
+                      Size: <span className="text-white">{selectedSizeObj?.title ?? ""}</span>
+                    </p>
+                    {copy.sizeGuide && !isStudio && (
+                      <a
+                        href="#size-guide"
+                        onClick={openSizeGuide}
+                        className="font-sub text-xs font-bold uppercase tracking-widest text-white underline decoration-ignition underline-offset-4"
+                      >
+                        Size guide
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {data.sizes.map((size) => {
+                      const available = availableSizeIds.has(size.id);
+                      const sizePrice = data.variants.find(
+                        (v) => v.sizeId === size.id && (!hasColors || v.colorId === selectedColor)
+                      )?.price;
+                      return (
+                        <button
+                          key={size.id}
+                          type="button"
+                          onClick={() => available && setSelectedSize(size.id)}
+                          disabled={!available}
+                          aria-pressed={size.id === selectedSize}
+                          className={`flex min-w-[3.5rem] flex-col items-center border px-3 py-2 font-sub text-xs font-bold uppercase tracking-widest transition ${
+                            size.id === selectedSize
+                              ? "border-ignition bg-ignition/10 text-white"
+                              : available
+                                ? "border-border text-muted hover:border-white/40 hover:text-white"
+                                : "cursor-not-allowed border-border/50 text-muted/30"
+                          }`}
+                        >
+                          {size.title}
+                          {available && sizePrice != null && sizePrice !== fromPrice && (
+                            <span className="mt-0.5 text-[10px] font-normal normal-case tracking-normal text-muted">
+                              +{formatPrice(sizePrice - fromPrice)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {!selectedVariant && selectedSize && (!hasColors || selectedColor) && (
+                <p className="mt-3 font-body text-xs text-redline">
+                  {hasColors
+                    ? "This colour/size combination is not available."
+                    : "This size is not available."}
+                </p>
+              )}
+            </StepSection>
+          </div>
 
           {children}
 
           {renderActions ? (
-            <div className="mt-10 border-t border-border pt-8">
+            <div className="mt-6 border-t border-border pt-8">
               {renderActions({
                 product,
                 variantId: selectedVariant?.id ?? null,
@@ -859,44 +889,73 @@ export default function ProductPage({
               })}
             </div>
           ) : (
-          <div className="mt-10 border-t border-border pt-8">
-            <Button
-              variant="success"
-              size="lg"
-              className="w-full flex items-center justify-center gap-2 disabled:!opacity-35"
-              onClick={handleAddToCart}
-              disabled={!canFinalizeCart}
-            >
-              {uploading ? (
-                "SAVING ARTWORK..."
-              ) : added ? (
-                <>
-                  <Check size={18} /> ADDED TO CART
-                </>
-              ) : (
-                <>
-                  <ShoppingBag size={18} /> FINALISE AND ADD TO CART
-                </>
+            <div ref={ctaRef} className="border-t border-border pt-6">
+              <label className="flex cursor-pointer items-start gap-3 border border-border bg-carbon p-3">
+                <input
+                  type="checkbox"
+                  checked={customersCornerOptIn}
+                  onChange={(e) => setCustomersCornerOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-ignition"
+                />
+                <span>
+                  <span className="block font-sub text-xs font-bold uppercase tracking-widest text-white">
+                    Feature my build in Customer&apos;s Corner
+                  </span>
+                  <span className="mt-0.5 block font-body text-xs text-muted">
+                    If we pick it, we&apos;ll show your design on our site with your first name only.
+                  </span>
+                </span>
+              </label>
+
+              <button
+                type="button"
+                onClick={handlePrimaryAction}
+                disabled={uploading}
+                aria-describedby={steps.missingLabel ? "cta-hint" : undefined}
+                className={`mt-4 flex w-full items-center justify-center gap-2 px-6 py-4 font-sub text-sm font-bold uppercase tracking-widest text-white transition-colors disabled:cursor-wait ${
+                  ctaReady || added || uploading
+                    ? "bg-ignition hover:bg-ignition/90"
+                    : "border border-ignition bg-ignition/15 hover:bg-ignition/25"
+                }`}
+              >
+                {added ? <Check size={18} /> : ctaReady || uploading ? <ShoppingBag size={18} /> : <ArrowRight size={18} />}
+                {ctaLabel}
+              </button>
+              {steps.missingLabel && (
+                <p id="cta-hint" className="mt-2 text-center font-body text-xs text-muted">
+                  Step {Math.min(steps.current, READY_STEP - 1) + 1} of {READY_STEP} · {PRODUCT_STEPS[Math.min(steps.current, READY_STEP - 1)].label}
+                </p>
               )}
-            </Button>
 
-            {downloadExportError && (
-              <p className="mt-3 font-body text-xs text-redline">
-                {downloadExportError}
-              </p>
-            )}
+              {downloadExportError && (
+                <p className="mt-3 font-body text-xs text-redline">
+                  {downloadExportError}
+                </p>
+              )}
 
-            {!selectedVariant && selectedSize && (!hasColors || selectedColor) && (
-              <p className="mt-3 font-body text-xs text-redline">
-                {hasColors
-                  ? "This color/size combination is not available."
-                  : "This size is not available."}
-              </p>
-            )}
-          </div>
+              <TrustBlock />
+            </div>
           )}
         </div>
       </div>
+
+      {!renderActions && (
+        <StickyCartBar
+          targetRef={ctaRef}
+          price={ctaPrice}
+          stepLabel={
+            steps.missingLabel
+              ? `Step ${Math.min(steps.current, READY_STEP - 1) + 1} of ${READY_STEP} · ${PRODUCT_STEPS[Math.min(steps.current, READY_STEP - 1)].label}`
+              : "Ready to order"
+          }
+          actionLabel={
+            uploading ? "Saving…" : added ? "Added" : steps.missingLabel ? "Continue" : "Add to cart"
+          }
+          ready={ctaReady}
+          busy={uploading}
+          onAction={handlePrimaryAction}
+        />
+      )}
 
       <MockupPreviewModal
         open={showPreviewModal}

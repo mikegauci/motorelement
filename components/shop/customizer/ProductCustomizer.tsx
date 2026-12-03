@@ -27,6 +27,9 @@ import {
 import type { FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
 
 import VehicleInputForm from './VehicleInputForm'
+import IllustrationChoice from './IllustrationChoice'
+import StepSection, { type StepState } from '@/components/shop/product/StepSection'
+import { PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
 import BackgroundPresets from './BackgroundPresets'
 import CompositeEditor from './CompositeEditor'
 import TextLayerEditor from './TextLayerEditor'
@@ -53,6 +56,7 @@ import {
 export default function ProductCustomizer() {
   const {
     mockupThumbnailUrl,
+    artworkUrl,
     artworkSide,
     setArtworkSide,
     textPlacement,
@@ -108,6 +112,7 @@ export default function ProductCustomizer() {
   const [isDesignerHandoffOpen, setIsDesignerHandoffOpen] = useState(false)
   const [isBackgroundTweakOpen, setIsBackgroundTweakOpen] = useState(false)
   const [isErasingArtwork, setIsErasingArtwork] = useState(false)
+  const [carStepExpanded, setCarStepExpanded] = useState(false)
 
   // ---- Composite position state ----
   const [carAdjustXPct, setCarAdjustXPct] = useState(0)
@@ -737,354 +742,385 @@ export default function ProductCustomizer() {
   }
 
   // ---- JSX ----
+  const stepStatus = productStepStatus({
+    hasVariant: !!selectedSizeTitle,
+    hasPhoto: !!carImageDataUrl,
+    illustrationMode,
+    hasArtwork: !!artworkUrl,
+    generationRunning: carGen.running,
+  })
+  const stepState = (index: number): StepState =>
+    stepStatus.done[index] ? 'done' : stepStatus.current === index ? 'current' : 'upcoming'
+  const carStepCollapsed = vehicleLocked && !carStepExpanded
+  const canStartFresh = vehicleLocked || illustrationMode != null || carGen.revisions.length > 0
+
   return (
     <main className={styles.main}>
-      <div className={styles.header}>
-        <div className={styles.headerTop}>
-          <div>
-            <h1 className={styles.title}>Customizer</h1>
-          </div>
-          {(vehicleLocked || illustrationMode != null || carGen.revisions.length > 0) && (
-            <button type="button" className={styles.btnNewProject} onClick={reset}>
-              Start Fresh
-            </button>
-          )}
-        </div>
-        <p className={styles.sessionHint}>
-          {isDesignerMode
-            ? 'Choose a background and any text you want. A designer will create your illustration in 2–3 days.'
-            : "Drop your photo and we'll create a custom illustration of your ride — or request a designer."}
-        </p>
-      </div>
-
-      <VehicleInputForm
-        customerNotes={customerNotes} setCustomerNotes={setCustomerNotes}
-        carImagePreview={carImagePreview} vehicleLocked={vehicleLocked}
-        running={carGen.running} canRun={canRun} isDone={isDone}
-        revCount={carGen.revisions.length}
-        illustrationMode={illustrationMode}
-        studio={studio}
-        onUploadClick={() => carFileRef.current?.click()}
-        onRemoveCarImage={() => {
-          setCarImageDataUrl(null)
-          setCarImagePreview(null)
-          if (carFileRef.current) carFileRef.current.value = ''
-        }}
-        onLoadImageUrl={handleCarImageUrl}
-        onGenerate={handleChooseAi}
-        onChooseDesigner={handleChooseDesigner}
-        onUploadIllustration={() => illustrationFileRef.current?.click()}
-        onSwitchToAi={handleSwitchToAi}
-        onCancel={carGen.cancelCarGeneration}
-        onReset={reset}
-      />
+      <StepSection
+        id={PRODUCT_STEPS[1].id}
+        number={2}
+        title={PRODUCT_STEPS[1].label}
+        state={stepState(1)}
+        collapsed={carStepCollapsed}
+        onToggle={vehicleLocked ? () => setCarStepExpanded((v) => !v) : undefined}
+        summary={customerNotes.trim() ? `Photo added · “${customerNotes.trim()}”` : 'Photo added'}
+        action={canStartFresh ? (
+          <button type="button" className={styles.btnNewProject} onClick={reset}>
+            Start fresh
+          </button>
+        ) : undefined}
+      >
+        <VehicleInputForm
+          customerNotes={customerNotes} setCustomerNotes={setCustomerNotes}
+          carImagePreview={carImagePreview} vehicleLocked={vehicleLocked}
+          running={carGen.running}
+          illustrationMode={illustrationMode}
+          studio={studio}
+          onUploadClick={() => carFileRef.current?.click()}
+          onRemoveCarImage={() => {
+            setCarImageDataUrl(null)
+            setCarImagePreview(null)
+            if (carFileRef.current) carFileRef.current.value = ''
+          }}
+          onLoadImageUrl={handleCarImageUrl}
+        />
+      </StepSection>
       <input ref={carFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCarFile} />
       <input ref={illustrationFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleIllustrationFile} />
 
-      {isDesignerMode && (
-        <div className={styles.results}>
-          <BackgroundPresets
-            selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
-            savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
-            backgroundControlsLocked={backgroundControlsLocked}
-            customBackgroundGenerating={bgGen.customBackgroundGenerating}
-            customBackgroundElapsed={bgGen.customBackgroundElapsed}
-            onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
-            showCustomPanel={showCustomPanel}
-            customBackgroundImagePreview={customBackgroundImagePreview}
-            customBackgroundValue={customBackgroundValue}
-            setCustomBackgroundValue={setCustomBackgroundValue}
-            canGenerateCustomBackground={canGenerateCustomBackground}
-            onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
-            onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
-            customBackgroundError={bgGen.customBackgroundError}
-            isCustomSavedSelection={isCustomSavedSelection}
-            selectedCustomBg={selectedCustomBg}
-            isBackgroundTweakOpen={isBackgroundTweakOpen}
-            setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
-            backgroundTweakNotes={bgGen.backgroundTweakNotes}
-            setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
-            customBackgroundRemoving={bgGen.customBackgroundRemoving}
-            onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
-            onResetCustomPanel={() => {
-              setCustomBackgroundImageDataUrl(null)
-              setCustomBackgroundImagePreview(null)
-              setCustomBackgroundValue('')
-              bgGen.setCustomBackgroundError('')
-              if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-              setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
-            }}
-            onRemoveCustomImage={() => {
-              setCustomBackgroundImageDataUrl(null)
-              setCustomBackgroundImagePreview(null)
-              bgGen.setCustomBackgroundError('')
-              if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-            }}
+      <div ref={showResults ? composite.resultCardRef : undefined}>
+        <StepSection
+          id={PRODUCT_STEPS[2].id}
+          number={3}
+          title={PRODUCT_STEPS[2].label}
+          state={stepState(2)}
+        >
+          <IllustrationChoice
+            illustrationMode={illustrationMode}
+            vehicleLocked={vehicleLocked}
+            running={carGen.running}
+            canRun={canRun}
+            isDone={isDone}
+            revCount={carGen.revisions.length}
+            studio={studio}
+            hasPhoto={!!carImageDataUrl}
+            onGenerate={handleChooseAi}
+            onChooseDesigner={handleChooseDesigner}
+            onUploadIllustration={() => illustrationFileRef.current?.click()}
+            onSwitchToAi={handleSwitchToAi}
+            onCancel={carGen.cancelCarGeneration}
+            onReset={reset}
           />
-          <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
-
-          {productType !== 'mug' && (
-            <ArtworkPositionSelector
-              artworkSide={artworkSide}
-              setArtworkSide={setArtworkSide}
-              disabled={false}
-            />
-          )}
-          <TextOverlayToggle
-            enabled={addTextEnabled}
-            onChange={handleAddTextToggle}
-            disabled={false}
-          />
-          {addTextEnabled && productType !== 'mug' && (
-            <TextPlacementSelector
-              placement={textPlacement}
-              onChange={setTextPlacement}
-              disabled={false}
-            />
-          )}
-          {addTextEnabled && (
-            <TextLayerEditor
-              textLayers={textLayerHook.textLayers}
-              selectedTextLayerId={textLayerHook.selectedTextLayerId}
-              setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
-              selectedTextLayer={textLayerHook.selectedTextLayer}
-              availableFontOptions={availableFontOptions}
-              backgroundControlsLocked={false}
-              onAddTextLayer={textLayerHook.addTextLayer}
-              onUpdateTextLayer={textLayerHook.updateTextLayer}
-              onRemoveTextLayer={textLayerHook.removeTextLayer}
-              onMoveTextLayer={textLayerHook.moveTextLayer}
-              onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
-              getPrintZoneCornerPosition={getPrintZoneCornerPosition}
-              printZoneCornerImage={printZoneCornerImage}
-              onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
-              onUploadCornerImage={() => cornerImageFileRef.current?.click()}
-              onRemoveCornerImage={removePrintZoneCornerImage}
-              garmentColorTitle={selectedColorTitle}
-              onApplyCornerPreset={applyCornerPreset}
-              designerMode
-            />
-          )}
-          <DesignerYesNoSection
-            title="Include Source Files?"
-            ariaLabel="Include source files"
-            intro={`Get editable source files with your finished illustration for ${formatDesignerSourceFilesPrice()}.`}
-            enabled={designerIncludeSourceFiles}
-            onChange={setDesignerIncludeSourceFiles}
-          />
-          <DesignerYesNoSection
-            title="Priority"
-            ariaLabel="Priority rush order"
-            intro={`Rush order — have a designer finish in under 24 hours for ${formatDesignerPriorityPrice()}.`}
-            enabled={designerPriority}
-            onChange={setDesignerPriority}
-          />
-        </div>
-      )}
-
-      {showResults && (
-        <div className={styles.results}>
-          {carGen.revisions.length > 1 && (
-            <>
-              <h2 className={styles.resultsTitle}>Result</h2>
-              <div className={styles.tweakHistoryRow}>
-                {carGen.revisions.map((rev, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`${styles.tweakHistoryItem} ${carGen.viewIndex === idx ? styles.tweakHistoryItemActive : ''}`}
-                    onClick={() => carGen.setViewIndex(idx)}
-                    disabled={carGen.running}
-                    title={rev.label}
-                  >
-                    <img src={rev.url} alt={rev.label} className={styles.tweakHistoryThumb} />
-                    <span className={styles.tweakHistoryLabel}>{rev.label}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <div ref={composite.resultCardRef}>
-            {(vehicleLocked || hasTransparentRevision) && (
-              <div>
-                {vehicleLocked && (
-                  <div className={styles.tweakPanel}>
-                    <div className={styles.tweakDropdownRow}>
-                      <div className={styles.tweakDropdownCol}>
-                        <CollapsibleTweak
-                          label="Refine or fix the artwork"
-                          isOpen={isVehicleTweakOpen}
-                          onToggle={() => {
-                            setIsVehicleTweakOpen((v) => !v)
-                            setIsDesignerHandoffOpen(false)
-                          }}
-                        >
-                          <div className={styles.setupBlock}>
-                            <textarea className={styles.textarea} rows={4} placeholder="Add more detail, or fix any issues with the illustration." value={tweakNotes} onChange={(e) => setTweakNotes(e.target.value)} />
-                          </div>
-                          <div className={styles.tweakPanelActions}>
-                            <button className={styles.btnPrimary} onClick={carGen.runGeneration} disabled={!canRun}>
-                              {carGen.running ? 'Generating…' : 'Tweak'}
-                            </button>
-                            {!!viewingUrl && !carGen.running && (
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => setIsErasingArtwork(true)}
-                                title="Tap on white gaps in the artwork to make them transparent"
-                              >
-                                Erase white gaps
-                              </button>
-                            )}
-                            {carGen.running && (
-                              <button type="button" className={styles.btn} onClick={carGen.cancelCarGeneration}>Cancel request</button>
-                            )}
-                          </div>
-                        </CollapsibleTweak>
-                      </div>
-                      {!!viewingUrl && !carGen.running && (
-                        <div className={styles.tweakDropdownCol}>
-                          <CollapsibleTweak
-                            label="Prefer a designer?"
-                            isOpen={isDesignerHandoffOpen}
-                            onToggle={() => {
-                              setIsDesignerHandoffOpen((v) => !v)
-                              setIsVehicleTweakOpen(false)
-                            }}
-                          >
-                            <div className={styles.designerHandoff}>
-                              <p className={styles.hint}>
-                                Want a hand-drawn finish or a few refinements from a profressional desginer? We&apos;ll use your photo and this artwork as reference. <br /> May take up to 1 - 3 days.
-                              </p>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={handleSwitchToDesigner}
-                              >
-                                Send to our designer
-                              </button>
-                            </div>
-                          </CollapsibleTweak>
-                        </div>
-                      )}
-                    </div>
-                    <div className={styles.nextHint}>
-                      <span className="font-bold text-lg">Choose a background below</span>
-                      <span aria-hidden className={styles.nextHintArrow}>↓</span>
-                    </div>
+          {showResults && (
+            <div className="mt-5">
+              {carGen.revisions.length > 1 && (
+                <>
+                  <h2 className={styles.resultsTitle}>Result</h2>
+                  <div className={styles.tweakHistoryRow}>
+                    {carGen.revisions.map((rev, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={`${styles.tweakHistoryItem} ${carGen.viewIndex === idx ? styles.tweakHistoryItemActive : ''}`}
+                        onClick={() => carGen.setViewIndex(idx)}
+                        disabled={carGen.running}
+                        title={rev.label}
+                      >
+                        <img src={rev.url} alt={rev.label} className={styles.tweakHistoryThumb} />
+                        <span className={styles.tweakHistoryLabel}>{rev.label}</span>
+                      </button>
+                    ))}
                   </div>
-                )}
-
-                {hasTransparentRevision && (
-                  <>
-                    <BackgroundPresets
-                      selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
-                      savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
-                      backgroundControlsLocked={backgroundControlsLocked}
-                      customBackgroundGenerating={bgGen.customBackgroundGenerating}
-                      customBackgroundElapsed={bgGen.customBackgroundElapsed}
-                      onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
-                      showCustomPanel={showCustomPanel}
-                      customBackgroundImagePreview={customBackgroundImagePreview}
-                      customBackgroundValue={customBackgroundValue}
-                      setCustomBackgroundValue={setCustomBackgroundValue}
-                      canGenerateCustomBackground={canGenerateCustomBackground}
-                      onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
-                      onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
-                      customBackgroundError={bgGen.customBackgroundError}
-                      isCustomSavedSelection={isCustomSavedSelection}
-                      selectedCustomBg={selectedCustomBg}
-                      isBackgroundTweakOpen={isBackgroundTweakOpen}
-                      setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
-                      backgroundTweakNotes={bgGen.backgroundTweakNotes}
-                      setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
-                      customBackgroundRemoving={bgGen.customBackgroundRemoving}
-                      onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
-                      onResetCustomPanel={() => {
-                        setCustomBackgroundImageDataUrl(null)
-                        setCustomBackgroundImagePreview(null)
-                        setCustomBackgroundValue('')
-                        bgGen.setCustomBackgroundError('')
-                        if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                        setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
+                </>
+              )}
+            {vehicleLocked && (
+              <div className={styles.tweakPanel}>
+                <div className={styles.tweakDropdownRow}>
+                  <div className={styles.tweakDropdownCol}>
+                    <CollapsibleTweak
+                      label="Refine or fix the artwork"
+                      isOpen={isVehicleTweakOpen}
+                      onToggle={() => {
+                        setIsVehicleTweakOpen((v) => !v)
+                        setIsDesignerHandoffOpen(false)
                       }}
-                      onRemoveCustomImage={() => {
-                        setCustomBackgroundImageDataUrl(null)
-                        setCustomBackgroundImagePreview(null)
-                        bgGen.setCustomBackgroundError('')
-                        if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                      }}
-                    />
-                    <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
-
-                    {transparentCarUrlForPreset && (
-                      <>
-                        <CompositeEditor
-                          carAdjustYPct={carAdjustYPct} setCarAdjustYPct={setCarAdjustYPct}
-                          carScale={carScale} setCarScale={setCarScale}
-                          bgScale={bgScale} setBgScale={setBgScale}
-                          setCompositionZoom={setCompositionZoom}
-                          setCarAdjustXPct={setCarAdjustXPct}
-                          backgroundControlsLocked={backgroundControlsLocked}
-                          onInViewChange={handleAdjustCompositionInView}
-                        />
-                        {productType !== 'mug' && (
-                          <ArtworkPositionSelector
-                            artworkSide={artworkSide}
-                            setArtworkSide={setArtworkSide}
-                            disabled={backgroundControlsLocked}
-                          />
+                    >
+                      <div className={styles.setupBlock}>
+                        <textarea className={styles.textarea} rows={4} placeholder="Add more detail, or fix any issues with the illustration." value={tweakNotes} onChange={(e) => setTweakNotes(e.target.value)} />
+                      </div>
+                      <div className={styles.tweakPanelActions}>
+                        <button className={styles.btnPrimary} onClick={carGen.runGeneration} disabled={!canRun}>
+                          {carGen.running ? 'Generating…' : 'Tweak'}
+                        </button>
+                        {!!viewingUrl && !carGen.running && (
+                          <button
+                            type="button"
+                            className={styles.btn}
+                            onClick={() => setIsErasingArtwork(true)}
+                            title="Tap on white gaps in the artwork to make them transparent"
+                          >
+                            Erase white gaps
+                          </button>
                         )}
-                        <TextOverlayToggle
-                          enabled={addTextEnabled}
-                          onChange={handleAddTextToggle}
-                          disabled={backgroundControlsLocked}
-                        />
-                        {addTextEnabled && productType !== 'mug' && (
-                          <TextPlacementSelector
-                            placement={textPlacement}
-                            onChange={setTextPlacement}
-                            disabled={backgroundControlsLocked}
-                          />
+                        {carGen.running && (
+                          <button type="button" className={styles.btn} onClick={carGen.cancelCarGeneration}>Cancel request</button>
                         )}
-                        {addTextEnabled && (
-                          <TextLayerEditor
-                            textLayers={textLayerHook.textLayers}
-                            selectedTextLayerId={textLayerHook.selectedTextLayerId}
-                            setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
-                            selectedTextLayer={textLayerHook.selectedTextLayer}
-                            availableFontOptions={availableFontOptions}
-                            backgroundControlsLocked={backgroundControlsLocked}
-                            onAddTextLayer={textLayerHook.addTextLayer}
-                            onUpdateTextLayer={textLayerHook.updateTextLayer}
-                            onRemoveTextLayer={textLayerHook.removeTextLayer}
-                            onMoveTextLayer={textLayerHook.moveTextLayer}
-                            onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
-                            getPrintZoneCornerPosition={getPrintZoneCornerPosition}
-                            printZoneCornerImage={printZoneCornerImage}
-                            onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
-                            onUploadCornerImage={() => cornerImageFileRef.current?.click()}
-                            onRemoveCornerImage={removePrintZoneCornerImage}
-                            garmentColorTitle={selectedColorTitle}
-                            onApplyCornerPreset={applyCornerPreset}
-                          />
-                        )}
-                        {!studio && (
-                          <DownloadArtworkSection
-                            enabled={downloadArtworkEnabled}
-                            onChange={setDownloadArtworkEnabled}
-                            disabled={backgroundControlsLocked}
-                          />
-                        )}
-                      </>
-                    )}
-                  </>
-                )}
+                      </div>
+                    </CollapsibleTweak>
+                  </div>
+                  {!!viewingUrl && !carGen.running && (
+                    <div className={styles.tweakDropdownCol}>
+                      <CollapsibleTweak
+                        label="Prefer a designer?"
+                        isOpen={isDesignerHandoffOpen}
+                        onToggle={() => {
+                          setIsDesignerHandoffOpen((v) => !v)
+                          setIsVehicleTweakOpen(false)
+                        }}
+                      >
+                        <div className={styles.designerHandoff}>
+                          <p className={styles.hint}>
+                            Want a hand-drawn finish or a few refinements from a professional designer? We&apos;ll use your photo and this artwork as reference. Takes 2–3 days.
+                          </p>
+                          <button
+                            type="button"
+                            className={styles.btn}
+                            onClick={handleSwitchToDesigner}
+                          >
+                            Send to our designer
+                          </button>
+                        </div>
+                      </CollapsibleTweak>
+                    </div>
+                  )}
+                </div>
+                <div className={styles.nextHint}>
+                  <span className="font-bold text-lg">Choose a background below</span>
+                  <span aria-hidden className={styles.nextHintArrow}>↓</span>
+                </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+
+            </div>
+          )}
+        </StepSection>
+
+        <StepSection
+          id={PRODUCT_STEPS[3].id}
+          number={4}
+          title={PRODUCT_STEPS[3].label}
+          state={stepState(3)}
+        >
+          {isDesignerMode ? (
+            <div className={styles.results}>
+              <BackgroundPresets
+                selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
+                savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
+                backgroundControlsLocked={backgroundControlsLocked}
+                customBackgroundGenerating={bgGen.customBackgroundGenerating}
+                customBackgroundElapsed={bgGen.customBackgroundElapsed}
+                onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
+                showCustomPanel={showCustomPanel}
+                customBackgroundImagePreview={customBackgroundImagePreview}
+                customBackgroundValue={customBackgroundValue}
+                setCustomBackgroundValue={setCustomBackgroundValue}
+                canGenerateCustomBackground={canGenerateCustomBackground}
+                onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
+                onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
+                customBackgroundError={bgGen.customBackgroundError}
+                isCustomSavedSelection={isCustomSavedSelection}
+                selectedCustomBg={selectedCustomBg}
+                isBackgroundTweakOpen={isBackgroundTweakOpen}
+                setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
+                backgroundTweakNotes={bgGen.backgroundTweakNotes}
+                setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
+                customBackgroundRemoving={bgGen.customBackgroundRemoving}
+                onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
+                onResetCustomPanel={() => {
+                  setCustomBackgroundImageDataUrl(null)
+                  setCustomBackgroundImagePreview(null)
+                  setCustomBackgroundValue('')
+                  bgGen.setCustomBackgroundError('')
+                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+                  setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
+                }}
+                onRemoveCustomImage={() => {
+                  setCustomBackgroundImageDataUrl(null)
+                  setCustomBackgroundImagePreview(null)
+                  bgGen.setCustomBackgroundError('')
+                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+                }}
+              />
+              <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
+
+              {productType !== 'mug' && (
+                <ArtworkPositionSelector
+                  artworkSide={artworkSide}
+                  setArtworkSide={setArtworkSide}
+                  disabled={false}
+                />
+              )}
+              <TextOverlayToggle
+                enabled={addTextEnabled}
+                onChange={handleAddTextToggle}
+                disabled={false}
+              />
+              {addTextEnabled && productType !== 'mug' && (
+                <TextPlacementSelector
+                  placement={textPlacement}
+                  onChange={setTextPlacement}
+                  disabled={false}
+                />
+              )}
+              {addTextEnabled && (
+                <TextLayerEditor
+                  textLayers={textLayerHook.textLayers}
+                  selectedTextLayerId={textLayerHook.selectedTextLayerId}
+                  setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
+                  selectedTextLayer={textLayerHook.selectedTextLayer}
+                  availableFontOptions={availableFontOptions}
+                  backgroundControlsLocked={false}
+                  onAddTextLayer={textLayerHook.addTextLayer}
+                  onUpdateTextLayer={textLayerHook.updateTextLayer}
+                  onRemoveTextLayer={textLayerHook.removeTextLayer}
+                  onMoveTextLayer={textLayerHook.moveTextLayer}
+                  onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
+                  getPrintZoneCornerPosition={getPrintZoneCornerPosition}
+                  printZoneCornerImage={printZoneCornerImage}
+                  onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
+                  onUploadCornerImage={() => cornerImageFileRef.current?.click()}
+                  onRemoveCornerImage={removePrintZoneCornerImage}
+                  garmentColorTitle={selectedColorTitle}
+                  onApplyCornerPreset={applyCornerPreset}
+                  designerMode
+                />
+              )}
+              <DesignerYesNoSection
+                title="Include Source Files?"
+                ariaLabel="Include source files"
+                intro={`Get editable source files with your finished illustration for ${formatDesignerSourceFilesPrice()}.`}
+                enabled={designerIncludeSourceFiles}
+                onChange={setDesignerIncludeSourceFiles}
+              />
+              <DesignerYesNoSection
+                title="Priority"
+                ariaLabel="Priority rush order"
+                intro={`Rush order — have a designer finish in under 24 hours for ${formatDesignerPriorityPrice()}.`}
+                enabled={designerPriority}
+                onChange={setDesignerPriority}
+              />
+            </div>
+          ) : hasTransparentRevision ? (
+            <div className={styles.results}>
+              <BackgroundPresets
+                selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
+                savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
+                backgroundControlsLocked={backgroundControlsLocked}
+                customBackgroundGenerating={bgGen.customBackgroundGenerating}
+                customBackgroundElapsed={bgGen.customBackgroundElapsed}
+                onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
+                showCustomPanel={showCustomPanel}
+                customBackgroundImagePreview={customBackgroundImagePreview}
+                customBackgroundValue={customBackgroundValue}
+                setCustomBackgroundValue={setCustomBackgroundValue}
+                canGenerateCustomBackground={canGenerateCustomBackground}
+                onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
+                onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
+                customBackgroundError={bgGen.customBackgroundError}
+                isCustomSavedSelection={isCustomSavedSelection}
+                selectedCustomBg={selectedCustomBg}
+                isBackgroundTweakOpen={isBackgroundTweakOpen}
+                setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
+                backgroundTweakNotes={bgGen.backgroundTweakNotes}
+                setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
+                customBackgroundRemoving={bgGen.customBackgroundRemoving}
+                onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
+                onResetCustomPanel={() => {
+                  setCustomBackgroundImageDataUrl(null)
+                  setCustomBackgroundImagePreview(null)
+                  setCustomBackgroundValue('')
+                  bgGen.setCustomBackgroundError('')
+                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+                  setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
+                }}
+                onRemoveCustomImage={() => {
+                  setCustomBackgroundImageDataUrl(null)
+                  setCustomBackgroundImagePreview(null)
+                  bgGen.setCustomBackgroundError('')
+                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+                }}
+              />
+              <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
+
+              {transparentCarUrlForPreset && (
+                <>
+                  <CompositeEditor
+                    carAdjustYPct={carAdjustYPct} setCarAdjustYPct={setCarAdjustYPct}
+                    carScale={carScale} setCarScale={setCarScale}
+                    bgScale={bgScale} setBgScale={setBgScale}
+                    setCompositionZoom={setCompositionZoom}
+                    setCarAdjustXPct={setCarAdjustXPct}
+                    backgroundControlsLocked={backgroundControlsLocked}
+                    onInViewChange={handleAdjustCompositionInView}
+                  />
+                  {productType !== 'mug' && (
+                    <ArtworkPositionSelector
+                      artworkSide={artworkSide}
+                      setArtworkSide={setArtworkSide}
+                      disabled={backgroundControlsLocked}
+                    />
+                  )}
+                  <TextOverlayToggle
+                    enabled={addTextEnabled}
+                    onChange={handleAddTextToggle}
+                    disabled={backgroundControlsLocked}
+                  />
+                  {addTextEnabled && productType !== 'mug' && (
+                    <TextPlacementSelector
+                      placement={textPlacement}
+                      onChange={setTextPlacement}
+                      disabled={backgroundControlsLocked}
+                    />
+                  )}
+                  {addTextEnabled && (
+                    <TextLayerEditor
+                      textLayers={textLayerHook.textLayers}
+                      selectedTextLayerId={textLayerHook.selectedTextLayerId}
+                      setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
+                      selectedTextLayer={textLayerHook.selectedTextLayer}
+                      availableFontOptions={availableFontOptions}
+                      backgroundControlsLocked={backgroundControlsLocked}
+                      onAddTextLayer={textLayerHook.addTextLayer}
+                      onUpdateTextLayer={textLayerHook.updateTextLayer}
+                      onRemoveTextLayer={textLayerHook.removeTextLayer}
+                      onMoveTextLayer={textLayerHook.moveTextLayer}
+                      onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
+                      getPrintZoneCornerPosition={getPrintZoneCornerPosition}
+                      printZoneCornerImage={printZoneCornerImage}
+                      onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
+                      onUploadCornerImage={() => cornerImageFileRef.current?.click()}
+                      onRemoveCornerImage={removePrintZoneCornerImage}
+                      garmentColorTitle={selectedColorTitle}
+                      onApplyCornerPreset={applyCornerPreset}
+                    />
+                  )}
+                  {!studio && (
+                    <DownloadArtworkSection
+                      enabled={downloadArtworkEnabled}
+                      onChange={setDownloadArtworkEnabled}
+                      disabled={backgroundControlsLocked}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            <p className={styles.hint}>
+              Add a background, text and a corner logo once your illustration is ready.
+            </p>
+          )}
+        </StepSection>
+      </div>
 
       {!!mobileResultDockSrc && (
         <button

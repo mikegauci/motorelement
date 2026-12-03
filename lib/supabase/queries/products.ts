@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type {
   Product,
@@ -81,7 +82,7 @@ export async function getProductById(
 export async function getProductBySlug(
   slug: string
 ): Promise<QueryResult<Product>> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
     .select("*")
