@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Send } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { supabase } from "@/lib/supabase/client";
 import styles from "@/components/shop/customizer/styles";
 import { useCustomizer } from "@/components/shop/customizer/CustomizerContext";
 import {
@@ -71,24 +72,48 @@ function exportBaseName(etsyOrderNumber: string) {
   return `studio-${day}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-async function uploadStudioFile(blob: Blob, filename: string): Promise<ExportedFile> {
-  const fd = new FormData();
-  fd.append("file", blob, filename);
-  fd.append("filename", filename);
-  const res = await fetch("/api/admin/studio/files", { method: "POST", body: fd });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `Upload failed (${res.status})`);
-  return { filename: json.filename, url: json.url };
+type StudioUploadKind = "export" | "print" | "thumbnail";
+
+type StudioUploadTarget = {
+  bucket: string;
+  path: string;
+  token: string;
+  publicUrl: string | null;
+  filename?: string;
+  url?: string;
+};
+
+async function uploadDirect(
+  kind: StudioUploadKind,
+  blob: Blob,
+  filename?: string
+): Promise<StudioUploadTarget> {
+  const res = await fetch("/api/admin/studio/files", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, filename }),
+  });
+  const target = (await res.json().catch(() => ({}))) as StudioUploadTarget & { error?: string };
+  if (!res.ok) throw new Error(target.error || `Upload failed (${res.status})`);
+  const { error } = await supabase.storage
+    .from(target.bucket)
+    .uploadToSignedUrl(target.path, target.token, blob, {
+      contentType: kind === "thumbnail" ? "image/jpeg" : "image/png",
+    });
+  if (error) throw new Error(`Upload failed: ${error.message}`);
+  return target;
 }
 
-async function uploadPublicArtwork(blob: Blob, kind: string, filename: string): Promise<string> {
-  const fd = new FormData();
-  fd.append("file", blob, filename);
-  fd.append("metadata", JSON.stringify({ kind, source: "studio" }));
-  const res = await fetch("/api/save-artwork", { method: "POST", body: fd });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.publicUrl) throw new Error(json.error || `Upload failed (${res.status})`);
-  return json.publicUrl as string;
+async function uploadStudioFile(blob: Blob, filename: string): Promise<ExportedFile> {
+  const target = await uploadDirect("export", blob, filename);
+  if (!target.url || !target.filename) throw new Error("Upload failed: no download link");
+  return { filename: target.filename, url: target.url };
+}
+
+async function uploadPublicArtwork(kind: "print" | "thumbnail", blob: Blob): Promise<string> {
+  const target = await uploadDirect(kind, blob);
+  if (!target.publicUrl) throw new Error("Upload failed: no public URL");
+  return target.publicUrl;
 }
 
 export default function StudioActions({
@@ -164,13 +189,13 @@ export default function StudioActions({
     try {
       const thumbnail = buildThumbnail();
       const [artworkUrl, textUrl, thumbnailUrl] = await Promise.all([
-        files.artwork.then((blob) => uploadPublicArtwork(blob, "print_area", "print-area-artwork.png")),
+        files.artwork.then((blob) => uploadPublicArtwork("print", blob)),
         files.text
-          ? files.text.then((blob) => uploadPublicArtwork(blob, "print_area_text", "print-area-text.png"))
+          ? files.text.then((blob) => uploadPublicArtwork("print", blob))
           : Promise.resolve(null),
         thumbnail
           ? thumbnail
-              .then((blob) => uploadPublicArtwork(blob, "mockup_thumbnail", "mockup-thumbnail.jpg"))
+              .then((blob) => uploadPublicArtwork("thumbnail", blob))
               .catch(() => null)
           : Promise.resolve(null),
       ]);
