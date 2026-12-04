@@ -36,14 +36,16 @@ export function InstantArt() {
   return (
     <svg viewBox="0 0 320 180" className="h-full w-full" aria-hidden>
       <rect width={320} height={180} fill="#0f0f10" />
-      <g stroke="#DC2626" strokeWidth={3} strokeLinecap="round" opacity={0.9}>
-        <line x1={14} y1={98} x2={46} y2={98} />
-        <line x1={22} y1={110} x2={48} y2={110} />
-        <line x1={8} y1={122} x2={44} y2={122} />
+      <g transform="translate(320 0) scale(-1 1)">
+        <g stroke="#DC2626" strokeWidth={3} strokeLinecap="round" opacity={0.9}>
+          <line x1={14} y1={98} x2={46} y2={98} />
+          <line x1={22} y1={110} x2={48} y2={110} />
+          <line x1={8} y1={122} x2={44} y2={122} />
+        </g>
+        <line x1={36} y1={141} x2={296} y2={141} stroke="#ffffff" strokeOpacity={0.15} strokeWidth={2} />
+        <Nsx stroke="#ffffff" accent="#DC2626" wheelFill="#0f0f10" />
+        <path d="M284 14 L264 48 L278 48 L268 76 L298 38 L284 38 L294 14 Z" fill="#DC2626" />
       </g>
-      <line x1={36} y1={141} x2={296} y2={141} stroke="#ffffff" strokeOpacity={0.15} strokeWidth={2} />
-      <Nsx stroke="#ffffff" accent="#DC2626" wheelFill="#0f0f10" />
-      <path d="M284 14 L264 48 L278 48 L268 76 L298 38 L284 38 L294 14 Z" fill="#DC2626" />
     </svg>
   )
 }
@@ -54,8 +56,10 @@ export function DesignerArt() {
       <rect width={320} height={180} fill="#0f0f10" />
       <rect x={60} y={18} width={200} height={144} rx={12} fill="#18181b" stroke="#ffffff" strokeOpacity={0.5} strokeWidth={3} />
       <rect x={72} y={30} width={176} height={104} rx={4} fill="#0f0f10" />
-      <g transform="translate(45.2 4.3) scale(0.7)">
-        <Nsx stroke="#ffffff" accent="#DC2626" wheelFill="#0f0f10" dashed />
+      <g transform="translate(320 0) scale(-1 1)">
+        <g transform="translate(45.2 4.3) scale(0.7)">
+          <Nsx stroke="#ffffff" accent="#DC2626" wheelFill="#0f0f10" dashed />
+        </g>
       </g>
       <circle cx={92} cy={148} r={5} fill="#DC2626" />
       <circle cx={108} cy={148} r={5} fill="#ffffff" />
