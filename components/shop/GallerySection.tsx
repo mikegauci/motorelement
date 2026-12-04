@@ -6,47 +6,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { SectionWrapper } from "./SectionWrapper";
 import { SectionHeading } from "./SectionHeading";
+import type { GalleryBuild } from "@/lib/shop/galleryBuilds";
 
-const galleryItems = [
-  {
-    id: "supra",
-    label: "SUPRA",
-    before: "/images/gallery/builds/supra-before-1.jpg",
-    after: "/images/gallery/builds/supra-after.jpg",
-  },
-  {
-    id: "mustang",
-    label: "MUSTANG",
-    before: "/images/gallery/builds/mustang-before-1.jpg",
-    after: "/images/gallery/builds/mustang-after-1.jpg",
-  },
-  {
-    id: "nsx",
-    label: "NSX",
-    before: "/images/gallery/builds/nsx-before.jpg",
-    after: "/images/gallery/builds/nsx-after.jpg",
-  },
-  {
-    id: "landcruiser",
-    label: "LAND CRUISER",
-    before: "/images/gallery/builds/landcruise-before.jpg",
-    after: "/images/gallery/builds/landcruiser-after.jpg",
-  },
-  {
-    id: "mr2",
-    label: "MR2",
-    before: "/images/gallery/builds/mr2-before.jpeg",
-    after: "/images/gallery/builds/mr2-after-1.jpg",
-  },
-  {
-    id: "sw20",
-    label: "SW20",
-    before: "/images/gallery/builds/sw20-before-2.jpg",
-    after: "/images/gallery/builds/sw20-after-2.jpg",
-  },
-];
-
-type GalleryItem = (typeof galleryItems)[number];
+type GalleryItem = GalleryBuild;
 
 const SWIPE_THRESHOLD = 50;
 
@@ -62,15 +24,15 @@ function shuffleItems(items: GalleryItem[]): GalleryItem[] {
 function GalleryCard({ item }: { item: GalleryItem }) {
   return (
     <div className="relative overflow-hidden rounded-xl border border-border bg-carbon">
-      <div className="grid grid-cols-1 md:grid-cols-2">
-        <div className="relative aspect-[4/3]">
+      <div className="grid grid-cols-2">
+        <div className="relative aspect-[4/5] md:aspect-[4/3]">
           <Image
             src={item.before}
             alt={`${item.label} before`}
             fill
             draggable={false}
             className="pointer-events-none select-none object-cover"
-            sizes="(max-width: 768px) 100vw, 40vw"
+            sizes="(max-width: 768px) 50vw, 40vw"
           />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-void/70 to-transparent px-3 pb-1 pt-8">
             <span className="font-sub text-[10px] font-bold uppercase tracking-widest text-white/80 md:text-xs">
@@ -78,14 +40,14 @@ function GalleryCard({ item }: { item: GalleryItem }) {
             </span>
           </div>
         </div>
-        <div className="relative aspect-[4/3]">
+        <div className="relative aspect-[4/5] md:aspect-[4/3]">
           <Image
             src={item.after}
             alt={`${item.label} after`}
             fill
             draggable={false}
             className="pointer-events-none select-none object-cover"
-            sizes="(max-width: 768px) 100vw, 40vw"
+            sizes="(max-width: 768px) 50vw, 40vw"
           />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-void/70 to-transparent px-3 pb-1 pt-8">
             <span className="font-sub text-[10px] font-bold uppercase tracking-widest text-white/80 md:text-xs">
@@ -101,7 +63,7 @@ function GalleryCard({ item }: { item: GalleryItem }) {
           width={400}
           height={262}
           draggable={false}
-          className="h-14 w-auto rotate-90 select-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] md:h-20 md:rotate-0"
+          className="h-10 w-auto select-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] md:h-20"
           aria-hidden
         />
       </div>
@@ -109,9 +71,10 @@ function GalleryCard({ item }: { item: GalleryItem }) {
   );
 }
 
-export function GallerySection() {
-  const [items, setItems] = useState<GalleryItem[]>(galleryItems);
+export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
+  const [items, setItems] = useState<GalleryItem[]>(builds);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -124,12 +87,23 @@ export function GallerySection() {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setItems(shuffleItems(galleryItems));
-  }, []);
+    setItems(shuffleItems(builds));
+  }, [builds]);
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
   }, [activeIndex]);
+
+  useEffect(() => {
+    if (items.length === 0 || items === builds) return;
+    const nearby = [
+      items[activeIndex % items.length].id,
+      items[(activeIndex + 1) % items.length].id,
+    ];
+    setSeenIds((prev) =>
+      nearby.every((id) => prev.has(id)) ? prev : new Set([...Array.from(prev), ...nearby])
+    );
+  }, [items, builds, activeIndex]);
 
   useEffect(() => {
     if (items.length < 2 || isDragging || isHovered) return;
@@ -213,7 +187,7 @@ export function GallerySection() {
   const transitionMs = 300 + (slideDistance - 1) * 180;
 
   return (
-    <SectionWrapper>
+    <SectionWrapper id="builds" className="relative scroll-mt-16 lg:mt-[-100px]">
       <Container>
         <SectionHeading
           eyebrow="COMMUNITY BUILDS"
@@ -245,7 +219,11 @@ export function GallerySection() {
             >
               {items.map((item) => (
                 <div key={item.id} className="w-full shrink-0">
-                  <GalleryCard item={item} />
+                  {seenIds.has(item.id) ? (
+                    <GalleryCard item={item} />
+                  ) : (
+                    <div className="aspect-[8/5] rounded-xl border border-border bg-carbon md:aspect-[8/3]" />
+                  )}
                 </div>
               ))}
             </div>
@@ -270,7 +248,7 @@ export function GallerySection() {
                 <ChevronRight size={20} />
               </button>
 
-              <div className="mt-4 flex items-center justify-center gap-2">
+              <div className="mt-2 flex items-center justify-center">
                 {items.map((item, index) => (
                   <button
                     key={item.id}
@@ -278,12 +256,16 @@ export function GallerySection() {
                     onClick={() => goTo(index)}
                     aria-label={`Go to ${item.label}`}
                     aria-current={index === activeIndex ? "true" : undefined}
-                    className={`h-2 rounded-full transition-all ${
-                      index === activeIndex
-                        ? "w-6 bg-ignition"
-                        : "w-2 bg-white/25 hover:bg-white/50"
-                    }`}
-                  />
+                    className="group flex h-11 min-w-[28px] items-center justify-center px-1"
+                  >
+                    <span
+                      className={`block h-2 rounded-full transition-all ${
+                        index === activeIndex
+                          ? "w-6 bg-ignition"
+                          : "w-2 bg-white/25 group-hover:bg-white/50"
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
             </>
