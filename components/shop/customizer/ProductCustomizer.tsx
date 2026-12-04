@@ -29,7 +29,7 @@ import type { FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
 import VehicleInputForm from './VehicleInputForm'
 import IllustrationChoice from './IllustrationChoice'
 import StepSection, { type StepState } from '@/components/shop/product/StepSection'
-import { PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
+import { MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
 import BackgroundPresets from './BackgroundPresets'
 import CompositeEditor from './CompositeEditor'
 import TextLayerEditor from './TextLayerEditor'
@@ -93,6 +93,11 @@ export default function ProductCustomizer() {
     setDesignerIncludeSourceFiles,
     designerPriority,
     setDesignerPriority,
+    customersCornerOptIn,
+    setCustomersCornerOptIn,
+    setCarGenerating,
+    tshirtBaseImage,
+    setMockupTextDragStart,
   } = useCustomizer()
 
   // ---- Vehicle input state (owned by this component) ----
@@ -165,6 +170,26 @@ export default function ProductCustomizer() {
     (isRunning || carGen.status.startsWith('error') || carGen.revisions.length > 0)
   const viewingUrl = carGen.revisions.length > 0 ? carGen.revisions[carGen.viewIndex]?.url : null
   const hasTransparentRevision = carGen.revisions.some((r) => r.transparent)
+
+  useEffect(() => {
+    setCarGenerating(carGen.running)
+  }, [carGen.running, setCarGenerating])
+
+  const [mockupInView, setMockupInView] = useState(true)
+  useEffect(() => {
+    if (!carGen.running) return
+    const el = document.getElementById(MOCKUP_ANCHOR_ID)
+    if (!el) return
+    const observer = new IntersectionObserver(
+      ([entry]) => setMockupInView(entry.isIntersecting),
+      { threshold: 0.3 },
+    )
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      setMockupInView(true)
+    }
+  }, [carGen.running])
 
   useEffect(() => {
     setContextCustomerNotes(customerNotes)
@@ -347,9 +372,23 @@ export default function ProductCustomizer() {
 
   const mobileResultDockSrc = mockupThumbnailUrl || viewingUrl
   const forceDockForComposition = adjustCompositionInView
-  const mobileDockVisible =
-    !!mobileResultDockSrc &&
-    (forceDockForComposition || (composite.showMobileResultDock && !mobileDockDismissed))
+  const beginTextDragRef = useRef(composite.beginTextDragAt)
+  beginTextDragRef.current = composite.beginTextDragAt
+  const textDragEnabled = !isDesignerMode && !!textLayerHook.selectedTextLayerId && !backgroundControlsLocked
+  useEffect(() => {
+    if (!textDragEnabled) {
+      setMockupTextDragStart(null)
+      return
+    }
+    setMockupTextDragStart((xPct, yPct) => beginTextDragRef.current(xPct, yPct))
+    return () => setMockupTextDragStart(null)
+  }, [textDragEnabled, setMockupTextDragStart])
+
+  const generatingDockVisible = carGen.running && !isDesignerMode && !mockupInView
+  const mobileDockVisible = carGen.running
+    ? generatingDockVisible
+    : !!mobileResultDockSrc &&
+      (forceDockForComposition || (composite.showMobileResultDock && !mobileDockDismissed))
 
   const handleAdjustCompositionInView = useCallback((inView: boolean) => {
     setAdjustCompositionInView(inView)
@@ -810,6 +849,8 @@ export default function ProductCustomizer() {
             onSwitchToAi={handleSwitchToAi}
             onCancel={carGen.cancelCarGeneration}
             onReset={reset}
+            customersCornerOptIn={customersCornerOptIn}
+            onCustomersCornerOptInChange={setCustomersCornerOptIn}
           />
           {showResults && (
             <div className="mt-5">
@@ -1122,7 +1163,7 @@ export default function ProductCustomizer() {
         </StepSection>
       </div>
 
-      {!!mobileResultDockSrc && (
+      {(!!mobileResultDockSrc || carGen.running) && (
         <button
           type="button"
           className={`${styles.mobileResultDock} ${mobileDockVisible ? styles.mobileResultDockVisible : ''}`}
@@ -1131,20 +1172,32 @@ export default function ProductCustomizer() {
               mobileDockDidSwipeRef.current = false
               return
             }
+            if (carGen.running) {
+              document.getElementById(MOCKUP_ANCHOR_ID)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              return
+            }
             setShowPreviewModal(true)
           }}
           onTouchStart={handleMobileDockTouchStart}
           onTouchEnd={handleMobileDockTouchEnd}
-          aria-label="Open mockup preview"
+          aria-label={carGen.running ? 'Illustration in progress, show mockup' : 'Open mockup preview'}
           aria-hidden={!mobileDockVisible}
           tabIndex={mobileDockVisible ? 0 : -1}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={mobileResultDockSrc} alt="" />
+          {!!(mobileResultDockSrc || tshirtBaseImage) && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={(mobileResultDockSrc || tshirtBaseImage)!} alt="" />
+          )}
+          {carGen.running && (
+            <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-void/70 backdrop-blur-sm">
+              <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-ignition" aria-hidden />
+              <span className="font-sub text-[10px] font-bold uppercase tracking-widest text-white">Illustrating…</span>
+            </span>
+          )}
         </button>
       )}
 
-      {!!mobileResultDockSrc && composite.showMobileResultDock && mobileDockDismissed && !forceDockForComposition && (
+      {!!mobileResultDockSrc && !carGen.running && composite.showMobileResultDock && mobileDockDismissed && !forceDockForComposition && (
         <button
           type="button"
           className={styles.mobileResultDockEdgeHandle}

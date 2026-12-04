@@ -5,6 +5,7 @@ import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
 import { getMockupPrintZone } from './constants'
 import { clampDpr, letterbox, printZoneRect, drawArtworkClipped } from './canvas'
+import { getArtworkRect } from './placement'
 
 export default function MockupPreview() {
   const {
@@ -25,6 +26,8 @@ export default function MockupPreview() {
     setMockupViewSide,
     setMockupBaseNaturalSize,
     illustrationMode,
+    carGenerating,
+    mockupTextDragStart,
   } = useCustomizer()
 
   const hasBothSides = textPlacement === 'opposite' && !!textOnlyDataUrl
@@ -72,6 +75,14 @@ export default function MockupPreview() {
   const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [loaded, setLoaded] = useState(false)
+  const artRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
+  const textDragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    move: (dxPct: number, dyPct: number) => void
+  } | null>(null)
+  const [textDragging, setTextDragging] = useState(false)
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current
@@ -140,6 +151,9 @@ export default function MockupPreview() {
 
       if (artworkImg) {
         drawArtworkClipped(ctx, artworkImg, pzr, overlayPlacement)
+        artRectRef.current = getArtworkRect(pzr, artworkImg.naturalWidth / artworkImg.naturalHeight, overlayPlacement)
+      } else {
+        artRectRef.current = null
       }
 
       if (cornersImg) {
@@ -259,6 +273,63 @@ export default function MockupPreview() {
     return () => ro.disconnect()
   }, [paint])
 
+  const textDragAvailable = !!mockupTextDragStart && !isDesignerMode && mockupViewSide === textSide
+
+  function canvasPoint(clientX: number, clientY: number) {
+    const canvas = canvasRef.current
+    if (!canvas) return null
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height),
+    }
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    const art = artRectRef.current
+    if (!textDragAvailable || !mockupTextDragStart || !art || art.w <= 0 || art.h <= 0) return
+    const point = canvasPoint(e.clientX, e.clientY)
+    if (!point) return
+    const move = mockupTextDragStart((point.x - art.x) / art.w, (point.y - art.y) / art.h)
+    if (!move) return
+    e.preventDefault()
+    textDragRef.current = { pointerId: e.pointerId, startX: point.x, startY: point.y, move }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    setTextDragging(true)
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const drag = textDragRef.current
+    const art = artRectRef.current
+    if (!drag || drag.pointerId !== e.pointerId || !art) return
+    const point = canvasPoint(e.clientX, e.clientY)
+    if (!point) return
+    drag.move((point.x - drag.startX) / art.w, (point.y - drag.startY) / art.h)
+  }
+
+  function handlePointerEnd(e: React.PointerEvent<HTMLCanvasElement>) {
+    const drag = textDragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    textDragRef.current = null
+    e.currentTarget.releasePointerCapture?.(e.pointerId)
+    setTextDragging(false)
+  }
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const blockScrollWhileDragging = (e: TouchEvent) => {
+      if (textDragRef.current) e.preventDefault()
+    }
+    canvas.addEventListener('touchstart', blockScrollWhileDragging, { passive: false })
+    canvas.addEventListener('touchmove', blockScrollWhileDragging, { passive: false })
+    return () => {
+      canvas.removeEventListener('touchstart', blockScrollWhileDragging)
+      canvas.removeEventListener('touchmove', blockScrollWhileDragging)
+    }
+  }, [])
+
   const sides: Array<'front' | 'back'> = ['front', 'back']
 
   return (
@@ -269,7 +340,11 @@ export default function MockupPreview() {
       >
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          className={`absolute inset-0 w-full h-full ${textDragAvailable ? (textDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
           aria-label={productType === 'mug' ? 'Mug mockup preview' : 'Product mockup preview'}
         />
         {hasBothSides && (
@@ -291,6 +366,13 @@ export default function MockupPreview() {
                 </button>
               )
             })}
+          </div>
+        )}
+        {carGenerating && !isDesignerMode && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-void/60 backdrop-blur-sm" role="status">
+            <span className="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-ignition" aria-hidden />
+            <span className="font-sub text-xs font-bold uppercase tracking-widest text-white">Illustrating your car</span>
+            <span className="font-body text-xs text-muted">Usually about a minute</span>
           </div>
         )}
       </div>

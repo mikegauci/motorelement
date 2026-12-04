@@ -34,6 +34,7 @@ import StepSection from "./product/StepSection";
 import TrustBlock from "./product/TrustBlock";
 import StickyCartBar from "./product/StickyCartBar";
 import {
+  MOCKUP_ANCHOR_ID,
   PRODUCT_STEPS,
   READY_STEP,
   productStepStatus,
@@ -78,6 +79,7 @@ export default function ProductPage({
     designerIncludeSourceFiles, designerPriority,
     designerCornerImageUrl, designerCornerImageLabel,
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
+    customersCornerOptIn, carGenerating,
   } = useCustomizer();
   const data = options;
   const isStudio = !!renderActions;
@@ -96,7 +98,6 @@ export default function ProductPage({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [downloadExportError, setDownloadExportError] = useState<string | null>(null);
-  const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false);
   const ctaRef = useRef<HTMLDivElement>(null);
   const galleryImageCount = getProductGalleryImages(product.type).length;
   const [galleryIndex, setGalleryIndex] = useState<number | null>(
@@ -173,6 +174,18 @@ export default function ProductPage({
   useEffect(() => {
     if (artworkUrl) setGalleryIndex(null);
   }, [artworkUrl]);
+
+  useEffect(() => {
+    if (!carGenerating) return;
+    setGalleryIndex(null);
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(MOCKUP_ANCHOR_ID)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [carGenerating]);
 
   useEffect(() => {
     const colorTitle = selectedColorObj?.title ?? (isMug ? "White" : undefined);
@@ -610,7 +623,7 @@ export default function ProductPage({
           )}
 
           <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-start">
-            <div className="min-w-0 flex-1">
+            <div id={MOCKUP_ANCHOR_ID} className="min-w-0 flex-1 scroll-mt-24">
               {showingGallery ? (
                 <div className="relative aspect-square w-full overflow-hidden border border-border bg-obsidian">
                   <Image
@@ -890,29 +903,12 @@ export default function ProductPage({
             </div>
           ) : (
             <div ref={ctaRef} className="border-t border-border pt-6">
-              <label className="flex cursor-pointer items-start gap-3 border border-border bg-carbon p-3">
-                <input
-                  type="checkbox"
-                  checked={customersCornerOptIn}
-                  onChange={(e) => setCustomersCornerOptIn(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-ignition"
-                />
-                <span>
-                  <span className="block font-sub text-xs font-bold uppercase tracking-widest text-white">
-                    Feature my build in Customer&apos;s Corner
-                  </span>
-                  <span className="mt-0.5 block font-body text-xs text-muted">
-                    If we pick it, we&apos;ll show your design on our site with your first name only.
-                  </span>
-                </span>
-              </label>
-
               <button
                 type="button"
                 onClick={handlePrimaryAction}
                 disabled={uploading}
                 aria-describedby={steps.missingLabel ? "cta-hint" : undefined}
-                className={`mt-4 flex w-full items-center justify-center gap-2 px-6 py-4 font-sub text-sm font-bold uppercase tracking-widest text-white transition-colors disabled:cursor-wait ${
+                className={`flex w-full items-center justify-center gap-2 px-6 py-4 font-sub text-sm font-bold uppercase tracking-widest text-white transition-colors disabled:cursor-wait ${
                   ctaReady || added || uploading
                     ? "bg-ignition hover:bg-ignition/90"
                     : "border border-ignition bg-ignition/15 hover:bg-ignition/25"

@@ -426,6 +426,33 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     compositeStageRef.current?.releasePointerCapture?.(e.pointerId)
   }
 
+  function beginTextDragAt(xPct: number, yPct: number) {
+    const canvas = compositeCanvasRef.current
+    const layerId = deps.selectedTextLayerId
+    if (!canvas || !layerId) return null
+    const layer = (deps.textLayersRef.current ?? []).find((l) => l.id === layerId)
+    if (!layer || layer.printZoneCorner) return null
+    const ctx = canvas.getContext('2d', { alpha: true })
+    if (!ctx) return null
+    const bounds = getTextLayerBounds(ctx, canvas.width, layer, getPrintZoneCornerOptions())
+    if (!bounds) return null
+    const x = xPct * canvas.width
+    const y = yPct * canvas.height
+    const pad = Math.max(16, canvas.width * 0.04)
+    const inBounds =
+      x >= bounds.left - pad && x <= bounds.left + bounds.width + pad &&
+      y >= bounds.top - pad && y <= bounds.top + bounds.height + pad
+    if (!inBounds) return null
+    const startXPct = layer.xPct
+    const startYPct = layer.yPct
+    return (dxPct: number, dyPct: number) => {
+      deps.updateTextLayer(layerId, {
+        xPct: Math.min(1, Math.max(0, startXPct + dxPct)),
+        yPct: Math.min(1, Math.max(0, startYPct + dyPct)),
+      })
+    }
+  }
+
   function renderHiddenCanvas(): ReactNode {
     return (
       <div
@@ -444,5 +471,6 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     mobileCompositePreviewSrc,
     showMobileResultDock,
     renderHiddenCanvas,
+    beginTextDragAt,
   }
 }
