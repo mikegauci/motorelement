@@ -59,7 +59,7 @@ function StarRating({ rating }: { rating: number }) {
 
 function ReviewCard({ review }: { review: (typeof reviews)[number] }) {
   return (
-    <Card className="flex w-[340px] shrink-0 flex-col gap-4">
+    <Card className="flex w-[280px] shrink-0 flex-col gap-4 md:w-[340px]">
       <StarRating rating={review.rating} />
       <p className="flex-1 text-sm leading-relaxed text-white/80">
         &ldquo;{review.review}&rdquo;
@@ -87,7 +87,7 @@ export function ReviewsSection() {
       </Container>
 
       <div className="overflow-hidden">
-        <div className={`animate-scroll-left flex gap-6 ${containerGutter}`}>
+        <div className={`animate-scroll-left flex gap-4 md:gap-6 ${containerGutter}`}>
           {doubled.map((review, i) => (
             <ReviewCard key={`${review.id}-${i}`} review={review} />
           ))}
