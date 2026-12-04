@@ -1,6 +1,5 @@
 import { getImageProps } from "next/image";
 import Link from "next/link";
-import { preload } from "react-dom";
 import { Container } from "@/components/ui/Container";
 import {
   HERO_CTA_ID,
@@ -22,7 +21,7 @@ function getHeroImages() {
     width: 1024,
     height: 1024,
     sizes: "100vw",
-    quality: 70,
+    quality: 60,
     priority: true,
   }).props;
 
@@ -41,21 +40,6 @@ function getHeroImages() {
 
 export function HeroSection() {
   const { mobile, desktop } = getHeroImages();
-
-  preload(mobile.src, {
-    as: "image",
-    imageSrcSet: mobile.srcSet,
-    imageSizes: mobile.sizes,
-    media: MOBILE_MEDIA,
-    fetchPriority: "high",
-  });
-  preload(desktop.src, {
-    as: "image",
-    imageSrcSet: desktop.srcSet,
-    imageSizes: desktop.sizes,
-    media: DESKTOP_MEDIA,
-    fetchPriority: "high",
-  });
 
   return (
     <section className="relative overflow-hidden bg-void">

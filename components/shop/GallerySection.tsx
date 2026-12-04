@@ -74,6 +74,7 @@ function GalleryCard({ item }: { item: GalleryItem }) {
 export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
   const [items, setItems] = useState<GalleryItem[]>(builds);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -92,6 +93,17 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
   useEffect(() => {
     activeIndexRef.current = activeIndex;
   }, [activeIndex]);
+
+  useEffect(() => {
+    if (items.length === 0 || items === builds) return;
+    const nearby = [
+      items[activeIndex % items.length].id,
+      items[(activeIndex + 1) % items.length].id,
+    ];
+    setSeenIds((prev) =>
+      nearby.every((id) => prev.has(id)) ? prev : new Set([...Array.from(prev), ...nearby])
+    );
+  }, [items, builds, activeIndex]);
 
   useEffect(() => {
     if (items.length < 2 || isDragging || isHovered) return;
@@ -207,7 +219,11 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
             >
               {items.map((item) => (
                 <div key={item.id} className="w-full shrink-0">
-                  <GalleryCard item={item} />
+                  {seenIds.has(item.id) ? (
+                    <GalleryCard item={item} />
+                  ) : (
+                    <div className="aspect-[8/5] rounded-xl border border-border bg-carbon md:aspect-[8/3]" />
+                  )}
                 </div>
               ))}
             </div>
