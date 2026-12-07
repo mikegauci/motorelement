@@ -46,6 +46,28 @@ export async function getAllProducts(): Promise<QueryResult<Product[]>> {
   return { data: data.map(toProduct), error: null };
 }
 
+export async function setProductActive(
+  id: string,
+  active: boolean
+): Promise<QueryResult<Product>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("products")
+    .update({ active })
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: "Product not found." };
+  }
+
+  return { data: toProduct(data), error: null };
+}
+
 export async function getActiveProducts(): Promise<QueryResult<Product[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase

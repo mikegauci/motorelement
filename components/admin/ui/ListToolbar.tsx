@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Loader2, Search, X } from "lucide-react";
+import { buttonClass, inputClass } from "./classes";
+
+interface ToolbarFilter {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+export function ListToolbar({
+  searchPlaceholder = "Search",
+  filters = [],
+}: {
+  searchPlaceholder?: string;
+  filters?: ToolbarFilter[];
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [pending, startTransition] = useTransition();
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const lastPushed = useRef(searchParams.get("q") ?? "");
+
+  const navigate = (updates: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(updates)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    params.delete("page");
+    const next = params.toString();
+    startTransition(() => {
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    });
+  };
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed === lastPushed.current) return;
+    const timer = setTimeout(() => {
+      lastPushed.current = trimmed;
+      navigate({ q: trimmed || null });
+    }, 300);
+    return () => clearTimeout(timer);
+  });
+
+  const hasActive =
+    Boolean(searchParams.get("q")) ||
+    filters.some((filter) => searchParams.get(filter.key));
+
+  return (
+    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <label className="relative flex-1 sm:min-w-[240px] sm:max-w-sm">
+        <span className="sr-only">{searchPlaceholder}</span>
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={searchPlaceholder}
+          className={`${inputClass} pl-9`}
+        />
+      </label>
+      {filters.map((filter) => (
+        <label key={filter.key} className="sm:w-48">
+          <span className="sr-only">{filter.label}</span>
+          <select
+            value={searchParams.get(filter.key) ?? ""}
+            onChange={(event) => navigate({ [filter.key]: event.target.value || null })}
+            className={inputClass}
+          >
+            <option value="">All {filter.label.toLowerCase()}</option>
+            {filter.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {hasActive && (
+        <button
+          type="button"
+          onClick={() => {
+            setQuery("");
+            lastPushed.current = "";
+            navigate(
+              Object.fromEntries([
+                ["q", null],
+                ...filters.map((filter) => [filter.key, null]),
+              ])
+            );
+          }}
+          className={`${buttonClass.ghost} h-10 self-start sm:self-auto`}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden />
+          Clear
+        </button>
+      )}
+      {pending && (
+        <Loader2 className="h-4 w-4 animate-spin text-muted" aria-label="Loading" />
+      )}
+    </div>
+  );
+}

@@ -1,56 +1,82 @@
 import { requireAdmin } from "@/lib/auth/admin";
-import { getAllCustomers } from "@/lib/supabase/queries/customers";
+import { parseListParams, type SearchParams } from "@/lib/admin/list";
+import { CUSTOMER_SORTABLE, listCustomers } from "@/lib/supabase/queries/customers";
+import type { Customer } from "@/types/customer";
+import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
+import { DataTable, type Column } from "@/components/admin/ui/DataTable";
+import { ListToolbar } from "@/components/admin/ui/ListToolbar";
+import { Pagination } from "@/components/admin/ui/Pagination";
+import { CustomerEditButton } from "@/components/admin/customers/CustomerEditButton";
 
-export default async function AdminCustomersPage() {
+const PATHNAME = "/admin/customers";
+
+const columns: Column<Customer>[] = [
+  {
+    key: "name",
+    header: "Name",
+    sortKey: "name",
+    cell: (customer) => customer.name || <span className="text-muted">—</span>,
+  },
+  {
+    key: "email",
+    header: "Email",
+    sortKey: "email",
+    cell: (customer) => <span className="font-mono text-muted">{customer.email}</span>,
+  },
+  {
+    key: "created_at",
+    header: "Joined",
+    sortKey: "created_at",
+    className: "whitespace-nowrap text-muted",
+    cell: (customer) => new Date(customer.createdAt).toLocaleDateString(),
+  },
+  {
+    key: "actions",
+    header: "",
+    align: "right",
+    cell: (customer) => <CustomerEditButton customer={customer} />,
+  },
+];
+
+export default async function AdminCustomersPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   await requireAdmin();
-  const { data: customers, error } = await getAllCustomers();
+  const params = parseListParams(searchParams, {
+    sortable: CUSTOMER_SORTABLE,
+    defaultSort: { column: "created_at", ascending: false },
+  });
+  const { data, error } = await listCustomers(params);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-24">
-      <h1 className="font-heading text-display text-white">CUSTOMERS</h1>
-
-      {error && (
-        <p className="mt-4 font-body text-sm text-redline">{error}</p>
+    <AdminPage
+      title="Customers"
+      description={data ? `${data.total} matching customers` : undefined}
+    >
+      <ListToolbar searchPlaceholder="Name or email" />
+      {error && <AdminError message={error} />}
+      {data && (
+        <>
+          <DataTable
+            columns={columns}
+            rows={data.rows}
+            rowKey={(customer) => customer.id}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+            sort={params.sort}
+            emptyMessage="No customers match."
+          />
+          <Pagination
+            page={params.page}
+            pageSize={params.pageSize}
+            total={data.total}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+          />
+        </>
       )}
-
-      {customers && customers.length === 0 && (
-        <p className="mt-8 text-sm text-muted">No customers yet.</p>
-      )}
-
-      {customers && customers.length > 0 && (
-        <div className="mt-12 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Name
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Email
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Joined
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers.map((customer) => (
-                <tr key={customer.id} className="border-b border-border/50">
-                  <td className="py-4 font-body text-sm text-white">
-                    {customer.name}
-                  </td>
-                  <td className="py-4 font-mono text-sm text-muted">
-                    {customer.email}
-                  </td>
-                  <td className="py-4 font-body text-sm text-muted">
-                    {new Date(customer.createdAt).toLocaleDateString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    </AdminPage>
   );
 }
