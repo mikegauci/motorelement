@@ -45,7 +45,7 @@ export function HomeStickyCta() {
       <div className="mx-auto flex max-w-xl items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-heading text-xl leading-none text-white">
-            YOUR CAR ON A TEE
+            YOUR CAR, ILLUSTRATED
           </p>
           <p className="mt-1 truncate font-sub text-[10px] font-bold uppercase tracking-widest text-muted">
             Free AI illustration included

@@ -1,6 +1,6 @@
 export const PRIMARY_BUILD_HREF = "/product/classic-tee";
 
-export const PRIMARY_BUILD_LABEL = "START MY BUILD";
+export const PRIMARY_BUILD_LABEL = "DESIGN YOUR CAR TEE";
 
 export const HERO_CTA_ID = "hero-cta";
 

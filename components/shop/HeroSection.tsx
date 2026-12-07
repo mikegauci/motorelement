@@ -60,10 +60,16 @@ export function HeroSection() {
 
       <Container className="relative z-10 -mt-14 pb-10 md:mt-0 md:flex md:min-h-[640px] md:items-center md:py-24 lg:min-h-screen lg:py-0">
         <div className="max-w-2xl">
-          <h1 className="font-heading text-[44px] italic leading-[0.95] sm:text-display md:text-hero">
-            <span className="block text-white">YOUR CAR.</span>
-            <span className="block text-ignition">YOUR ART.</span>
-            <span className="block text-white">YOUR STYLE.</span>
+          <h1>
+            <span className="mb-3 block font-sub text-xs font-bold uppercase tracking-[0.2em] text-white/80 md:mb-5 md:text-sm">
+              Custom car t-shirts from your photo
+              <span className="sr-only">: </span>
+            </span>
+            <span className="block font-heading text-[44px] italic leading-[0.95] sm:text-display md:text-hero">
+              <span className="block text-white">YOUR CAR.</span>
+              <span className="block text-ignition">YOUR ART.</span>
+              <span className="block text-white">YOUR STYLE.</span>
+            </span>
           </h1>
 
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/70 md:mt-8 md:text-base md:text-muted">
