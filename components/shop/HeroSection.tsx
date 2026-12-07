@@ -1,59 +1,101 @@
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import {
+  HERO_CTA_ID,
+  PRIMARY_BUILD_HREF,
+  PRIMARY_BUILD_LABEL,
+  primaryCtaClass,
+  secondaryCtaClass,
+} from "@/components/shop/homeCta";
+
+const MOBILE_MEDIA = "(max-width: 767px)";
+const DESKTOP_MEDIA = "(min-width: 768px)";
+const HERO_ALT =
+  "Custom Motor Element tee with an illustration of a red Honda NSX, made from the owner's photo";
+
+function getHeroImages() {
+  const mobile = getImageProps({
+    src: "/images/gallery/t-shirt/lifestyle-nsx.jpg",
+    alt: HERO_ALT,
+    width: 1024,
+    height: 1024,
+    sizes: "100vw",
+    quality: 60,
+    priority: true,
+  }).props;
+
+  const desktop = getImageProps({
+    src: "/images/hero-img2.jpg",
+    alt: HERO_ALT,
+    width: 1920,
+    height: 1068,
+    sizes: "100vw",
+    quality: 70,
+    priority: true,
+  }).props;
+
+  return { mobile, desktop };
+}
 
 export function HeroSection() {
+  const { mobile, desktop } = getHeroImages();
+
   return (
     <section className="relative overflow-hidden bg-void">
-      <div className="absolute inset-0">
-        <Image
-          src="/images/hero-img2.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover"
-        />
-        <div className="absolute inset-0 bg-black/50" />
-        <div className="absolute inset-0 md:bg-gradient-to-r from-void via-void/50 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-void to-transparent" />
+      <div className="relative aspect-square w-full md:absolute md:inset-0 md:aspect-auto">
+        <picture>
+          <source media={MOBILE_MEDIA} srcSet={mobile.srcSet} sizes={mobile.sizes} />
+          <source media={DESKTOP_MEDIA} srcSet={desktop.srcSet} sizes={desktop.sizes} />
+          <img
+            {...desktop}
+            alt={HERO_ALT}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        </picture>
+        <div className="absolute inset-0 hidden bg-black/50 md:block" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-void via-void/50 to-transparent md:block" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-void via-void/70 to-transparent md:h-48 md:via-transparent" />
       </div>
 
-      <Container className="relative z-10 flex lg:min-h-screen items-end lg:items-center">
-        <div className="max-w-2xl"> 
-          <h1 className="mt-6 font-heading text-display italic leading-[0.95] md:text-hero">
-            <span className="block text-white">YOUR CAR.</span>
-            <span className="block text-ignition">YOUR ART.</span>
-            <span className="block text-white">YOUR STYLE.</span>
+      <Container className="relative z-10 -mt-14 pb-10 md:mt-0 md:flex md:min-h-[640px] md:items-center md:py-24 lg:min-h-screen lg:py-0">
+        <div className="max-w-2xl">
+          <h1>
+            <span className="mb-3 block font-sub text-xs font-bold uppercase tracking-[0.2em] text-white/80 md:mb-5 md:text-sm">
+              Custom car t-shirts from your photo
+              <span className="sr-only">: </span>
+            </span>
+            <span className="block font-heading text-[44px] italic leading-[0.95] sm:text-display md:text-hero">
+              <span className="block text-white">YOUR CAR.</span>
+              <span className="block text-ignition">YOUR ART.</span>
+              <span className="block text-white">YOUR STYLE.</span>
+            </span>
           </h1>
 
-          <p className="mt-8 max-w-md text-base leading-relaxed text-muted">
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/70 md:mt-8 md:text-base md:text-muted">
             Premium custom car apparel designed by you, powered by AI, and
             delivered with brute force quality. JDM-inspired, built for the
             street.
           </p>
 
-          <div className="mt-10 grid w-full grid-cols-2 gap-4 md:flex md:w-auto">
-            <Link href="/products" className="block min-w-0">
-              <Button
-                variant="primary"
-                size="lg"
-                className="w-full md:w-auto"
-              >
-                START MY BUILD
-              </Button>
+          <div
+            id={HERO_CTA_ID}
+            className="mt-6 flex flex-col gap-3 sm:flex-row md:mt-10 md:gap-4"
+          >
+            <Link href={PRIMARY_BUILD_HREF} className={`${primaryCtaClass} w-full sm:w-auto`}>
+              {PRIMARY_BUILD_LABEL}
             </Link>
-            <Link href="#how-it-works" className="block min-w-0">
-              <Button
-                variant="secondary"
-                size="lg"
-                className="w-full md:w-auto"
-              >
-                LEARN MORE
-              </Button>
+            <Link
+              href="#builds"
+              className={`${secondaryCtaClass} hidden sm:inline-flex`}
+            >
+              SEE REAL BUILDS
             </Link>
           </div>
+
+          <p className="mt-3 font-sub text-xs font-bold uppercase tracking-widest text-muted md:mt-4">
+            Free AI illustration included
+          </p>
         </div>
       </Container>
     </section>

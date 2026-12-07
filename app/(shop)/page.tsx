@@ -1,23 +1,53 @@
+import type { Metadata } from "next";
 import { HeroSection } from "@/components/shop/HeroSection";
 import { HowItWorksSection } from "@/components/shop/HowItWorksSection";
 import { TrustStrip } from "@/components/shop/TrustStrip";
-import { FeaturedBuildsSection } from "@/components/shop/FeaturedBuildsSection";
 import { GallerySection } from "@/components/shop/GallerySection";
 import { ReviewsSection } from "@/components/shop/ReviewsSection";
 import { FAQSection } from "@/components/shop/FAQSection";
 import { CTABanner } from "@/components/shop/CTABanner";
+import { HomeStickyCta } from "@/components/shop/HomeStickyCta";
+import { getGalleryBuilds } from "@/lib/shop/galleryBuilds";
+import { siteUrl } from "@/lib/email/layout";
 
-export default function HomePage() {
+const HOME_TITLE = "Custom Car T-Shirts & Apparel From Your Photo | Motor Element";
+const HOME_DESCRIPTION =
+  "Upload a photo of your car and get it illustrated on a premium tee, hoodie or mug. Free AI illustration, printed to order.";
+
+export function generateMetadata(): Metadata {
+  return {
+    title: { absolute: HOME_TITLE },
+    description: HOME_DESCRIPTION,
+    alternates: { canonical: `${siteUrl()}/` },
+    openGraph: {
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+      url: `${siteUrl()}/`,
+      siteName: "Motor Element",
+      type: "website",
+      images: [{ url: `${siteUrl()}/images/gallery/t-shirt/lifestyle-nsx.jpg`, width: 1024, height: 1024 }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: HOME_TITLE,
+      description: HOME_DESCRIPTION,
+    },
+  };
+}
+
+export default async function HomePage() {
+  const builds = await getGalleryBuilds();
+
   return (
     <>
       <HeroSection />
+      <GallerySection builds={builds} />
       <HowItWorksSection />
       <TrustStrip />
-      <FeaturedBuildsSection />
-      <GallerySection />
       <ReviewsSection />
       <FAQSection />
       <CTABanner />
+      <HomeStickyCta />
     </>
   );
 }

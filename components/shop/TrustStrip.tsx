@@ -28,14 +28,14 @@ export function TrustStrip() {
   return (
     <section className="border-y border-border bg-obsidian py-8 md:py-12">
       <Container>
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-8">
           {valueProps.map((prop) => (
             <div key={prop.title} className="flex flex-col items-center gap-3 text-center">
               <div className="text-ignition">{prop.icon}</div>
-              <h3 className="font-sub text-sm font-bold uppercase tracking-widest text-white">
+              <h3 className="font-sub text-xs font-bold uppercase tracking-widest text-white md:text-sm">
                 {prop.title}
               </h3>
-              <p className="text-sm text-muted">{prop.description}</p>
+              <p className="text-[13px] text-muted md:text-sm">{prop.description}</p>
             </div>
           ))}
         </div>
