@@ -1,7 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
+import {
+  PRIMARY_BUILD_HREF,
+  PRIMARY_BUILD_LABEL,
+  primaryCtaClass,
+  secondaryCtaClass,
+} from "@/components/shop/homeCta";
 
 export function AboutHero() {
   return (
@@ -33,24 +38,12 @@ export function AboutHero() {
             Founded in 2018. Custom car apparel for people who actually drive —
             built by an enthusiast, for the street.
           </p>
-          <div className="mt-10 grid w-full grid-cols-2 gap-4 md:flex md:w-auto">
-            <Link href="/products" className="block min-w-0">
-              <Button
-                variant="primary"
-                size="lg"
-                className="w-full md:w-auto"
-              >
-                START MY BUILD
-              </Button>
+          <div className="mt-10 flex flex-col gap-3 sm:flex-row md:gap-4">
+            <Link href={PRIMARY_BUILD_HREF} className={`${primaryCtaClass} w-full sm:w-auto`}>
+              {PRIMARY_BUILD_LABEL}
             </Link>
-            <Link href="#origin" className="block min-w-0">
-              <Button
-                variant="secondary"
-                size="lg"
-                className="w-full md:w-auto"
-              >
-                OUR STORY
-              </Button>
+            <Link href="#origin" className={`${secondaryCtaClass} w-full sm:w-auto`}>
+              OUR STORY
             </Link>
           </div>
         </div>
