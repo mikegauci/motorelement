@@ -10,6 +10,7 @@ import {
   designerPriorityFeeCents,
   designerSourceFilesFeeCents,
 } from "@/lib/shop/designerAddons";
+import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
 
 type SessionCreateParams = NonNullable<
   Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
@@ -19,10 +20,9 @@ type AllowedCountry = NonNullable<
   SessionCreateParams["shipping_address_collection"]
 >["allowed_countries"][number];
 
-const SHIPPING_COUNTRIES: AllowedCountry[] = [
-  "US", "CA", "GB", "AU", "DE", "FR", "IT", "ES", "NL", "AT",
-  "BE", "CH", "SE", "DK", "NO", "FI", "IE", "PT", "NZ", "MT",
-];
+const SHIPPING_COUNTRY_CODES: AllowedCountry[] = SHIPPING_COUNTRIES.map(
+  (country) => country.code
+);
 
 function priceLine(name: string, unitAmount: number, quantity: number): LineItem {
   return {
@@ -105,7 +105,7 @@ export async function createCheckoutSession({
       line_items: toStripeLineItems(lines),
       allow_promotion_codes: true,
       client_reference_id: orderId,
-      shipping_address_collection: { allowed_countries: SHIPPING_COUNTRIES },
+      shipping_address_collection: { allowed_countries: SHIPPING_COUNTRY_CODES },
       success_url: `${origin}/order-confirmation?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/cart`,
       metadata: { orderId },

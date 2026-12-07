@@ -39,6 +39,48 @@ export type Database = {
         }
         Relationships: []
       }
+      contact_messages: {
+        Row: {
+          created_at: string
+          email: string
+          email_status: string
+          id: string
+          ip_hash: string | null
+          message: string
+          name: string
+          order_number: string | null
+          status: string
+          subject: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          email_status?: string
+          id?: string
+          ip_hash?: string | null
+          message: string
+          name: string
+          order_number?: string | null
+          status?: string
+          subject?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          email_status?: string
+          id?: string
+          ip_hash?: string | null
+          message?: string
+          name?: string
+          order_number?: string | null
+          status?: string
+          subject?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           created_at: string
