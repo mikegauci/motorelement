@@ -3,6 +3,7 @@ import { Barlow_Condensed, Inter, Space_Mono } from "next/font/google";
 import { Header } from "@/components/shared/Header";
 import { Footer } from "@/components/shared/Footer";
 import { CartDrawer } from "@/components/shared/CartDrawer";
+import { CookieConsent } from "@/components/shared/CookieConsent";
 import { CartProvider } from "@/components/providers/CartProvider";
 import "./globals.css";
 
@@ -55,6 +56,7 @@ export default function RootLayout({
           <main>{children}</main>
           <Footer />
           <CartDrawer />
+          <CookieConsent />
         </CartProvider>
       </body>
     </html>
