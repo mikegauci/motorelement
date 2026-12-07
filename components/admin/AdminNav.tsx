@@ -17,9 +17,9 @@ export function AdminNav({ email }: { email: string | undefined }) {
 
   return (
     <div className="border-b border-border bg-obsidian">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-3">
-        <nav className="flex flex-wrap items-center gap-6">
-          <span className="font-heading text-lg text-white">ADMIN</span>
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <span className="shrink-0 font-heading text-lg text-white">ADMIN</span>
+        <nav className="-my-3 flex min-w-0 flex-1 items-center gap-5 overflow-x-auto py-3 [scrollbar-width:none] sm:gap-6">
           {adminLinks.map((link) => {
             const active =
               pathname === link.href || pathname.startsWith(`${link.href}/`);
@@ -28,7 +28,7 @@ export function AdminNav({ email }: { email: string | undefined }) {
                 key={link.href}
                 href={link.href}
                 aria-current={active ? "page" : undefined}
-                className={`font-sub text-sm font-bold uppercase tracking-widest transition-colors ${
+                className={`shrink-0 font-sub text-sm font-bold uppercase tracking-widest transition-colors ${
                   active ? "text-ignition" : "text-muted hover:text-white"
                 }`}
               >
@@ -37,7 +37,11 @@ export function AdminNav({ email }: { email: string | undefined }) {
             );
           })}
         </nav>
-        {email && <span className="font-mono text-xs text-muted">{email}</span>}
+        {email && (
+          <span className="hidden shrink-0 font-mono text-xs text-muted lg:inline">
+            {email}
+          </span>
+        )}
       </div>
     </div>
   );

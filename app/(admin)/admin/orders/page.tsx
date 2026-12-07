@@ -1,100 +1,149 @@
 import { requireAdmin } from "@/lib/auth/admin";
-import { getAllOrders } from "@/lib/supabase/queries/orders";
+import { parseListParams, type SearchParams } from "@/lib/admin/list";
+import { listOrders, ORDER_SORTABLE } from "@/lib/supabase/queries/orders";
+import type { Order, OrderChannel, OrderStatus } from "@/types/order";
+import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
+import { DataTable, type Column } from "@/components/admin/ui/DataTable";
+import { ListToolbar } from "@/components/admin/ui/ListToolbar";
+import { Pagination } from "@/components/admin/ui/Pagination";
+import { StatusBadge, type BadgeTone } from "@/components/admin/ui/StatusBadge";
+
+const PATHNAME = "/admin/orders";
+
+const STATUS_TONES: Record<OrderStatus, BadgeTone> = {
+  pending: "warning",
+  paid: "success",
+  awaiting_artwork: "attention",
+  in_production: "info",
+  shipped: "progress",
+  delivered: "success",
+  cancelled: "danger",
+  expired: "neutral",
+  refunded: "neutral",
+  fulfillment_failed: "danger",
+};
+
+const STATUSES = Object.keys(STATUS_TONES) as OrderStatus[];
+const CHANNELS: OrderChannel[] = ["web", "etsy", "manual"];
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: "bg-yellow-900/30 text-yellow-400",
-  paid: "bg-green-900/30 text-green-400",
-  awaiting_artwork: "bg-orange-900/30 text-orange-400",
-  in_production: "bg-blue-900/30 text-blue-400",
-  shipped: "bg-purple-900/30 text-purple-400",
-  delivered: "bg-emerald-900/30 text-emerald-400",
-  cancelled: "bg-red-900/30 text-red-400",
-  refunded: "bg-zinc-800 text-zinc-300",
-  fulfillment_failed: "bg-red-900/50 text-red-300",
-};
+function humanize(value: string) {
+  return value.replace(/_/g, " ");
+}
 
-export default async function AdminOrdersPage() {
+const columns: Column<Order>[] = [
+  {
+    key: "id",
+    header: "Order",
+    className: "whitespace-nowrap",
+    cell: (order) => (
+      <span className="font-mono">
+        {order.id.slice(0, 8)}
+        {order.channel !== "web" && (
+          <span className="ml-2 font-sub text-xs font-bold uppercase tracking-widest text-ignition">
+            {order.channel}
+            {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
+          </span>
+        )}
+      </span>
+    ),
+  },
+  {
+    key: "customer",
+    header: "Customer",
+    cell: (order) => (
+      <span className="font-mono text-muted">{order.customerEmail ?? "Guest"}</span>
+    ),
+  },
+  {
+    key: "items",
+    header: "Items",
+    align: "right",
+    cell: (order) => <span className="font-mono">{order.items?.length ?? 0}</span>,
+  },
+  {
+    key: "total",
+    header: "Total",
+    sortKey: "total",
+    align: "right",
+    cell: (order) => <span className="font-mono">{formatPrice(order.total)}</span>,
+  },
+  {
+    key: "status",
+    header: "Status",
+    sortKey: "status",
+    cell: (order) => (
+      <StatusBadge tone={STATUS_TONES[order.status] ?? "neutral"}>
+        {humanize(order.status)}
+      </StatusBadge>
+    ),
+  },
+  {
+    key: "created_at",
+    header: "Date",
+    sortKey: "created_at",
+    className: "whitespace-nowrap text-muted",
+    cell: (order) => new Date(order.createdAt).toLocaleDateString(),
+  },
+];
+
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   await requireAdmin();
-  const { data: orders, error } = await getAllOrders();
+  const params = parseListParams(searchParams, {
+    sortable: ORDER_SORTABLE,
+    defaultSort: { column: "created_at", ascending: false },
+    filters: { status: STATUSES, channel: CHANNELS },
+  });
+  const { data, error } = await listOrders(params);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-24">
-      <h1 className="font-heading text-display text-white">ORDERS</h1>
-
-      {error && (
-        <p className="mt-4 font-body text-sm text-redline">{error}</p>
+    <AdminPage
+      title="Orders"
+      description={data ? `${data.total} matching orders` : undefined}
+    >
+      <ListToolbar
+        searchPlaceholder="Email, Etsy # or order id"
+        filters={[
+          {
+            key: "status",
+            label: "Statuses",
+            options: STATUSES.map((status) => ({ value: status, label: humanize(status) })),
+          },
+          {
+            key: "channel",
+            label: "Channels",
+            options: CHANNELS.map((channel) => ({ value: channel, label: channel })),
+          },
+        ]}
+      />
+      {error && <AdminError message={error} />}
+      {data && (
+        <>
+          <DataTable
+            columns={columns}
+            rows={data.rows}
+            rowKey={(order) => order.id}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+            sort={params.sort}
+            emptyMessage="No orders match."
+          />
+          <Pagination
+            page={params.page}
+            pageSize={params.pageSize}
+            total={data.total}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+          />
+        </>
       )}
-
-      {orders && orders.length === 0 && (
-        <p className="mt-8 text-sm text-muted">No orders yet.</p>
-      )}
-
-      {orders && orders.length > 0 && (
-        <div className="mt-12 overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Order ID
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Customer
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Items
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Total
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Status
-                </th>
-                <th className="pb-3 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-                  Date
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id} className="border-b border-border/50">
-                  <td className="py-4 font-mono text-sm text-white">
-                    {order.id.slice(0, 8)}...
-                    {order.channel !== "web" && (
-                      <span className="ml-2 font-sub text-xs font-bold uppercase tracking-widest text-ignition">
-                        {order.channel}
-                        {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-4 font-mono text-sm text-muted">
-                    {order.customerId ? `${order.customerId.slice(0, 8)}...` : "Guest"}
-                  </td>
-                  <td className="py-4 font-mono text-sm text-white">
-                    {order.items?.length ?? 0}
-                  </td>
-                  <td className="py-4 font-mono text-sm text-white">
-                    {formatPrice(order.total)}
-                  </td>
-                  <td className="py-4">
-                    <span
-                      className={`inline-block rounded-none px-2 py-1 font-sub text-xs font-bold uppercase tracking-widest ${STATUS_COLORS[order.status] ?? "bg-carbon text-muted"}`}
-                    >
-                      {order.status}
-                    </span>
-                  </td>
-                  <td className="py-4 font-body text-sm text-muted">
-                    {new Date(order.createdAt).toLocaleDateString()}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    </AdminPage>
   );
 }

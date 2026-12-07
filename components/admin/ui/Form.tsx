@@ -1,0 +1,76 @@
+"use client";
+
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import { Loader2 } from "lucide-react";
+import type { FormState } from "@/lib/admin/action";
+import { buttonClass, inputClass, labelClass, type ButtonVariant } from "./classes";
+
+export function TextField({
+  label,
+  name,
+  state,
+  hint,
+  ...props
+}: {
+  label: string;
+  name: string;
+  state: FormState;
+  hint?: ReactNode;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "name">) {
+  const id = useId();
+  const errors = state && !state.ok ? state.fieldErrors?.[name] : undefined;
+  const describedBy = errors ? `${id}-error` : hint ? `${id}-hint` : undefined;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <input
+        id={id}
+        name={name}
+        aria-invalid={errors ? true : undefined}
+        aria-describedby={describedBy}
+        className={inputClass}
+        {...props}
+      />
+      {errors ? (
+        <p id={`${id}-error`} className="font-body text-xs text-redline">
+          {errors[0]}
+        </p>
+      ) : (
+        hint && (
+          <p id={`${id}-hint`} className="font-body text-xs text-muted">
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+export function FormMessage({ state }: { state: FormState }) {
+  if (!state || state.ok) return null;
+  return (
+    <p role="alert" className="font-body text-sm text-redline">
+      {state.error}
+    </p>
+  );
+}
+
+export function SubmitButton({
+  children,
+  variant = "primary",
+}: {
+  children: ReactNode;
+  variant?: ButtonVariant;
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" disabled={pending} className={buttonClass[variant]}>
+      {pending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+      {children}
+    </button>
+  );
+}

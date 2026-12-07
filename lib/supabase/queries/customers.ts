@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Customer } from "@/types/customer";
 import type { QueryResult } from "./types";
+import { orIlike, type ListParams, type ListResult } from "@/lib/admin/list";
 
 function toCustomer(row: {
   id: string;
@@ -17,18 +18,52 @@ function toCustomer(row: {
   };
 }
 
-export async function getAllCustomers(): Promise<QueryResult<Customer[]>> {
+export const CUSTOMER_SORTABLE = ["created_at", "name", "email"] as const;
+
+export async function listCustomers(
+  params: ListParams
+): Promise<QueryResult<ListResult<Customer>>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("customers")
-    .select("*")
-    .order("created_at", { ascending: false });
+  let query = supabase.from("customers").select("*", { count: "exact" });
+
+  const search = params.q ? orIlike(["name", "email"], params.q) : null;
+  if (search) query = query.or(search);
+
+  const { data, error, count } = await query
+    .order(params.sort.column, { ascending: params.sort.ascending })
+    .order("id")
+    .range(params.from, params.to);
 
   if (error) {
     return { data: null, error: error.message };
   }
 
-  return { data: data.map(toCustomer), error: null };
+  return {
+    data: { rows: data.map(toCustomer), total: count ?? 0 },
+    error: null,
+  };
+}
+
+export async function updateCustomerName(
+  id: string,
+  name: string
+): Promise<QueryResult<Customer>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("customers")
+    .update({ name })
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: "Customer not found." };
+  }
+
+  return { data: toCustomer(data), error: null };
 }
 
 export async function upsertCustomerByEmail(customer: {

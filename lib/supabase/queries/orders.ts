@@ -12,6 +12,7 @@ import type {
   OrderStatus,
 } from "@/types/order";
 import type { QueryResult } from "./types";
+import { isUuid, orIlike, type ListParams, type ListResult } from "@/lib/admin/list";
 
 type OrderItemRow = Database["public"]["Tables"]["order_items"]["Row"];
 type OrderRow = Database["public"]["Tables"]["orders"]["Row"] & {
@@ -71,18 +72,36 @@ function toOrderItem(row: OrderItemRow): OrderItem {
   };
 }
 
-export async function getAllOrders(): Promise<QueryResult<Order[]>> {
+export const ORDER_SORTABLE = ["created_at", "total", "status"] as const;
+
+export async function listOrders(
+  params: ListParams<"status" | "channel">
+): Promise<QueryResult<ListResult<Order>>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("orders")
-    .select("*, order_items(*)")
-    .order("created_at", { ascending: false });
+    .select("*, order_items(*)", { count: "exact" });
+
+  if (params.filters.status) query = query.eq("status", params.filters.status);
+  if (params.filters.channel) query = query.eq("channel", params.filters.channel);
+
+  if (params.q) {
+    const search = isUuid(params.q)
+      ? `id.eq.${params.q}`
+      : orIlike(["customer_email", "external_order_id"], params.q);
+    if (search) query = query.or(search);
+  }
+
+  const { data, error, count } = await query
+    .order(params.sort.column, { ascending: params.sort.ascending })
+    .order("id")
+    .range(params.from, params.to);
 
   if (error) {
     return { data: null, error: error.message };
   }
 
-  return { data: data.map(toOrder), error: null };
+  return { data: { rows: data.map(toOrder), total: count ?? 0 }, error: null };
 }
 
 export async function getOrdersByCustomer(
