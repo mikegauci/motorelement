@@ -1,4 +1,6 @@
-export const PRIMARY_BUILD_HREF = "/product/classic-tee";
+export const PRIMARY_BUILD_SLUG = "classic-tee";
+
+export const PRIMARY_BUILD_HREF = `/product/${PRIMARY_BUILD_SLUG}`;
 
 export const PRIMARY_BUILD_LABEL = "DESIGN YOUR CAR TEE";
 

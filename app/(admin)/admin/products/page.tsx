@@ -1,20 +1,36 @@
+import Link from "next/link";
+import { Pencil, Plus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/admin";
-import { getAllProducts } from "@/lib/supabase/queries/products";
-import type { Product } from "@/types/product";
+import { parseListParams, type SearchParams } from "@/lib/admin/list";
+import { listProducts, PRODUCT_SORTABLE } from "@/lib/supabase/queries/products";
+import { PRODUCT_TYPES, PRODUCT_VISIBILITIES, type Product } from "@/types/product";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
+import { ListToolbar } from "@/components/admin/ui/ListToolbar";
+import { Pagination } from "@/components/admin/ui/Pagination";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { buttonClass } from "@/components/admin/ui/classes";
 import { ProductActiveToggle } from "@/components/admin/products/ProductActiveToggle";
+import { formatCents } from "@/components/admin/products/format";
 
-function formatPrice(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
-}
+const PATHNAME = "/admin/products";
 
 const columns: Column<Product>[] = [
-  { key: "name", header: "Name", cell: (product) => product.name },
+  {
+    key: "name",
+    header: "Name",
+    sortKey: "name",
+    cell: (product) => (
+      <Link href={`${PATHNAME}/${product.id}`} className="text-white hover:text-ignition">
+        {product.name}
+        <span className="block font-mono text-xs text-muted">/{product.slug}</span>
+      </Link>
+    ),
+  },
   {
     key: "type",
     header: "Type",
+    sortKey: "type",
     cell: (product) => (
       <span className="font-sub text-xs font-bold uppercase tracking-widest text-muted">
         {product.type}
@@ -22,17 +38,11 @@ const columns: Column<Product>[] = [
     ),
   },
   {
-    key: "price",
-    header: "Base price",
+    key: "base_price",
+    header: "From",
+    sortKey: "base_price",
     align: "right",
-    cell: (product) => <span className="font-mono">{formatPrice(product.basePrice)}</span>,
-  },
-  {
-    key: "blueprint",
-    header: "Blueprint",
-    cell: (product) => (
-      <span className="font-mono text-muted">{product.printifyBlueprintId}</span>
-    ),
+    cell: (product) => <span className="font-mono">{formatCents(product.basePrice)}</span>,
   },
   {
     key: "visibility",
@@ -53,29 +63,101 @@ const columns: Column<Product>[] = [
     ),
   },
   {
+    key: "synced",
+    header: "Synced",
+    className: "whitespace-nowrap text-muted",
+    cell: (product) =>
+      product.printifySyncedAt
+        ? new Date(product.printifySyncedAt).toLocaleDateString()
+        : "Never",
+  },
+  {
     key: "actions",
     header: "",
     align: "right",
-    cell: (product) => <ProductActiveToggle product={product} />,
+    cell: (product) => (
+      <div className="flex justify-end gap-2">
+        <Link href={`${PATHNAME}/${product.id}`} className={buttonClass.ghost}>
+          <Pencil className="h-3.5 w-3.5" aria-hidden />
+          Edit
+        </Link>
+        <ProductActiveToggle product={product} />
+      </div>
+    ),
   },
 ];
 
-export default async function AdminProductsPage() {
+export default async function AdminProductsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   await requireAdmin();
-  const { data: products, error } = await getAllProducts();
+  const params = parseListParams(searchParams, {
+    sortable: PRODUCT_SORTABLE,
+    defaultSort: { column: "sort_order", ascending: true },
+    filters: {
+      type: PRODUCT_TYPES,
+      visibility: PRODUCT_VISIBILITIES,
+      status: ["active", "inactive"],
+    },
+  });
+  const { data, error } = await listProducts(params);
 
   return (
-    <AdminPage title="Products">
+    <AdminPage
+      title="Products"
+      description={data ? `${data.total} matching products` : undefined}
+      actions={
+        <Link href={`${PATHNAME}/new`} className={buttonClass.primary}>
+          <Plus className="h-4 w-4" aria-hidden />
+          Add product
+        </Link>
+      }
+    >
+      <ListToolbar
+        searchPlaceholder="Name or slug"
+        filters={[
+          {
+            key: "type",
+            label: "Types",
+            options: PRODUCT_TYPES.map((type) => ({ value: type, label: type })),
+          },
+          {
+            key: "visibility",
+            label: "Visibility",
+            options: PRODUCT_VISIBILITIES.map((v) => ({ value: v, label: v })),
+          },
+          {
+            key: "status",
+            label: "Statuses",
+            options: [
+              { value: "active", label: "Active" },
+              { value: "inactive", label: "Inactive" },
+            ],
+          },
+        ]}
+      />
       {error && <AdminError message={error} />}
-      {products && (
-        <DataTable
-          columns={columns}
-          rows={products}
-          rowKey={(product) => product.id}
-          pathname="/admin/products"
-          searchParams={{}}
-          emptyMessage="No products yet."
-        />
+      {data && (
+        <>
+          <DataTable
+            columns={columns}
+            rows={data.rows}
+            rowKey={(product) => product.id}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+            sort={params.sort}
+            emptyMessage="No products match."
+          />
+          <Pagination
+            page={params.page}
+            pageSize={params.pageSize}
+            total={data.total}
+            pathname={PATHNAME}
+            searchParams={searchParams}
+          />
+        </>
       )}
     </AdminPage>
   );

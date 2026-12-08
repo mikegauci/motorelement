@@ -17,12 +17,6 @@ export interface ProductVariantOption {
   colorId: number;
 }
 
-export interface ProductImageSet {
-  front: string | null;
-  back: string | null;
-  other: string[];
-}
-
 export interface ProductOptions {
   id: string;
   title: string;
@@ -30,5 +24,4 @@ export interface ProductOptions {
   colors: ProductColorOption[];
   sizes: ProductSizeOption[];
   variants: ProductVariantOption[];
-  images: Record<number, ProductImageSet>;
 }

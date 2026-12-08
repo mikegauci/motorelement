@@ -1,4 +1,4 @@
-import { getProductById } from "@/lib/supabase/queries/products";
+import { getFulfillmentPrintAreas } from "@/lib/supabase/queries/catalog";
 import type { Order, OrderItem, OrderShippingAddress } from "@/types/order";
 import {
   createPrintifyOrder,
@@ -42,7 +42,8 @@ function toPrintifyAddress(
 }
 
 async function toPrintifyLineItem(item: OrderItem): Promise<PrintifyLineItem> {
-  const { data: product } = await getProductById(item.productId);
+  const { data: placements, error } = await getFulfillmentPrintAreas(item.productId);
+  if (error) throw new Error(`Print areas unavailable: ${error}`);
   const primarySide: "front" | "back" = item.frontArtworkUrl ? "front" : "back";
   const secondarySide: "front" | "back" | null =
     primarySide === "front" && item.backArtworkUrl ? "back" : null;
@@ -52,7 +53,7 @@ async function toPrintifyLineItem(item: OrderItem): Promise<PrintifyLineItem> {
     variant_id: item.printifyVariantId!,
     quantity: item.quantity,
     print_areas: buildPrintAreas({
-      productType: product?.type,
+      placements: placements ?? [],
       artworkUrl: (item.frontArtworkUrl ?? item.backArtworkUrl)!,
       artworkSide: primarySide,
       textArtworkUrl: secondarySide ? item.backArtworkUrl : null,
