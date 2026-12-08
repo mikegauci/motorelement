@@ -34,13 +34,18 @@ export function clearPending(key: string) {
 
 // ---- Shared polling / cancel ----
 
+export interface GenerationResult {
+  url: string
+  generationId: string | null
+}
+
 async function pollUntilComplete(
   mode: string,
   requestId: string,
   endpointId: string,
   runId: number,
   pollRunRef: React.RefObject<number>,
-): Promise<string> {
+): Promise<GenerationResult> {
   while (pollRunRef.current === runId) {
     const res = await fetch('/api/generate', {
       method: 'POST',
@@ -52,7 +57,8 @@ async function pollUntilComplete(
     const st = String(data.status || '').toUpperCase()
     if (st === 'COMPLETED') {
       if (!data.url) throw new Error('No image URL in completed result')
-      return data.url as string
+      const generationId = typeof data.supabase?.id === 'string' ? data.supabase.id : null
+      return { url: data.url as string, generationId }
     }
     if (st === 'FAILED' || st === 'CANCELED') {
       throw new Error(data.error || `Generation ${st.toLowerCase()}`)
@@ -94,8 +100,12 @@ export function useGenerationJob(pendingKey: string, mode: string) {
     timerRef.current = null
   }
 
-  function poll(requestId: string, endpointId: string, runId: number) {
+  function pollGeneration(requestId: string, endpointId: string, runId: number) {
     return pollUntilComplete(mode, requestId, endpointId, runId, pollRunRef)
+  }
+
+  async function poll(requestId: string, endpointId: string, runId: number) {
+    return (await pollGeneration(requestId, endpointId, runId)).url
   }
 
   function beginRun(): number {
@@ -142,7 +152,7 @@ export function useGenerationJob(pendingKey: string, mode: string) {
   return {
     generating, elapsed, activeRequest, setActiveRequest,
     pollRunRef,
-    poll, beginRun, isRunActive, endRun,
+    poll, pollGeneration, beginRun, isRunActive, endRun,
     cancel, reset, stopTimer,
   }
 }

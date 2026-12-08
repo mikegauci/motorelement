@@ -28,6 +28,8 @@ export interface OrderItemCustomization {
   textCorner?: string;
   cornerImageUrl?: string;
   cornerImageLabel?: string;
+  cornerPhotoRef?: string;
+  cornerMockupUrl?: string;
 }
 
 export interface OrderItem {
@@ -49,6 +51,7 @@ export interface OrderItem {
   includeSourceFiles: boolean;
   designerPriority: boolean;
   customersCornerOptIn: boolean;
+  generatedCarImageId: string | null;
   customization: OrderItemCustomization;
 }
 

@@ -8,6 +8,8 @@ import {
 } from "@/lib/shop/designerAddons";
 import type { Product } from "@/types/product";
 import type { OrderItemCustomization } from "@/types/order";
+import { isCornerPhotoRef } from "@/lib/shop/customersCorner";
+import { carImageExists } from "@/lib/supabase/queries/generations";
 
 const MAX_CHECKOUT_ITEMS = 20;
 const MAX_ITEM_QUANTITY = 20;
@@ -31,6 +33,8 @@ interface CheckoutItemInput {
   downloads?: { full?: string; carOnly?: string };
   thumbnailUrl?: string;
   customersCornerOptIn?: boolean;
+  generatedCarImageId?: string;
+  corner?: { photoRef?: string; mockupUrl?: string };
   designer?: {
     artworkSide?: "front" | "back";
     customerPhotoUrl?: string;
@@ -189,9 +193,27 @@ export async function priceCheckoutItems(
       let frontArtworkUrl: string | null = null;
       let backArtworkUrl: string | null = null;
       let downloadArtwork = false;
+      const customersCornerOptIn = item.customersCornerOptIn === true;
       const customization: OrderItemCustomization = {
         thumbnailUrl: optionalImageRef(item.thumbnailUrl),
+        ...(customersCornerOptIn
+          ? {
+              cornerPhotoRef: isCornerPhotoRef(item.corner?.photoRef)
+                ? item.corner.photoRef
+                : undefined,
+              cornerMockupUrl: isOwnStorageUrl(item.corner?.mockupUrl)
+                ? item.corner.mockupUrl
+                : undefined,
+            }
+          : {}),
       };
+      const generatedCarImageId =
+        !isDesigner &&
+        typeof item.generatedCarImageId === "string" &&
+        UUID_PATTERN.test(item.generatedCarImageId) &&
+        (await carImageExists(item.generatedCarImageId))
+          ? item.generatedCarImageId
+          : null;
 
       if (isDesigner) {
         const designer = item.designer ?? {};
@@ -267,7 +289,8 @@ export async function priceCheckoutItems(
           downloadArtwork,
           includeSourceFiles,
           designerPriority,
-          customersCornerOptIn: item.customersCornerOptIn === true,
+          customersCornerOptIn,
+          generatedCarImageId,
           customization: compact(customization),
         },
       } satisfies PricedLine;

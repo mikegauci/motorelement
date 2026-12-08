@@ -68,6 +68,7 @@ function toOrderItem(row: OrderItemRow): OrderItem {
     includeSourceFiles: row.include_source_files,
     designerPriority: row.designer_priority,
     customersCornerOptIn: row.customers_corner_opt_in,
+    generatedCarImageId: row.generated_car_image_id,
     customization: row.customization as OrderItemCustomization,
   };
 }
@@ -137,6 +138,7 @@ export type PendingOrderItemInput = {
   includeSourceFiles: boolean;
   designerPriority: boolean;
   customersCornerOptIn?: boolean;
+  generatedCarImageId?: string | null;
   customization: OrderItemCustomization;
 };
 
@@ -158,6 +160,7 @@ function toOrderItemInsert(orderId: string, item: PendingOrderItemInput) {
     include_source_files: item.includeSourceFiles,
     designer_priority: item.designerPriority,
     customers_corner_opt_in: item.customersCornerOptIn === true,
+    generated_car_image_id: item.generatedCarImageId ?? null,
     customization: item.customization as Json,
   };
 }

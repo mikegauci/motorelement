@@ -80,6 +80,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             !!existing.includeSourceFiles || !!item.includeSourceFiles,
           designerPriority:
             !!existing.designerPriority || !!item.designerPriority,
+          customersCornerOptIn:
+            !!existing.customersCornerOptIn || !!item.customersCornerOptIn,
+          generatedCarImageId: item.generatedCarImageId ?? existing.generatedCarImageId,
+          cornerPhotoRef: item.cornerPhotoRef ?? existing.cornerPhotoRef,
+          cornerMockupUrl: item.cornerMockupUrl ?? existing.cornerMockupUrl,
         };
         return updated;
       }

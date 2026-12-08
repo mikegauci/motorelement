@@ -41,6 +41,10 @@ function toCheckoutItem(item: CartItem) {
     illustrationMode: isDesigner ? "designer" : "ai",
     thumbnailUrl: item.thumbnailUrl,
     customersCornerOptIn: !!item.customersCornerOptIn,
+    generatedCarImageId: item.generatedCarImageId,
+    ...(item.customersCornerOptIn
+      ? { corner: { photoRef: item.cornerPhotoRef, mockupUrl: item.cornerMockupUrl } }
+      : {}),
     addons: {
       downloadArtwork: !!item.downloadArtwork,
       includeSourceFiles: !!item.includeSourceFiles,

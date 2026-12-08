@@ -1,11 +1,16 @@
+import { getPublicCornerBuilds } from "@/lib/supabase/queries/customersCorner";
+
 export interface GalleryBuild {
   id: string;
   label: string;
   before: string;
   after: string;
+  credit?: string;
 }
 
-const STATIC_GALLERY_BUILDS: GalleryBuild[] = [
+const GALLERY_SIZE = 6;
+
+export const STATIC_GALLERY_BUILDS: GalleryBuild[] = [
   {
     id: "supra",
     label: "SUPRA",
@@ -45,5 +50,14 @@ const STATIC_GALLERY_BUILDS: GalleryBuild[] = [
 ];
 
 export async function getGalleryBuilds(): Promise<GalleryBuild[]> {
-  return STATIC_GALLERY_BUILDS;
+  const featured = await getPublicCornerBuilds({ featuredOnly: true, limit: 12 });
+  const real: GalleryBuild[] = featured.map((build) => ({
+    id: build.id,
+    label: build.carLabel,
+    before: build.photoUrl,
+    after: build.mockupUrl,
+    credit: build.firstName,
+  }));
+  const padding = STATIC_GALLERY_BUILDS.slice(0, Math.max(0, GALLERY_SIZE - real.length));
+  return [...real, ...padding];
 }

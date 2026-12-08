@@ -9,7 +9,7 @@ import type { ProductOptions } from "@/types/productOptions";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
 import { useCustomizer } from "./customizer/CustomizerContext";
-import { buildMockupThumbnail } from "./customizer/helpers";
+import { buildMockupThumbnail, encodeJpeg } from "./customizer/helpers";
 import {
   buildCarOnlyPrintBlob,
   buildPrintFileBlobs,
@@ -82,7 +82,7 @@ export default function ProductPage({
     designerIncludeSourceFiles, designerPriority,
     designerCornerImageUrl, designerCornerImageLabel,
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
-    customersCornerOptIn, carGenerating,
+    customersCornerOptIn, carGenerating, carGenerationId,
   } = useCustomizer();
   const data = options;
   const isStudio = !!renderActions;
@@ -229,15 +229,16 @@ export default function ProductPage({
   );
 
   const uploadDirect = useCallback(
-    async (kind: "print" | "thumbnail" | "download", blob: Blob) => {
+    async (kind: "print" | "thumbnail" | "download" | "corner-photo", blob: Blob) => {
       try {
+        const isJpeg = kind === "thumbnail" || kind === "corner-photo";
         const target = await directUpload(
           "/api/uploads",
           { kind },
           blob,
-          kind === "thumbnail" ? "image/jpeg" : "image/png",
+          isJpeg ? "image/jpeg" : "image/png",
         );
-        return (kind === "download" ? target.ref : target.publicUrl) ?? undefined;
+        return (target.ref ?? target.publicUrl) ?? undefined;
       } catch (err) {
         console.error(`Direct ${kind} upload failed:`, err);
         return undefined;
@@ -261,7 +262,7 @@ export default function ProductPage({
     };
   }
 
-  function buildThumbnail(): Promise<Blob> | null {
+  function buildThumbnail(size?: number): Promise<Blob> | null {
     const sources = currentPrintSources();
     const thumbSource = printSourceFor(sources);
     const thumbBlank = isOppositeText(sources)
@@ -281,7 +282,30 @@ export default function ProductPage({
       artworkSide,
       textPlacement === 'same' ? cornersOnlyDataUrl : null,
       selectedSizeObj?.title,
+      size,
     );
+  }
+
+  async function uploadCornerAssets(): Promise<{
+    cornerPhotoRef?: string;
+    cornerMockupUrl?: string;
+  }> {
+    if (!customersCornerOptIn || isStudio) return {};
+    const mockupBlob = buildThumbnail(1200);
+    const [cornerPhotoRef, cornerMockupUrl] = await Promise.all([
+      customerPhotoDataUrl
+        ? encodeJpeg(customerPhotoDataUrl)
+            .then((blob) => uploadDirect("corner-photo", blob))
+            .catch(() => undefined)
+        : Promise.resolve(undefined),
+      mockupBlob
+        ? mockupBlob.then((blob) => uploadDirect("thumbnail", blob)).catch(() => undefined)
+        : Promise.resolve(undefined),
+    ]);
+    return {
+      ...(cornerPhotoRef ? { cornerPhotoRef } : {}),
+      ...(cornerMockupUrl ? { cornerMockupUrl } : {}),
+    };
   }
 
   async function handleAddToCart() {
@@ -470,6 +494,7 @@ export default function ProductPage({
     let persistedDownloadCarOnlyUrl: string | undefined;
     setDownloadExportError(null);
 
+    let cornerAssets: Awaited<ReturnType<typeof uploadCornerAssets>> = {};
     const files = buildPrintFileBlobs(printSources);
     const oppositeSide = files?.textSide ?? (artworkSide === 'front' ? 'back' : 'front');
 
@@ -480,7 +505,7 @@ export default function ProductPage({
         const thumbBlob = buildThumbnail();
         const textBlob = files.text;
 
-        const [printResult, thumbResult, textResult] = await Promise.all([
+        const [printResult, thumbResult, textResult, cornerResult] = await Promise.all([
           printBlob.then((b) => uploadDirect("print", b)),
           thumbBlob
             ? thumbBlob.then((b) => uploadDirect("thumbnail", b))
@@ -488,8 +513,10 @@ export default function ProductPage({
           textBlob
             ? textBlob.then((b) => uploadDirect("print", b))
             : Promise.resolve(undefined),
+          uploadCornerAssets(),
         ]);
 
+        cornerAssets = cornerResult;
         persistedArtworkUrl = printResult;
         persistedThumbnailUrl = thumbResult;
         persistedTextArtworkUrl = textResult;
@@ -550,7 +577,8 @@ export default function ProductPage({
       ...(downloadExportsReady && persistedDownloadCarOnlyUrl
         ? { downloadCarOnlyUrl: persistedDownloadCarOnlyUrl }
         : {}),
-      ...(customersCornerOptIn ? { customersCornerOptIn: true } : {}),
+      ...(customersCornerOptIn ? { customersCornerOptIn: true, ...cornerAssets } : {}),
+      ...(carGenerationId ? { generatedCarImageId: carGenerationId } : {}),
     });
     setAdded(true);
     openCart();

@@ -5,7 +5,7 @@ import type { Revision } from '@/components/shop/customizer/types'
 import { PENDING_GENERATION_KEY } from '@/components/shop/customizer/constants'
 import { removeWhiteBackground, joinNotes, flattenToWhite } from '@/components/shop/customizer/helpers'
 import { useCustomizer } from '@/components/shop/customizer/CustomizerContext'
-import { useGenerationJob, writePending, clearPending } from './useGenerationJob'
+import { useGenerationJob, writePending, clearPending, type GenerationResult } from './useGenerationJob'
 
 interface CarGenerationDeps {
   carImageDataUrl: string | null
@@ -19,7 +19,7 @@ interface CarGenerationDeps {
 }
 
 export function useCarGeneration(deps: CarGenerationDeps) {
-  const { setArtworkUrl, setGenerationStatus, setMockupThumbnailUrl, illustrationMode } = useCustomizer()
+  const { setArtworkUrl, setGenerationStatus, setMockupThumbnailUrl, setCarGenerationId, illustrationMode } = useCustomizer()
   const job = useGenerationJob(PENDING_GENERATION_KEY, 'car')
 
   const [status, setStatus] = useState('')
@@ -29,20 +29,20 @@ export function useCarGeneration(deps: CarGenerationDeps) {
   useEffect(() => {
     if (illustrationMode === 'designer') return
     const transparentRev = revisions.find((r) => r.transparent)
-    if (transparentRev) {
-      setArtworkUrl(transparentRev.url)
-      setGenerationStatus('done')
-    } else if (revisions.length > 0) {
-      setArtworkUrl(revisions[revisions.length - 1].url)
+    const activeRev = transparentRev ?? revisions[revisions.length - 1]
+    if (activeRev) {
+      setArtworkUrl(activeRev.url)
+      setCarGenerationId(activeRev.generationId ?? null)
       setGenerationStatus('done')
     } else {
       setArtworkUrl(null)
+      setCarGenerationId(null)
       setMockupThumbnailUrl(null)
       setGenerationStatus(status === 'running' ? 'running' : 'idle')
     }
-  }, [revisions, status, illustrationMode, setArtworkUrl, setGenerationStatus, setMockupThumbnailUrl])
+  }, [revisions, status, illustrationMode, setArtworkUrl, setCarGenerationId, setGenerationStatus, setMockupThumbnailUrl])
 
-  async function finalizeGenerationFromUrl(url: string, notesSnapshot: string, wasLocked: boolean, tweakSnapshot: string) {
+  async function finalizeGenerationFromUrl({ url, generationId }: GenerationResult, notesSnapshot: string, wasLocked: boolean, tweakSnapshot: string) {
     let finalUrl = url
     let isTransparent = false
     try {
@@ -53,7 +53,7 @@ export function useCarGeneration(deps: CarGenerationDeps) {
     }
     setStatus('done')
     if (!wasLocked) {
-      setRevisions([{ url: finalUrl, label: '1 · Initial', transparent: isTransparent }])
+      setRevisions([{ url: finalUrl, label: '1 · Initial', transparent: isTransparent, generationId }])
       setViewIndex(0)
       deps.setVehicleLocked(true)
       deps.setComposedPromptNotes(notesSnapshot || '')
@@ -63,7 +63,7 @@ export function useCarGeneration(deps: CarGenerationDeps) {
       setRevisions((prev) => {
         const next = [
           ...prev,
-          { url: finalUrl, label: `${prev.length + 1} · Tweak${short ? ` — ${short}` : ''}`, transparent: isTransparent },
+          { url: finalUrl, label: `${prev.length + 1} · Tweak${short ? ` — ${short}` : ''}`, transparent: isTransparent, generationId },
         ]
         setViewIndex(next.length - 1)
         return next
@@ -78,11 +78,11 @@ export function useCarGeneration(deps: CarGenerationDeps) {
     const runId = job.beginRun()
     job.setActiveRequest({ requestId: pending.requestId, endpointId: pending.endpointId })
     try {
-      const generatedUrl = await job.poll(pending.requestId, pending.endpointId, runId)
+      const generated = await job.pollGeneration(pending.requestId, pending.endpointId, runId)
       if (!job.isRunActive(runId)) return
       job.stopTimer()
       clearPending(PENDING_GENERATION_KEY)
-      await finalizeGenerationFromUrl(generatedUrl, pending.notesForPrompt || '', !!pending.wasLocked, pending.tweakNotes || '')
+      await finalizeGenerationFromUrl(generated, pending.notesForPrompt || '', !!pending.wasLocked, pending.tweakNotes || '')
     } catch (err: unknown) {
       if (!job.isRunActive(runId)) return
       job.stopTimer()
@@ -128,11 +128,11 @@ export function useCarGeneration(deps: CarGenerationDeps) {
         requestId: data.requestId, endpointId: data.endpointId,
         wasLocked: deps.vehicleLocked, notesForPrompt, tweakNotes: deps.tweakNotes,
       })
-      const generatedUrl = await job.poll(data.requestId, data.endpointId, runId)
+      const generated = await job.pollGeneration(data.requestId, data.endpointId, runId)
       if (!job.isRunActive(runId)) return
       job.stopTimer()
       clearPending(PENDING_GENERATION_KEY)
-      await finalizeGenerationFromUrl(generatedUrl, notesForPrompt, deps.vehicleLocked, deps.tweakNotes)
+      await finalizeGenerationFromUrl(generated, notesForPrompt, deps.vehicleLocked, deps.tweakNotes)
     } catch (err: unknown) {
       if (job.isRunActive(runId)) {
         job.stopTimer()

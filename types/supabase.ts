@@ -81,6 +81,56 @@ export type Database = {
         }
         Relationships: []
       }
+      customers_corner_builds: {
+        Row: {
+          car_label: string | null
+          created_at: string
+          featured: boolean
+          first_name: string | null
+          id: string
+          mockup_url: string | null
+          order_item_id: string
+          photo_url: string | null
+          reviewed_at: string
+          reviewed_by: string | null
+          status: string
+        }
+        Insert: {
+          car_label?: string | null
+          created_at?: string
+          featured?: boolean
+          first_name?: string | null
+          id?: string
+          mockup_url?: string | null
+          order_item_id: string
+          photo_url?: string | null
+          reviewed_at?: string
+          reviewed_by?: string | null
+          status: string
+        }
+        Update: {
+          car_label?: string | null
+          created_at?: string
+          featured?: boolean
+          first_name?: string | null
+          id?: string
+          mockup_url?: string | null
+          order_item_id?: string
+          photo_url?: string | null
+          reviewed_at?: string
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_corner_builds_order_item_id_fkey"
+            columns: ["order_item_id"]
+            isOneToOne: true
+            referencedRelation: "order_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           created_at: string
@@ -155,63 +205,6 @@ export type Database = {
           storage_path?: string
         }
         Relationships: []
-      }
-      illustrations: {
-        Row: {
-          car_make: string
-          car_model: string
-          car_year: number
-          created_at: string
-          customer_id: string
-          generated_image_url: string | null
-          id: string
-          notes: string | null
-          order_id: string | null
-          original_image_url: string
-          status: string
-        }
-        Insert: {
-          car_make: string
-          car_model: string
-          car_year: number
-          created_at?: string
-          customer_id: string
-          generated_image_url?: string | null
-          id?: string
-          notes?: string | null
-          order_id?: string | null
-          original_image_url: string
-          status?: string
-        }
-        Update: {
-          car_make?: string
-          car_model?: string
-          car_year?: number
-          created_at?: string
-          customer_id?: string
-          generated_image_url?: string | null
-          id?: string
-          notes?: string | null
-          order_id?: string | null
-          original_image_url?: string
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "illustrations_customer_id_fkey"
-            columns: ["customer_id"]
-            isOneToOne: false
-            referencedRelation: "customers"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "illustrations_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       order_emails: {
         Row: {
@@ -314,6 +307,7 @@ export type Database = {
           designer_priority: boolean
           download_artwork: boolean
           front_artwork_url: string | null
+          generated_car_image_id: string | null
           id: string
           illustration_mode: string
           include_source_files: boolean
@@ -335,6 +329,7 @@ export type Database = {
           designer_priority?: boolean
           download_artwork?: boolean
           front_artwork_url?: string | null
+          generated_car_image_id?: string | null
           id?: string
           illustration_mode?: string
           include_source_files?: boolean
@@ -356,6 +351,7 @@ export type Database = {
           designer_priority?: boolean
           download_artwork?: boolean
           front_artwork_url?: string | null
+          generated_car_image_id?: string | null
           id?: string
           illustration_mode?: string
           include_source_files?: boolean
@@ -369,6 +365,13 @@ export type Database = {
           size?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "order_items_generated_car_image_id_fkey"
+            columns: ["generated_car_image_id"]
+            isOneToOne: false
+            referencedRelation: "generated_car_images"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "order_items_order_id_fkey"
             columns: ["order_id"]
