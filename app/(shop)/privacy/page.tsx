@@ -74,6 +74,12 @@ export default function PrivacyPage() {
             you tick the opt-in box when you order (consent). You can withdraw
             this at any time.
           </li>
+          <li>
+            To email you about new designs and offers, <strong>only</strong>{" "}
+            if you tick the marketing box at checkout (consent). We record
+            when and where you opted in. You can unsubscribe at any time by
+            emailing us.
+          </li>
         </ul>
         <p>We don&apos;t sell your personal data.</p>
       </LegalSection>

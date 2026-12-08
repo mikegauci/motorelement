@@ -32,6 +32,8 @@ function toOrder(row: OrderRow): Order {
     stripeSessionId: row.stripe_session_id,
     printifyOrderId: row.printify_order_id ?? "",
     total: row.total,
+    amountRefunded: row.amount_refunded ?? 0,
+    marketingOptIn: row.marketing_opt_in ?? false,
     createdAt: row.created_at,
     customerEmail: row.customer_email,
     shippingAddress: row.shipping_address as OrderShippingAddress | null,
@@ -333,13 +335,19 @@ function toOrderItemInsert(orderId: string, item: PendingOrderItemInput) {
 export async function createPendingOrder(order: {
   total: number;
   channel: OrderChannel;
+  marketingOptIn?: boolean;
   items: PendingOrderItemInput[];
 }): Promise<QueryResult<{ id: string }>> {
   const supabase = requireServiceClient();
 
   const { data: orderRow, error: orderError } = await supabase
     .from("orders")
-    .insert({ total: order.total, channel: order.channel, status: "pending" })
+    .insert({
+      total: order.total,
+      channel: order.channel,
+      status: "pending",
+      marketing_opt_in: order.marketingOptIn ?? false,
+    })
     .select("id")
     .single();
 
@@ -640,5 +648,32 @@ export async function updateOrderFulfillment(
     })
     .eq("id", orderId);
 
+  return { error: error?.message ?? null };
+}
+
+export async function recordOrderAmountRefunded(
+  orderId: string,
+  amountRefunded: number
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({ amount_refunded: amountRefunded })
+    .eq("id", orderId)
+    .lt("amount_refunded", amountRefunded);
+  if (error) console.error("[orders] amount_refunded update failed", orderId, error.message);
+  return { error: error?.message ?? null };
+}
+
+export async function linkOrderCustomer(
+  orderId: string,
+  customerId: string
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("orders")
+    .update({ customer_id: customerId })
+    .eq("id", orderId)
+    .is("customer_id", null);
   return { error: error?.message ?? null };
 }

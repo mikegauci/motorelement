@@ -29,7 +29,8 @@ import type { Order, OrderItem } from "@/types/order";
 import type { Product } from "@/types/product";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
-import { buttonClass, labelClass } from "@/components/admin/ui/classes";
+import { buttonClass } from "@/components/admin/ui/classes";
+import { Panel, Row, Section } from "@/components/admin/ui/Detail";
 import { OrderActions } from "@/components/admin/orders/OrderActions";
 import { OrderNoteForm } from "@/components/admin/orders/OrderNoteForm";
 import { ResendEmailButton } from "@/components/admin/orders/ResendEmailButton";
@@ -48,46 +49,6 @@ import {
 export const dynamic = "force-dynamic";
 
 const STALE_SENDING_MS = 10 * 60 * 1000;
-
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="border-t border-border pt-8">
-      <div className="mb-5">
-        <h2 className="font-heading text-2xl uppercase text-white">{title}</h2>
-        {description && (
-          <p className="mt-1 max-w-2xl font-body text-sm text-muted">{description}</p>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border border-border p-4">
-      <p className={`mb-3 ${labelClass}`}>{title}</p>
-      <div className="flex flex-col gap-1.5 font-body text-sm text-white">{children}</div>
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
-      <span className="text-muted">{label}</span>
-      <span className="min-w-0 break-words text-right">{children}</span>
-    </div>
-  );
-}
 
 function ExternalAnchor({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -322,7 +283,11 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
             <span>{address?.name ?? "No name"}</span>
             {order.customerEmail ? (
               <Link
-                href={`/admin/customers?q=${encodeURIComponent(order.customerEmail)}`}
+                href={
+                  order.customerId
+                    ? `/admin/customers/${order.customerId}`
+                    : `/admin/customers?q=${encodeURIComponent(order.customerEmail)}`
+                }
                 className="break-all font-mono text-xs text-muted underline hover:text-white"
               >
                 {order.customerEmail}

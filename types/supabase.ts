@@ -50,6 +50,8 @@ export type Database = {
           name: string
           order_number: string | null
           status: string
+          status_changed_at: string | null
+          status_changed_by: string | null
           subject: string | null
           user_agent: string | null
         }
@@ -63,6 +65,8 @@ export type Database = {
           name: string
           order_number?: string | null
           status?: string
+          status_changed_at?: string | null
+          status_changed_by?: string | null
           subject?: string | null
           user_agent?: string | null
         }
@@ -76,10 +80,47 @@ export type Database = {
           name?: string
           order_number?: string | null
           status?: string
+          status_changed_at?: string | null
+          status_changed_by?: string | null
           subject?: string | null
           user_agent?: string | null
         }
         Relationships: []
+      }
+      customer_events: {
+        Row: {
+          created_at: string
+          customer_id: string
+          data: Json
+          id: string
+          message: string | null
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id: string
+          data?: Json
+          id?: string
+          message?: string | null
+          type: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          data?: Json
+          id?: string
+          message?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_events_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       customers_corner_builds: {
         Row: {
@@ -133,22 +174,37 @@ export type Database = {
       }
       customers: {
         Row: {
+          anonymised_at: string | null
           created_at: string
           email: string
           id: string
+          marketing_consent: boolean
+          marketing_consent_at: string | null
+          marketing_consent_source: string | null
           name: string
+          tags: string[]
         }
         Insert: {
+          anonymised_at?: string | null
           created_at?: string
           email: string
           id?: string
+          marketing_consent?: boolean
+          marketing_consent_at?: string | null
+          marketing_consent_source?: string | null
           name: string
+          tags?: string[]
         }
         Update: {
+          anonymised_at?: string | null
           created_at?: string
           email?: string
           id?: string
+          marketing_consent?: boolean
+          marketing_consent_at?: string | null
+          marketing_consent_source?: string | null
           name?: string
+          tags?: string[]
         }
         Relationships: []
       }
@@ -396,6 +452,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          amount_refunded: number
           channel: string
           created_at: string
           customer_email: string | null
@@ -403,6 +460,7 @@ export type Database = {
           delivered_at: string | null
           external_order_id: string | null
           id: string
+          marketing_opt_in: boolean
           paid_at: string | null
           printify_order_id: string | null
           printify_status: string | null
@@ -419,6 +477,7 @@ export type Database = {
           tracking_url: string | null
         }
         Insert: {
+          amount_refunded?: number
           channel?: string
           created_at?: string
           customer_email?: string | null
@@ -426,6 +485,7 @@ export type Database = {
           delivered_at?: string | null
           external_order_id?: string | null
           id?: string
+          marketing_opt_in?: boolean
           paid_at?: string | null
           printify_order_id?: string | null
           printify_status?: string | null
@@ -442,6 +502,7 @@ export type Database = {
           tracking_url?: string | null
         }
         Update: {
+          amount_refunded?: number
           channel?: string
           created_at?: string
           customer_email?: string | null
@@ -449,6 +510,7 @@ export type Database = {
           delivered_at?: string | null
           external_order_id?: string | null
           id?: string
+          marketing_opt_in?: boolean
           paid_at?: string | null
           printify_order_id?: string | null
           printify_status?: string | null
@@ -746,9 +808,40 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      customer_summaries: {
+        Row: {
+          anonymised_at: string | null
+          channels: string[] | null
+          created_at: string | null
+          email: string | null
+          first_order_at: string | null
+          gross_cents: number | null
+          id: string | null
+          last_order_at: string | null
+          ltv_cents: number | null
+          marketing_consent: boolean | null
+          marketing_consent_at: string | null
+          marketing_consent_source: string | null
+          name: string | null
+          order_count: number | null
+          refunded_cents: number | null
+          tags: string[] | null
+        }
+        Relationships: []
+      }
+      customer_tag_counts: {
+        Row: {
+          customers: number | null
+          tag: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      anonymise_customer: {
+        Args: { p_admin: string; p_customer_id: string }
+        Returns: undefined
+      }
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: {
