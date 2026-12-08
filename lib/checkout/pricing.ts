@@ -1,9 +1,5 @@
-import { printifyFetch, shopPath } from "@/lib/printify/client";
-import {
-  resolveExactVariantId,
-  resolvePrintifyProductId,
-} from "@/lib/printify/variants";
 import { getProductById } from "@/lib/supabase/queries/products";
+import { findCheckoutVariant, isPurchasable } from "@/lib/supabase/queries/catalog";
 import type { PendingOrderItemInput } from "@/lib/supabase/queries/orders";
 import { downloadArtworkFeeCents, isPrivateDownloadRef } from "@/lib/shop/downloadArtwork";
 import {
@@ -55,15 +51,6 @@ export interface PricedLine {
 }
 
 export class CheckoutValidationError extends Error {}
-
-type PrintifyProductVariants = {
-  variants: Array<{
-    id: number;
-    price: number;
-    is_enabled: boolean;
-    is_available: boolean;
-  }>;
-};
 
 function fail(message: string): never {
   throw new CheckoutValidationError(message);
@@ -129,20 +116,6 @@ function compact<T extends object>(value: T): T {
   ) as T;
 }
 
-async function loadVariantPrices(
-  printifyProductId: string,
-  cache: Map<string, Promise<PrintifyProductVariants>>
-) {
-  let pending = cache.get(printifyProductId);
-  if (!pending) {
-    pending = printifyFetch<PrintifyProductVariants>(
-      shopPath(`/products/${printifyProductId}.json`)
-    );
-    cache.set(printifyProductId, pending);
-  }
-  return pending;
-}
-
 async function loadPurchasableProduct(
   productId: string,
   cache: Map<string, Promise<Product | null>>,
@@ -174,7 +147,6 @@ export async function priceCheckoutItems(
   }
 
   const productCache = new Map<string, Promise<Product | null>>();
-  const variantCache = new Map<string, Promise<PrintifyProductVariants>>();
 
   return Promise.all(
     (rawItems as CheckoutItemInput[]).map(async (item) => {
@@ -199,27 +171,15 @@ export async function priceCheckoutItems(
         allowNonPublic
       );
 
-      const printifyProductId = resolvePrintifyProductId(
-        product.printifyBlueprintId,
-        color || undefined
-      );
-      const printifyVariantId = resolveExactVariantId(
-        printifyProductId,
-        size,
-        color || undefined
-      );
-      if (!printifyVariantId) fail(`${product.name} is not available in that option`);
-
-      const printifyProduct = await loadVariantPrices(printifyProductId, variantCache);
-      const variant = printifyProduct.variants.find(
-        (v) => v.id === printifyVariantId
-      );
-      if (!variant || !variant.is_enabled || !variant.is_available) {
+      const { data: variant } = await findCheckoutVariant(product.id, size, color);
+      if (!variant || !isPurchasable(variant)) {
         fail(`${product.name} is not available in that option`);
       }
       if (!Number.isInteger(variant.price) || variant.price <= 0) {
         fail(`${product.name} has no price`);
       }
+      const printifyProductId = variant.printifyProductId;
+      const printifyVariantId = variant.printifyVariantId;
 
       const isDesigner = item.illustrationMode === "designer";
       const addons = item.addons ?? {};

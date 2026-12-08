@@ -7,7 +7,9 @@ import { ReviewsSection } from "@/components/shop/ReviewsSection";
 import { FAQSection } from "@/components/shop/FAQSection";
 import { CTABanner } from "@/components/shop/CTABanner";
 import { HomeStickyCta } from "@/components/shop/HomeStickyCta";
+import { PRIMARY_BUILD_SLUG } from "@/components/shop/homeCta";
 import { getGalleryBuilds } from "@/lib/shop/galleryBuilds";
+import { getProductBySlug } from "@/lib/supabase/queries/products";
 import { siteUrl } from "@/lib/email/layout";
 
 const HOME_TITLE = "Custom Car T-Shirts & Apparel From Your Photo | Motor Element";
@@ -36,7 +38,10 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function HomePage() {
-  const builds = await getGalleryBuilds();
+  const [builds, { data: tee }] = await Promise.all([
+    getGalleryBuilds(),
+    getProductBySlug(PRIMARY_BUILD_SLUG),
+  ]);
 
   return (
     <>
@@ -47,7 +52,7 @@ export default async function HomePage() {
       <ReviewsSection />
       <FAQSection />
       <CTABanner />
-      <HomeStickyCta />
+      <HomeStickyCta fromPrice={tee?.basePrice ?? null} />
     </>
   );
 }

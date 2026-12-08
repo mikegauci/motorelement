@@ -465,6 +465,50 @@ export type Database = {
           },
         ]
       }
+      print_areas: {
+        Row: {
+          angle: number
+          color: string | null
+          id: string
+          position: string
+          product_id: string
+          scale: number
+          updated_at: string
+          x: number
+          y: number
+        }
+        Insert: {
+          angle?: number
+          color?: string | null
+          id?: string
+          position: string
+          product_id: string
+          scale?: number
+          updated_at?: string
+          x?: number
+          y?: number
+        }
+        Update: {
+          angle?: number
+          color?: string | null
+          id?: string
+          position?: string
+          product_id?: string
+          scale?: number
+          updated_at?: string
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "print_areas_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       printify_events: {
         Row: {
           event_created_at: string | null
@@ -492,38 +536,159 @@ export type Database = {
         }
         Relationships: []
       }
+      product_images: {
+        Row: {
+          alt: string
+          color: string | null
+          created_at: string
+          id: string
+          product_id: string
+          sort_order: number
+          storage_path: string | null
+          url: string
+        }
+        Insert: {
+          alt?: string
+          color?: string | null
+          created_at?: string
+          id?: string
+          product_id: string
+          sort_order?: number
+          storage_path?: string | null
+          url: string
+        }
+        Update: {
+          alt?: string
+          color?: string | null
+          created_at?: string
+          id?: string
+          product_id?: string
+          sort_order?: number
+          storage_path?: string | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_images_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_variants: {
+        Row: {
+          available: boolean
+          color: string | null
+          color_hex: string | null
+          cost: number | null
+          created_at: string
+          enabled: boolean
+          id: string
+          price: number
+          printify_product_id: string
+          printify_removed: boolean
+          printify_variant_id: number
+          product_id: string
+          size: string
+          sort_order: number
+          synced_at: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          available?: boolean
+          color?: string | null
+          color_hex?: string | null
+          cost?: number | null
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          price: number
+          printify_product_id: string
+          printify_removed?: boolean
+          printify_variant_id: number
+          product_id: string
+          size: string
+          sort_order?: number
+          synced_at?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          available?: boolean
+          color?: string | null
+          color_hex?: string | null
+          cost?: number | null
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          price?: number
+          printify_product_id?: string
+          printify_removed?: boolean
+          printify_variant_id?: number
+          product_id?: string
+          size?: string
+          sort_order?: number
+          synced_at?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_variants_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           active: boolean
           base_price: number
+          description: string | null
           id: string
           name: string
           printify_blueprint_id: string
+          printify_synced_at: string | null
           slug: string
+          sort_order: number
           thumbnail_url: string | null
           type: string
+          updated_at: string
           visibility: string
         }
         Insert: {
           active?: boolean
           base_price: number
+          description?: string | null
           id?: string
           name: string
           printify_blueprint_id: string
+          printify_synced_at?: string | null
           slug: string
+          sort_order?: number
           thumbnail_url?: string | null
           type: string
+          updated_at?: string
           visibility?: string
         }
         Update: {
           active?: boolean
           base_price?: number
+          description?: string | null
           id?: string
           name?: string
           printify_blueprint_id?: string
+          printify_synced_at?: string | null
           slug?: string
+          sort_order?: number
           thumbnail_url?: string | null
           type?: string
+          updated_at?: string
           visibility?: string
         }
         Relationships: []

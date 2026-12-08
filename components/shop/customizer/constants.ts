@@ -65,18 +65,6 @@ export const TEXT_FONTS: FontOption[] = [
 ]
 
 
-export const PRODUCT_GALLERY_IMAGES: Record<string, string[]> = {
-  't-shirt': [
-    '/images/gallery/t-shirt/lifestyle-golf.png',
-    '/images/gallery/t-shirt/lifestyle-nsx.jpg',
-  ],
-}
-
-export function getProductGalleryImages(productType?: string): string[] {
-  if (!productType) return []
-  return PRODUCT_GALLERY_IMAGES[productType] ?? []
-}
-
 const BLANK_MOCKUP_IMAGES: Record<'front' | 'back', Record<string, Record<string, string>>> = {
   front: {
     't-shirt': {

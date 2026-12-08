@@ -26,7 +26,7 @@ async function run<S extends z.ZodType, T>(
     return { ok: false, error: "You are not allowed to do that." };
   }
 
-  const parsed = schema.safeParse(raw);
+  const parsed = await schema.safeParseAsync(raw);
   if (!parsed.success) {
     return {
       ok: false,

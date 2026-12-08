@@ -19,7 +19,6 @@ import {
 } from "./customizer/printFiles";
 import {
   getBlankMockupImage,
-  getProductGalleryImages,
   isRealBackgroundUrl,
   type PrintExportMultiplierOverrides,
 } from "./customizer/constants";
@@ -52,6 +51,8 @@ export interface ProductActionContext {
   buildThumbnail: () => Promise<Blob> | null;
 }
 
+const NO_GALLERY_IMAGES: string[] = [];
+
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
@@ -59,11 +60,13 @@ function formatPrice(cents: number) {
 export default function ProductPage({
   product,
   options,
+  galleryImages = NO_GALLERY_IMAGES,
   children,
   renderActions,
 }: {
   product: Product;
   options: ProductOptions | null;
+  galleryImages?: string[];
   children?: React.ReactNode;
   renderActions?: (context: ProductActionContext) => React.ReactNode;
 }) {
@@ -99,7 +102,7 @@ export default function ProductPage({
   const [uploading, setUploading] = useState(false);
   const [downloadExportError, setDownloadExportError] = useState<string | null>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
-  const galleryImageCount = getProductGalleryImages(product.type).length;
+  const galleryImageCount = galleryImages.length;
   const [galleryIndex, setGalleryIndex] = useState<number | null>(
     () => (!isStudio && galleryImageCount > 0 ? 0 : null)
   );
@@ -141,10 +144,6 @@ export default function ProductPage({
   const hasGeneratedImage = Boolean(artworkUrl);
   const generationRunning = generationStatus === "running";
   const isDesignerMode = illustrationMode === "designer";
-  const galleryImages = useMemo(
-    () => getProductGalleryImages(product.type),
-    [product.type]
-  );
   const showingGallery = galleryIndex != null && galleryImages[galleryIndex] != null;
   const canFinalizeCart = isDesignerMode
     ? !!selectedVariant && !!customerPhotoDataUrl && !uploading

@@ -10,7 +10,12 @@ import {
   PRIMARY_BUILD_LABEL,
 } from "@/components/shop/homeCta";
 
-export function HomeStickyCta() {
+function formatFromPrice(cents: number) {
+  const dollars = cents / 100;
+  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+}
+
+export function HomeStickyCta({ fromPrice }: { fromPrice: number | null }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -48,7 +53,9 @@ export function HomeStickyCta() {
             YOUR CAR, ILLUSTRATED
           </p>
           <p className="mt-1 truncate font-sub text-[10px] font-bold uppercase tracking-widest text-muted">
-            Free AI illustration included
+            {fromPrice
+              ? `From ${formatFromPrice(fromPrice)} · Free AI art`
+              : "Free AI illustration included"}
           </p>
         </div>
         <Link

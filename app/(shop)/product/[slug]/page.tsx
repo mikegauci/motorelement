@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import { getProductBySlug } from "@/lib/supabase/queries/products";
-import { getProductOptions } from "@/lib/printify/productOptions";
-import { getProductGalleryImages } from "@/components/shop/customizer/constants";
+import { getStorefrontImages, getStorefrontVariants } from "@/lib/supabase/queries/catalog";
+import { buildProductOptions } from "@/lib/products/options";
 import { productMetaDescription, PRODUCT_RATING } from "@/lib/shop/productContent";
 import { siteUrl } from "@/lib/email/layout";
 import ProductPage from "@/components/shop/ProductPage";
@@ -19,9 +19,8 @@ export function generateStaticParams() {
   return [];
 }
 
-function productImage(product: Product) {
-  const gallery = getProductGalleryImages(product.type)[0];
-  const src = gallery ?? product.thumbnailUrl;
+function productImage(product: Product, gallery: string[]) {
+  const src = gallery[0] ?? product.thumbnailUrl;
   if (!src) return undefined;
   return src.startsWith("http") ? src : `${siteUrl()}${src}`;
 }
@@ -35,7 +34,8 @@ export async function generateMetadata({
   if (!product) return { title: "Product not found — Motor Element" };
 
   const description = productMetaDescription(product.name);
-  const image = productImage(product);
+  const { data: images } = await getStorefrontImages(product.id);
+  const image = productImage(product, (images ?? []).map((i) => i.url));
   return {
     title: `${product.name} — Custom Car Illustration | Motor Element`,
     description,
@@ -50,11 +50,15 @@ export async function generateMetadata({
   };
 }
 
-function productJsonLd(product: Product, options: ProductOptions | null) {
+function productJsonLd(
+  product: Product,
+  options: ProductOptions | null,
+  gallery: string[]
+) {
   const prices = options?.variants.map((v) => v.price) ?? [];
   const low = prices.length ? Math.min(...prices) : product.basePrice;
   const high = prices.length ? Math.max(...prices) : product.basePrice;
-  const image = productImage(product);
+  const image = productImage(product, gallery);
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -92,22 +96,24 @@ export default async function ProductDetailPage({
   const { data: product } = await getProductBySlug(params.slug);
   if (!product) notFound();
 
-  const options = await getProductOptions(
-    product.printifyBlueprintId,
-    product.type === "mug"
-  );
-  if (!options) noStore();
+  const [{ data: variants }, { data: images }] = await Promise.all([
+    getStorefrontVariants(product.id),
+    getStorefrontImages(product.id),
+  ]);
+  if (!variants || !images) noStore();
+  const options = buildProductOptions(product, variants ?? []);
+  const gallery = (images ?? []).map((image) => image.url);
 
   return (
     <CustomizerProvider>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(productJsonLd(product, options)).replace(/</g, "\\u003c"),
+          __html: JSON.stringify(productJsonLd(product, options, gallery)).replace(/</g, "\\u003c"),
         }}
       />
       <div className="min-h-screen bg-void pb-24 lg:pb-0">
-        <ProductPage product={product} options={options}>
+        <ProductPage product={product} options={options} galleryImages={gallery}>
           <ProductCustomizer />
         </ProductPage>
         <ProductInfoAccordion type={product.type} />

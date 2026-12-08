@@ -1,4 +1,7 @@
-export type PrintAreaImage = {
+import { optionKey } from '@/lib/supabase/queries/catalog'
+import type { PrintAreaPlacement } from '@/types/product'
+
+type PrintAreaImage = {
   src: string
   x: number
   y: number
@@ -8,67 +11,50 @@ export type PrintAreaImage = {
 
 export type PrintAreas = Record<string, string | PrintAreaImage[]>
 
-type Placement = Pick<PrintAreaImage, 'x' | 'y' | 'scale' | 'angle'>
-
-const MUG_FRONT_PLACEMENT: Placement = {
-  x: 0.80,
-  y: 0.5,
-  scale: 1,
-  angle: 0,
+function placementFor(
+  placements: PrintAreaPlacement[],
+  side: 'front' | 'back',
+  color?: string | null
+): PrintAreaPlacement | undefined {
+  const onSide = placements.filter((p) => p.position === side)
+  return (
+    onSide.find((p) => p.color && optionKey(p.color) === optionKey(color)) ??
+    onSide.find((p) => !p.color)
+  )
 }
 
-const MUG_BLACK_FRONT_PLACEMENT: Placement = {
-  x: 0.74,
-  y: 0.48,
-  scale: 1,
-  angle: 0,
-}
-
-function positioned(src: string, placement: Placement): PrintAreaImage[] {
-  return [{ src, ...placement }]
-}
-
-function isBlackColor(color?: string | null): boolean {
-  return color?.toLowerCase().replace(/\s+/g, '-').trim() === 'black'
-}
-
-function mugFrontPlacement(color?: string | null): Placement {
-  return isBlackColor(color) ? MUG_BLACK_FRONT_PLACEMENT : MUG_FRONT_PLACEMENT
+function printArea(
+  src: string,
+  placement: PrintAreaPlacement | undefined
+): string | PrintAreaImage[] {
+  if (!placement) return src
+  const { x, y, scale, angle } = placement
+  return [{ src, x, y, scale, angle }]
 }
 
 export function buildPrintAreas({
-  productType,
+  placements,
   artworkUrl,
   artworkSide = 'front',
   textArtworkUrl,
   textArtworkSide,
   color,
 }: {
-  productType?: string | null
+  placements: PrintAreaPlacement[]
   artworkUrl: string
   artworkSide?: 'front' | 'back'
   textArtworkUrl?: string | null
   textArtworkSide?: 'front' | 'back' | null
   color?: string | null
 }): PrintAreas {
-  if (productType === 'mug') {
-    const printAreas: PrintAreas = {
-      front: positioned(artworkUrl, mugFrontPlacement(color)),
-    }
-    if (textArtworkUrl && textArtworkSide && textArtworkSide !== 'front') {
-      printAreas[textArtworkSide] = positioned(textArtworkUrl, {
-        x: 0.5,
-        y: 0.5,
-        scale: 1,
-        angle: 0,
-      })
-    }
-    return printAreas
+  const printAreas: PrintAreas = {
+    [artworkSide]: printArea(artworkUrl, placementFor(placements, artworkSide, color)),
   }
-
-  const printAreas: PrintAreas = { [artworkSide]: artworkUrl }
-  if (textArtworkUrl && textArtworkSide) {
-    printAreas[textArtworkSide] = textArtworkUrl
+  if (textArtworkUrl && textArtworkSide && textArtworkSide !== artworkSide) {
+    printAreas[textArtworkSide] = printArea(
+      textArtworkUrl,
+      placementFor(placements, textArtworkSide, color)
+    )
   }
   return printAreas
 }
