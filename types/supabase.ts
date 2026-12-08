@@ -300,6 +300,8 @@ export type Database = {
       order_items: {
         Row: {
           addons_total: number
+          artwork_approved_at: string | null
+          artwork_approved_by: string | null
           back_artwork_url: string | null
           color: string | null
           customers_corner_opt_in: boolean
@@ -322,6 +324,8 @@ export type Database = {
         }
         Insert: {
           addons_total?: number
+          artwork_approved_at?: string | null
+          artwork_approved_by?: string | null
           back_artwork_url?: string | null
           color?: string | null
           customers_corner_opt_in?: boolean
@@ -344,6 +348,8 @@ export type Database = {
         }
         Update: {
           addons_total?: number
+          artwork_approved_at?: string | null
+          artwork_approved_by?: string | null
           back_artwork_url?: string | null
           color?: string | null
           customers_corner_opt_in?: boolean

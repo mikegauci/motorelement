@@ -52,7 +52,29 @@ export interface OrderItem {
   designerPriority: boolean;
   customersCornerOptIn: boolean;
   generatedCarImageId: string | null;
+  artworkApprovedAt: string | null;
+  artworkApprovedBy: string | null;
   customization: OrderItemCustomization;
+}
+
+export interface OrderEvent {
+  id: string;
+  orderId: string;
+  type: string;
+  message: string | null;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface OrderEmailRecord {
+  id: string;
+  type: string;
+  recipient: string;
+  status: string;
+  error: string | null;
+  attempts: number;
+  sentAt: string | null;
+  updatedAt: string;
 }
 
 export interface Order {

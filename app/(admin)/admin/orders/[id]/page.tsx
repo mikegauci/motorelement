@@ -1,0 +1,533 @@
+import type { ReactNode } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, Download, ExternalLink } from "lucide-react";
+import { requireAdmin } from "@/lib/auth/admin";
+import { isUuid } from "@/lib/admin/list";
+import {
+  canCancelOrder,
+  canRefundOrder,
+  canRetryFulfillment,
+} from "@/lib/orders/adminOperations";
+import { isPrintifyCancellable } from "@/lib/printify/helpers";
+import { isPrintifyDryRun } from "@/lib/printify/client";
+import { downloadFileSource } from "@/lib/shop/downloadArtwork";
+import {
+  getPaymentRefundState,
+  stripeDashboardUrl,
+  type PaymentRefundState,
+} from "@/lib/stripe/refunds";
+import {
+  getOrderEmails,
+  getOrderEvents,
+  getOrderForAdmin,
+} from "@/lib/supabase/queries/orders";
+import { getProductsByIds } from "@/lib/supabase/queries/products";
+import type { OrderEmailType } from "@/lib/email/templates/orderEmails";
+import type { Order, OrderItem } from "@/types/order";
+import type { Product } from "@/types/product";
+import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
+import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { buttonClass, labelClass } from "@/components/admin/ui/classes";
+import { OrderActions } from "@/components/admin/orders/OrderActions";
+import { OrderNoteForm } from "@/components/admin/orders/OrderNoteForm";
+import { ResendEmailButton } from "@/components/admin/orders/ResendEmailButton";
+import {
+  DesignerArtworkPanel,
+  type DesignerItemView,
+} from "@/components/admin/orders/DesignerArtworkPanel";
+import {
+  ORDER_STATUS_TONES,
+  eventTone,
+  formatCents,
+  formatDateTime,
+  humanize,
+} from "@/components/admin/orders/format";
+
+export const dynamic = "force-dynamic";
+
+const STALE_SENDING_MS = 10 * 60 * 1000;
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="border-t border-border pt-8">
+      <div className="mb-5">
+        <h2 className="font-heading text-2xl uppercase text-white">{title}</h2>
+        {description && (
+          <p className="mt-1 max-w-2xl font-body text-sm text-muted">{description}</p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="border border-border p-4">
+      <p className={`mb-3 ${labelClass}`}>{title}</p>
+      <div className="flex flex-col gap-1.5 font-body text-sm text-white">{children}</div>
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
+      <span className="text-muted">{label}</span>
+      <span className="min-w-0 break-words text-right">{children}</span>
+    </div>
+  );
+}
+
+function ExternalAnchor({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 underline decoration-border underline-offset-4 hover:text-ignition"
+    >
+      {children}
+      <ExternalLink className="h-3 w-3" aria-hidden />
+    </a>
+  );
+}
+
+async function loadRefundState(order: Order): Promise<PaymentRefundState | null> {
+  if (order.channel !== "web" || !order.stripePaymentId) return null;
+  try {
+    return await getPaymentRefundState(order.stripePaymentId);
+  } catch (error) {
+    console.error("[admin-order] Stripe lookup failed", order.id, error);
+    return null;
+  }
+}
+
+function itemTitle(item: OrderItem, product: Product | undefined) {
+  return [product?.name ?? "Product", item.size, item.color].filter(Boolean).join(" · ");
+}
+
+function ItemCard({
+  order,
+  item,
+  product,
+}: {
+  order: Order;
+  item: OrderItem;
+  product: Product | undefined;
+}) {
+  const c = item.customization ?? {};
+  const files: Array<{ label: string; href: string }> = [];
+  if (item.frontArtworkUrl) files.push({ label: "Front print file", href: item.frontArtworkUrl });
+  if (item.backArtworkUrl) files.push({ label: "Back print file", href: item.backArtworkUrl });
+  if (downloadFileSource(item, "full")) {
+    files.push({
+      label: "HQ download: full design",
+      href: `/api/admin/orders/${order.id}/files/${item.id}/full`,
+    });
+  }
+  if (downloadFileSource(item, "car")) {
+    files.push({
+      label: "HQ download: car only",
+      href: `/api/admin/orders/${order.id}/files/${item.id}/car`,
+    });
+  }
+  const extras = [
+    item.downloadArtwork && "Digital download",
+    item.includeSourceFiles && "Source files",
+    item.designerPriority && "Priority",
+    item.customersCornerOptIn && "Customer's Corner opt-in",
+  ].filter(Boolean) as string[];
+
+  return (
+    <div className="flex flex-col gap-4 border border-border p-4 sm:flex-row">
+      <div className="relative aspect-square w-full shrink-0 bg-carbon sm:w-40">
+        {c.thumbnailUrl ? (
+          <Image
+            src={c.thumbnailUrl}
+            alt={itemTitle(item, product)}
+            fill
+            sizes="(min-width: 640px) 160px, 100vw"
+            className="object-contain"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center font-body text-xs text-muted">
+            No preview
+          </span>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="font-sub text-sm font-bold uppercase tracking-widest text-white">
+              {itemTitle(item, product)}
+            </p>
+            <p className="mt-1 font-mono text-xs text-muted">
+              {item.quantity} × {formatCents(item.price)}
+              {item.addonsTotal > 0 && ` + ${formatCents(item.addonsTotal)} add-ons`}
+              {" = "}
+              {formatCents(item.lineTotal)}
+            </p>
+          </div>
+          <StatusBadge tone={item.illustrationMode === "designer" ? "attention" : "info"}>
+            {item.illustrationMode === "designer" ? "Designer" : "AI"}
+          </StatusBadge>
+        </div>
+        {extras.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {extras.map((extra) => (
+              <StatusBadge key={extra}>{extra}</StatusBadge>
+            ))}
+          </div>
+        )}
+        {(c.customerNotes || c.requestedText || c.textPlacement || c.customerPhotoUrl) && (
+          <div className="flex flex-col gap-1 font-body text-sm">
+            {c.artworkSide && <Row label="Artwork side">{c.artworkSide}</Row>}
+            {c.requestedText && <Row label="Requested text">{c.requestedText}</Row>}
+            {c.textPlacement && (
+              <Row label="Text placement">
+                {c.textPlacement}
+                {c.textCorner ? ` · ${humanize(c.textCorner)}` : ""}
+              </Row>
+            )}
+            {c.customerNotes && <Row label="Customer notes">{c.customerNotes}</Row>}
+            {c.customerPhotoUrl && (
+              <Row label="Customer photo">
+                <ExternalAnchor href={c.customerPhotoUrl}>Open</ExternalAnchor>
+              </Row>
+            )}
+            {c.aiArtworkUrl && (
+              <Row label="AI artwork">
+                <ExternalAnchor href={c.aiArtworkUrl}>Open</ExternalAnchor>
+              </Row>
+            )}
+          </div>
+        )}
+        {files.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {files.map((file) => (
+              <a
+                key={file.href}
+                href={file.href}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClass.ghost}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                {file.label}
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="font-body text-xs text-muted">No print files yet.</p>
+        )}
+        <p className="font-mono text-xs text-muted">
+          Printify {item.printifyProductId ?? "?"} / variant {item.printifyVariantId ?? "?"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default async function AdminOrderDetailPage({ params }: { params: { id: string } }) {
+  await requireAdmin();
+  if (!isUuid(params.id)) notFound();
+  const { data: order, error } = await getOrderForAdmin(params.id);
+  if (error) {
+    return (
+      <AdminPage title="Order">
+        <AdminError message={error} />
+      </AdminPage>
+    );
+  }
+  if (!order) notFound();
+
+  const items = order.items ?? [];
+  const [events, emails, products, refundState] = await Promise.all([
+    getOrderEvents(order.id),
+    getOrderEmails(order.id),
+    getProductsByIds(Array.from(new Set(items.map((item) => item.productId)))),
+    loadRefundState(order),
+  ]);
+  const productsById = new Map((products.data ?? []).map((product) => [product.id, product]));
+  const address = order.shippingAddress;
+  const refundable = refundState ? refundState.amount - refundState.amountRefunded : null;
+  const designerItems: DesignerItemView[] = items
+    .filter((item) => item.illustrationMode === "designer")
+    .map((item) => {
+      const product = productsById.get(item.productId);
+      return {
+        id: item.id,
+        title: itemTitle(item, product),
+        productType: product?.type ?? null,
+        color: item.color,
+        size: item.size,
+        artworkSide: item.customization?.artworkSide ?? "front",
+        frontArtworkUrl: item.frontArtworkUrl,
+        backArtworkUrl: item.backArtworkUrl,
+        approvedAt: item.artworkApprovedAt,
+        approvedBy: item.artworkApprovedBy,
+      };
+    });
+  const staleBefore = Date.now() - STALE_SENDING_MS;
+
+  return (
+    <AdminPage
+      title={`Order ${order.id.slice(0, 8)}`}
+      description={
+        <span className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={ORDER_STATUS_TONES[order.status] ?? "neutral"}>
+            {humanize(order.status)}
+          </StatusBadge>
+          <StatusBadge tone={order.channel === "web" ? "neutral" : "attention"}>
+            {order.channel}
+            {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
+          </StatusBadge>
+          <span>{formatDateTime(order.createdAt)}</span>
+          <span className="font-mono text-xs">{order.id}</span>
+        </span>
+      }
+      actions={
+        <>
+          <Link href="/admin/orders" className={buttonClass.secondary}>
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Orders
+          </Link>
+          <OrderActions
+            orderId={order.id}
+            canRetry={canRetryFulfillment(order)}
+            canRefund={canRefundOrder(order)}
+            canCancel={canCancelOrder(order)}
+            refundableCents={refundable}
+            hasPrintifyOrder={!!order.printifyOrderId}
+            printifyCancellable={isPrintifyCancellable(order.printifyStatus)}
+            refundsCustomerOnCancel={order.channel === "web" && !!order.stripePaymentId}
+          />
+        </>
+      }
+    >
+      <div className="flex flex-col gap-10">
+        <div className="grid gap-4 md:grid-cols-3">
+          <Panel title="Customer">
+            <span>{address?.name ?? "No name"}</span>
+            {order.customerEmail ? (
+              <Link
+                href={`/admin/customers?q=${encodeURIComponent(order.customerEmail)}`}
+                className="break-all font-mono text-xs text-muted underline hover:text-white"
+              >
+                {order.customerEmail}
+              </Link>
+            ) : (
+              <span className="text-muted">No email</span>
+            )}
+            {address?.phone && <span className="font-mono text-xs text-muted">{address.phone}</span>}
+            {address ? (
+              <address className="mt-2 not-italic text-muted">
+                {address.line1}
+                {address.line2 && <>, {address.line2}</>}
+                <br />
+                {[address.city, address.state, address.postalCode].filter(Boolean).join(", ")}
+                <br />
+                {address.country}
+              </address>
+            ) : (
+              <span className="text-muted">No shipping address</span>
+            )}
+          </Panel>
+
+          <Panel title="Payment">
+            <Row label="Order total">{formatCents(order.total)}</Row>
+            {refundState && (
+              <>
+                <Row label="Charged">{formatCents(refundState.amount)}</Row>
+                <Row label="Refunded">{formatCents(refundState.amountRefunded)}</Row>
+              </>
+            )}
+            {order.paidAt && <Row label="Paid">{formatDateTime(order.paidAt)}</Row>}
+            {order.stripePaymentId ? (
+              <Row label="Stripe">
+                <ExternalAnchor href={stripeDashboardUrl(order.stripePaymentId)}>
+                  {order.stripePaymentId.slice(0, 14)}…
+                </ExternalAnchor>
+              </Row>
+            ) : (
+              <Row label="Stripe">{order.channel === "web" ? "Not paid" : "Not a Stripe order"}</Row>
+            )}
+            {order.channel === "web" && order.stripePaymentId && !refundState && (
+              <span className="text-xs text-redline">Couldn&apos;t load refund state from Stripe.</span>
+            )}
+          </Panel>
+
+          <Panel title="Fulfilment">
+            <Row label="Printify order">
+              {order.printifyOrderId ? (
+                <span className="font-mono text-xs">{order.printifyOrderId}</span>
+              ) : (
+                "Not submitted"
+              )}
+            </Row>
+            {order.printifyStatus && (
+              <Row label="Printify status">{humanize(order.printifyStatus)}</Row>
+            )}
+            {order.printifyOrderId && (
+              <Row label="Dashboard">
+                <ExternalAnchor href="https://printify.com/app/orders">Printify orders</ExternalAnchor>
+              </Row>
+            )}
+            {order.shipments.length > 0
+              ? order.shipments.map((shipment) => (
+                  <Row key={shipment.trackingNumber} label={shipment.carrier}>
+                    {shipment.trackingUrl ? (
+                      <ExternalAnchor href={shipment.trackingUrl}>{shipment.trackingNumber}</ExternalAnchor>
+                    ) : (
+                      shipment.trackingNumber
+                    )}
+                    {shipment.deliveredAt && " · delivered"}
+                  </Row>
+                ))
+              : order.trackingNumber && (
+                  <Row label={order.trackingCarrier ?? "Tracking"}>
+                    {order.trackingUrl ? (
+                      <ExternalAnchor href={order.trackingUrl}>{order.trackingNumber}</ExternalAnchor>
+                    ) : (
+                      order.trackingNumber
+                    )}
+                  </Row>
+                )}
+            {order.shippedAt && <Row label="Shipped">{formatDateTime(order.shippedAt)}</Row>}
+            {order.deliveredAt && <Row label="Delivered">{formatDateTime(order.deliveredAt)}</Row>}
+            {isPrintifyDryRun() && (
+              <span className="mt-1 text-xs text-yellow-400">PRINTIFY_DRY_RUN is on here.</span>
+            )}
+          </Panel>
+        </div>
+
+        <Section title={`Items (${items.length})`}>
+          {products.error && <AdminError message={products.error} />}
+          <div className="flex flex-col gap-4">
+            {items.map((item) => (
+              <ItemCard
+                key={item.id}
+                order={order}
+                item={item}
+                product={productsById.get(item.productId)}
+              />
+            ))}
+          </div>
+        </Section>
+
+        {designerItems.length > 0 && (
+          <Section
+            title="Designer artwork"
+            description={
+              order.status === "awaiting_artwork"
+                ? "Upload the designer's print-ready PNGs, check them on the garment, then approve to send the order to Printify."
+                : "Artwork can only change while the order is awaiting artwork."
+            }
+          >
+            <DesignerArtworkPanel
+              orderId={order.id}
+              items={designerItems}
+              editable={order.status === "awaiting_artwork"}
+            />
+          </Section>
+        )}
+
+        <div className="grid gap-10 lg:grid-cols-[2fr_1fr]">
+          <Section title="Timeline">
+            <div className="mb-6">
+              <OrderNoteForm orderId={order.id} />
+            </div>
+            {events.error && <AdminError message={events.error} />}
+            <ol className="flex flex-col">
+              {(events.data ?? []).map((event) => {
+                const admin = typeof event.data.admin === "string" ? event.data.admin : null;
+                return (
+                  <li
+                    key={event.id}
+                    className="flex flex-col gap-1 border-l border-border py-3 pl-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={eventTone(event.type)}>{humanize(event.type)}</StatusBadge>
+                      <span className="font-body text-xs text-muted">
+                        {formatDateTime(event.createdAt)}
+                        {admin ? ` · ${admin}` : ""}
+                      </span>
+                    </div>
+                    {event.message && (
+                      <p className="whitespace-pre-wrap break-words font-body text-sm text-white">
+                        {event.message}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+              {events.data?.length === 0 && (
+                <li className="font-body text-sm text-muted">No events yet.</li>
+              )}
+            </ol>
+          </Section>
+
+          <Section title="Customer emails">
+            {emails.error && <AdminError message={emails.error} />}
+            {emails.data?.length === 0 && (
+              <p className="font-body text-sm text-muted">
+                {order.channel === "web" ? "No emails sent yet." : "Emails are not sent for this channel."}
+              </p>
+            )}
+            <ul className="flex flex-col gap-3">
+              {(emails.data ?? []).map((email) => {
+                const resendable =
+                  email.status === "failed" ||
+                  (email.status === "sending" && Date.parse(email.updatedAt) < staleBefore);
+                return (
+                  <li key={email.id} className="flex flex-col gap-1 border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-sub text-xs font-bold uppercase tracking-widest text-white">
+                        {humanize(email.type)}
+                      </span>
+                      <StatusBadge
+                        tone={
+                          email.status === "sent"
+                            ? "success"
+                            : email.status === "failed"
+                              ? "danger"
+                              : "warning"
+                        }
+                      >
+                        {email.status}
+                      </StatusBadge>
+                    </div>
+                    <span className="break-all font-mono text-xs text-muted">{email.recipient}</span>
+                    <span className="font-body text-xs text-muted">
+                      {email.sentAt ? `Sent ${formatDateTime(email.sentAt)}` : `Updated ${formatDateTime(email.updatedAt)}`}
+                      {email.attempts > 1 ? ` · ${email.attempts} attempts` : ""}
+                    </span>
+                    {email.error && (
+                      <span className="break-words font-body text-xs text-redline">{email.error}</span>
+                    )}
+                    {resendable && (
+                      <div className="mt-1">
+                        <ResendEmailButton orderId={order.id} type={email.type as OrderEmailType} />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+        </div>
+      </div>
+    </AdminPage>
+  );
+}

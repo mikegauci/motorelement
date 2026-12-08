@@ -1,37 +1,37 @@
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
-import { listOrders, ORDER_SORTABLE } from "@/lib/supabase/queries/orders";
-import type { Order, OrderChannel, OrderStatus } from "@/types/order";
+import {
+  listOrders,
+  ORDER_ATTENTION_FILTER,
+  ORDER_ITEM_FILTERS,
+  ORDER_SORTABLE,
+} from "@/lib/supabase/queries/orders";
+import type { Order, OrderChannel } from "@/types/order";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
-import { StatusBadge, type BadgeTone } from "@/components/admin/ui/StatusBadge";
+import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import {
+  ORDER_STATUSES,
+  ORDER_STATUS_TONES,
+  formatCents,
+  formatDate,
+  humanize,
+} from "@/components/admin/orders/format";
 
 const PATHNAME = "/admin/orders";
 
-const STATUS_TONES: Record<OrderStatus, BadgeTone> = {
-  pending: "warning",
-  paid: "success",
-  awaiting_artwork: "attention",
-  in_production: "info",
-  shipped: "progress",
-  delivered: "success",
-  cancelled: "danger",
-  expired: "neutral",
-  refunded: "neutral",
-  fulfillment_failed: "danger",
-};
-
-const STATUSES = Object.keys(STATUS_TONES) as OrderStatus[];
 const CHANNELS: OrderChannel[] = ["web", "etsy", "manual"];
 
-function formatPrice(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
-}
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function humanize(value: string) {
-  return value.replace(/_/g, " ");
+function dateParam(value: string | string[] | undefined) {
+  const single = Array.isArray(value) ? value[0] : value;
+  return single && DATE_PATTERN.test(single) && !Number.isNaN(Date.parse(single))
+    ? single
+    : undefined;
 }
 
 const columns: Column<Order>[] = [
@@ -40,7 +40,10 @@ const columns: Column<Order>[] = [
     header: "Order",
     className: "whitespace-nowrap",
     cell: (order) => (
-      <span className="font-mono">
+      <Link
+        href={`${PATHNAME}/${order.id}`}
+        className="font-mono underline decoration-border underline-offset-4 hover:text-ignition"
+      >
         {order.id.slice(0, 8)}
         {order.channel !== "web" && (
           <span className="ml-2 font-sub text-xs font-bold uppercase tracking-widest text-ignition">
@@ -48,45 +51,81 @@ const columns: Column<Order>[] = [
             {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
           </span>
         )}
-      </span>
+      </Link>
     ),
   },
   {
     key: "customer",
     header: "Customer",
     cell: (order) => (
-      <span className="font-mono text-muted">{order.customerEmail ?? "Guest"}</span>
+      <span className="flex flex-col">
+        <span>{order.shippingAddress?.name ?? "—"}</span>
+        <span className="font-mono text-xs text-muted">{order.customerEmail ?? "Guest"}</span>
+      </span>
     ),
   },
   {
     key: "items",
     header: "Items",
-    align: "right",
-    cell: (order) => <span className="font-mono">{order.items?.length ?? 0}</span>,
+    cell: (order) => {
+      const items = order.items ?? [];
+      const designer = items.filter((item) => item.illustrationMode === "designer").length;
+      return (
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          <span className="font-mono">{items.length}</span>
+          {designer > 0 && <StatusBadge tone="attention">{designer} designer</StatusBadge>}
+        </span>
+      );
+    },
   },
   {
     key: "total",
     header: "Total",
     sortKey: "total",
     align: "right",
-    cell: (order) => <span className="font-mono">{formatPrice(order.total)}</span>,
+    cell: (order) => <span className="font-mono">{formatCents(order.total)}</span>,
   },
   {
     key: "status",
     header: "Status",
     sortKey: "status",
     cell: (order) => (
-      <StatusBadge tone={STATUS_TONES[order.status] ?? "neutral"}>
+      <StatusBadge tone={ORDER_STATUS_TONES[order.status] ?? "neutral"}>
         {humanize(order.status)}
       </StatusBadge>
     ),
+  },
+  {
+    key: "printify",
+    header: "Printify",
+    cell: (order) =>
+      order.printifyOrderId ? (
+        <span className="flex flex-col">
+          <span className="text-xs">{humanize(order.printifyStatus ?? "submitted")}</span>
+          {order.trackingNumber &&
+            (order.trackingUrl ? (
+              <a
+                href={order.trackingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-xs text-muted underline hover:text-white"
+              >
+                {order.trackingNumber}
+              </a>
+            ) : (
+              <span className="font-mono text-xs text-muted">{order.trackingNumber}</span>
+            ))}
+        </span>
+      ) : (
+        <span className="text-xs text-muted">—</span>
+      ),
   },
   {
     key: "created_at",
     header: "Date",
     sortKey: "created_at",
     className: "whitespace-nowrap text-muted",
-    cell: (order) => new Date(order.createdAt).toLocaleDateString(),
+    cell: (order) => formatDate(order.createdAt),
   },
 ];
 
@@ -99,9 +138,16 @@ export default async function AdminOrdersPage({
   const params = parseListParams(searchParams, {
     sortable: ORDER_SORTABLE,
     defaultSort: { column: "created_at", ascending: false },
-    filters: { status: STATUSES, channel: CHANNELS },
+    filters: {
+      status: [ORDER_ATTENTION_FILTER, ...ORDER_STATUSES],
+      channel: CHANNELS,
+      items: ORDER_ITEM_FILTERS,
+    },
   });
-  const { data, error } = await listOrders(params);
+  const { data, error } = await listOrders(params, {
+    from: dateParam(searchParams.from),
+    to: dateParam(searchParams.to),
+  });
 
   return (
     <AdminPage
@@ -109,17 +155,29 @@ export default async function AdminOrdersPage({
       description={data ? `${data.total} matching orders` : undefined}
     >
       <ListToolbar
-        searchPlaceholder="Email, Etsy # or order id"
+        searchPlaceholder="Email, name, Etsy #, Printify or order id"
+        dateRange
         filters={[
           {
             key: "status",
             label: "Statuses",
-            options: STATUSES.map((status) => ({ value: status, label: humanize(status) })),
+            options: [
+              { value: ORDER_ATTENTION_FILTER, label: "Needs attention" },
+              ...ORDER_STATUSES.map((status) => ({ value: status, label: humanize(status) })),
+            ],
           },
           {
             key: "channel",
             label: "Channels",
             options: CHANNELS.map((channel) => ({ value: channel, label: channel })),
+          },
+          {
+            key: "items",
+            label: "Item types",
+            options: [
+              { value: "designer", label: "Has designer items" },
+              { value: "ai", label: "AI only" },
+            ],
           },
         ]}
       />

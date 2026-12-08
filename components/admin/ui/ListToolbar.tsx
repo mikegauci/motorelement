@@ -14,9 +14,11 @@ interface ToolbarFilter {
 export function ListToolbar({
   searchPlaceholder = "Search",
   filters = [],
+  dateRange = false,
 }: {
   searchPlaceholder?: string;
   filters?: ToolbarFilter[];
+  dateRange?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -48,9 +50,11 @@ export function ListToolbar({
     return () => clearTimeout(timer);
   });
 
+  const dateKeys = dateRange ? ["from", "to"] : [];
   const hasActive =
     Boolean(searchParams.get("q")) ||
-    filters.some((filter) => searchParams.get(filter.key));
+    filters.some((filter) => searchParams.get(filter.key)) ||
+    dateKeys.some((key) => searchParams.get(key));
 
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -85,6 +89,20 @@ export function ListToolbar({
           </select>
         </label>
       ))}
+      {dateRange &&
+        (["from", "to"] as const).map((key) => (
+          <label key={key} className="flex items-center gap-2 sm:w-48">
+            <span className="w-10 shrink-0 font-sub text-xs font-bold uppercase tracking-widest text-muted">
+              {key}
+            </span>
+            <input
+              type="date"
+              value={searchParams.get(key) ?? ""}
+              onChange={(event) => navigate({ [key]: event.target.value || null })}
+              className={`${inputClass} [color-scheme:dark]`}
+            />
+          </label>
+        ))}
       {hasActive && (
         <button
           type="button"
@@ -95,6 +113,7 @@ export function ListToolbar({
               Object.fromEntries([
                 ["q", null],
                 ...filters.map((filter) => [filter.key, null]),
+                ...dateKeys.map((key) => [key, null]),
               ])
             );
           }}

@@ -52,6 +52,22 @@ export async function sendPrintifyOrderToProduction(
   );
 }
 
+const PRINTIFY_CANCELLABLE_STATUSES = ["on-hold", "payment-not-received"];
+
+export function isPrintifyCancellable(printifyStatus: string | null): boolean {
+  return !printifyStatus || PRINTIFY_CANCELLABLE_STATUSES.includes(printifyStatus);
+}
+
+export async function cancelPrintifyOrder(
+  printifyOrderId: string
+): Promise<{ status: string | null }> {
+  const order = await printifyFetch<{ status?: string }>(
+    shopPath(`/orders/${encodeURIComponent(printifyOrderId)}/cancel.json`),
+    { method: "POST" }
+  );
+  return { status: order?.status ?? null };
+}
+
 export async function createPrintifyOrder({
   externalId,
   lineItems,

@@ -264,7 +264,11 @@ async function handleChargeRefunded(
     });
   }
 
-  if (order.printifyOrderId) {
+  if (
+    order.printifyOrderId &&
+    order.status !== "cancelled" &&
+    order.printifyStatus !== "canceled"
+  ) {
     await sendAdminAlert({
       subject: `Refund on order ${order.id} already sent to Printify`,
       orderId: order.id,
