@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { buildPublicUrl, datedPath, requireServiceClient } from '@/lib/supabase/storage'
 import { isPrivateDownloadRef, PRIVATE_DOWNLOADS_BUCKET } from '@/lib/shop/downloadArtwork'
+import { CORNER_PHOTO_BUCKET } from '@/lib/shop/customersCorner'
 
 const SIGNED_URL_TTL_SECONDS = 60
 const PUBLIC_DOWNLOAD_BUCKETS = ['artwork']
@@ -16,14 +17,17 @@ function publicStoragePrefix(): string | null {
   return `${base.replace(/\/$/, '')}/storage/v1/object/public/`
 }
 
-type SignedUploadKind = 'export' | 'download' | 'print' | 'thumbnail'
+type SignedUploadKind = 'export' | 'download' | 'print' | 'thumbnail' | 'corner-photo'
 
 const SIGNED_UPLOAD_TARGETS: Record<SignedUploadKind, { bucket: string; folder: string; ext: string }> = {
   export: { bucket: PRIVATE_DOWNLOADS_BUCKET, folder: 'studio', ext: 'png' },
   download: { bucket: PRIVATE_DOWNLOADS_BUCKET, folder: 'pending', ext: 'png' },
   print: { bucket: 'artwork', folder: 'exports', ext: 'png' },
   thumbnail: { bucket: 'artwork', folder: 'exports', ext: 'jpg' },
+  'corner-photo': { bucket: CORNER_PHOTO_BUCKET, folder: 'corner', ext: 'jpg' },
 }
+
+const PRIVATE_UPLOAD_BUCKETS = [PRIVATE_DOWNLOADS_BUCKET, CORNER_PHOTO_BUCKET]
 
 export function isSignedUploadKind(
   value: unknown,
@@ -45,8 +49,8 @@ export async function createSignedUpload(kind: SignedUploadKind) {
     bucket: target.bucket,
     path,
     token: data.token,
-    ref: target.bucket === PRIVATE_DOWNLOADS_BUCKET ? `${target.bucket}/${path}` : null,
-    publicUrl: target.bucket === PRIVATE_DOWNLOADS_BUCKET ? null : buildPublicUrl(target.bucket, path),
+    ref: PRIVATE_UPLOAD_BUCKETS.includes(target.bucket) ? `${target.bucket}/${path}` : null,
+    publicUrl: PRIVATE_UPLOAD_BUCKETS.includes(target.bucket) ? null : buildPublicUrl(target.bucket, path),
   }
 }
 

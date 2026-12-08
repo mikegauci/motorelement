@@ -71,6 +71,8 @@ interface CustomizerContextValue {
   setDesignerPriority: (enabled: boolean) => void
   customersCornerOptIn: boolean
   setCustomersCornerOptIn: (enabled: boolean) => void
+  carGenerationId: string | null
+  setCarGenerationId: (id: string | null) => void
   carGenerating: boolean
   setCarGenerating: (running: boolean) => void
   mockupTextDragStart: MockupTextDragStart | null
@@ -119,6 +121,7 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
   const [designerIncludeSourceFiles, setDesignerIncludeSourceFiles] = useState(false)
   const [designerPriority, setDesignerPriority] = useState(false)
   const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false)
+  const [carGenerationId, setCarGenerationId] = useState<string | null>(null)
   const [carGenerating, setCarGenerating] = useState(false)
   const [mockupTextDragStart, setMockupTextDragStartState] = useState<MockupTextDragStart | null>(null)
   const setMockupTextDragStart = useCallback((start: MockupTextDragStart | null) => {
@@ -224,6 +227,8 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
         setDesignerPriority,
         customersCornerOptIn,
         setCustomersCornerOptIn,
+        carGenerationId,
+        setCarGenerationId,
         carGenerating,
         setCarGenerating,
         mockupTextDragStart,

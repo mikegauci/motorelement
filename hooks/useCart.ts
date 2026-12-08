@@ -29,6 +29,9 @@ export interface CartItem {
   includeSourceFiles?: boolean;
   designerPriority?: boolean;
   customersCornerOptIn?: boolean;
+  generatedCarImageId?: string;
+  cornerPhotoRef?: string;
+  cornerMockupUrl?: string;
 }
 
 interface CartContextValue {

@@ -746,6 +746,7 @@ export async function buildMockupThumbnail(
   side: 'front' | 'back' = 'front',
   cornersSrc?: string | null,
   sizeTitle?: string | null,
+  size = 400,
 ): Promise<Blob> {
   const { getMockupPrintZone } = await import('./constants')
   const { letterbox, printZoneRect, drawArtworkClipped } = await import('./canvas')
@@ -757,7 +758,6 @@ export async function buildMockupThumbnail(
     cornersSrc ? loadImageElement(cornersSrc) : Promise.resolve(null),
   ])
 
-  const size = 400
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -837,6 +837,25 @@ export async function buildPrintAreaPng(
       (blob) => (blob ? resolve(blob) : reject(new Error('Could not create PNG'))),
       'image/png',
       1
+    )
+  })
+}
+
+export async function encodeJpeg(src: string, maxSide = 1600): Promise<Blob> {
+  const img = await loadImageElement(src)
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d', { alpha: false })!
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode image'))),
+      'image/jpeg',
+      0.88
     )
   })
 }

@@ -8,6 +8,7 @@ const shopLinks = [
   { href: PRIMARY_BUILD_HREF, label: "Design your tee" },
   { href: "/products", label: "Shop all" },
   { href: "/about", label: "About" },
+  { href: "/customers-corner", label: "Customer's Corner" },
 ];
 
 const supportLinks = [

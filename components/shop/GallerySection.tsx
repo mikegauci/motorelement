@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { SectionWrapper } from "./SectionWrapper";
@@ -13,12 +14,13 @@ type GalleryItem = GalleryBuild;
 const SWIPE_THRESHOLD = 50;
 
 function shuffleItems(items: GalleryItem[]): GalleryItem[] {
-  const next = [...items];
+  const credited = items.filter((item) => item.credit);
+  const next = items.filter((item) => !item.credit);
   for (let i = next.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [next[i], next[j]] = [next[j], next[i]];
   }
-  return next;
+  return [...credited, ...next];
 }
 
 function GalleryCard({ item }: { item: GalleryItem }) {
@@ -56,6 +58,11 @@ function GalleryCard({ item }: { item: GalleryItem }) {
           </div>
         </div>
       </div>
+      {item.credit && (
+        <div className="pointer-events-none absolute left-3 top-3 z-10 bg-void/80 px-2 py-1 font-sub text-[10px] font-bold uppercase tracking-widest text-white backdrop-blur-sm md:text-xs">
+          {item.label} · {item.credit}&apos;s build
+        </div>
+      )}
       <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
         <Image
           src="/images/gallery/arrow-red.png"
@@ -271,6 +278,15 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
             </>
           )}
         </div>
+        <p className="mt-4 text-center font-body text-sm text-muted">
+          Ordered one? Tick the Customer&apos;s Corner box and yours could be next.{" "}
+          <Link
+            href="/customers-corner"
+            className="font-sub text-xs font-bold uppercase tracking-widest text-white underline-offset-4 hover:text-ignition hover:underline"
+          >
+            See Customer&apos;s Corner
+          </Link>
+        </p>
       </Container>
     </SectionWrapper>
   );

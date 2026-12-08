@@ -5,7 +5,6 @@ interface DashboardMetrics {
   totalOrders: number;
   totalCustomers: number;
   totalProducts: number;
-  totalIllustrations: number;
   recentOrders: Array<{
     id: string;
     total: number;
@@ -20,7 +19,7 @@ export async function getDashboardMetrics(): Promise<{
 }> {
   const supabase = await createClient();
 
-  const [ordersRes, customersRes, productsRes, illustrationsRes] =
+  const [ordersRes, customersRes, productsRes] =
     await Promise.all([
       supabase.from("orders").select("id, total, status, created_at"),
       supabase.from("customers").select("id", { count: "exact", head: true }),
@@ -28,9 +27,6 @@ export async function getDashboardMetrics(): Promise<{
         .from("products")
         .select("id", { count: "exact", head: true })
         .eq("active", true),
-      supabase
-        .from("illustrations")
-        .select("id", { count: "exact", head: true }),
     ]);
 
   if (ordersRes.error) {
@@ -58,7 +54,6 @@ export async function getDashboardMetrics(): Promise<{
       totalOrders: orders.length,
       totalCustomers: customersRes.count ?? 0,
       totalProducts: productsRes.count ?? 0,
-      totalIllustrations: illustrationsRes.count ?? 0,
       recentOrders,
     },
     error: null,

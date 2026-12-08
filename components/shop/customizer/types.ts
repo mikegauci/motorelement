@@ -30,6 +30,7 @@ export interface Revision {
   url: string
   label: string
   transparent: boolean
+  generationId?: string | null
 }
 
 export interface BackgroundPreset {
