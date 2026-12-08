@@ -109,7 +109,20 @@ export default async function AdminProductEditorPage({
         <Section
           title="Variants & pricing"
           description="Retail price is what checkout charges. Cost and availability come from Printify and are refreshed by Sync; prices and enabled flags are never overwritten."
-          actions={<ProductSyncButton productId={product.id} syncedAt={product.printifySyncedAt} />}
+          actions={
+            <ProductSyncButton
+              productId={product.id}
+              syncedLabel={
+                product.printifySyncedAt
+                  ? `${new Date(product.printifySyncedAt).toLocaleString("en-GB", {
+                      timeZone: "UTC",
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })} UTC`
+                  : null
+              }
+            />
+          }
         >
           {variants.error ? (
             <AdminError message={variants.error} />

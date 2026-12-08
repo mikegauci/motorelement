@@ -276,7 +276,12 @@ export async function deleteProductImage(
 
   const image = toImage(data);
   if (image.storagePath) {
-    await supabase.storage.from("product-images").remove([image.storagePath]);
+    const { error: storageError } = await requireServiceClient()
+      .storage.from("product-images")
+      .remove([image.storagePath]);
+    if (storageError) {
+      console.error("[deleteProductImage] storage cleanup failed", storageError);
+    }
   }
   return { data: image, error: null };
 }

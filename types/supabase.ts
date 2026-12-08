@@ -465,33 +465,6 @@ export type Database = {
           },
         ]
       }
-      printify_events: {
-        Row: {
-          event_created_at: string | null
-          id: string
-          printify_order_id: string | null
-          processed_at: string | null
-          received_at: string
-          type: string
-        }
-        Insert: {
-          event_created_at?: string | null
-          id: string
-          printify_order_id?: string | null
-          processed_at?: string | null
-          received_at?: string
-          type: string
-        }
-        Update: {
-          event_created_at?: string | null
-          id?: string
-          printify_order_id?: string | null
-          processed_at?: string | null
-          received_at?: string
-          type?: string
-        }
-        Relationships: []
-      }
       print_areas: {
         Row: {
           angle: number
@@ -535,6 +508,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      printify_events: {
+        Row: {
+          event_created_at: string | null
+          id: string
+          printify_order_id: string | null
+          processed_at: string | null
+          received_at: string
+          type: string
+        }
+        Insert: {
+          event_created_at?: string | null
+          id: string
+          printify_order_id?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type: string
+        }
+        Update: {
+          event_created_at?: string | null
+          id?: string
+          printify_order_id?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type?: string
+        }
+        Relationships: []
       }
       product_images: {
         Row: {

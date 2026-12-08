@@ -107,51 +107,50 @@ export async function syncProductFromPrintify(
     const local = existing.filter((v) => v.printifyProductId === printifyProductId);
     const remote = await fetchPrintifyProduct(printifyProductId);
 
-    if (!remote) {
-      for (const variant of local.filter((v) => !v.printifyRemoved)) {
-        const { error } = await supabase
-          .from("product_variants")
-          .update({ printify_removed: true, synced_at: now, updated_at: now })
-          .eq("id", variant.id);
-        if (error) throw new Error(error.message);
-        summary.removed += 1;
-      }
-      continue;
-    }
-
-    const remoteById = new Map(remote.variants.map((variant) => [variant.id, variant]));
+    const remoteById = new Map(
+      (remote?.variants ?? []).map((variant) => [variant.id, variant])
+    );
     const fallback = inheritedColor(local);
 
-    for (const variant of local) {
+    const updates = local.flatMap((variant) => {
       const match = remoteById.get(variant.printifyVariantId);
-      if (!match) {
-        if (!variant.printifyRemoved) {
-          const { error } = await supabase
-            .from("product_variants")
-            .update({ printify_removed: true, synced_at: now, updated_at: now })
-            .eq("id", variant.id);
-          if (error) throw new Error(error.message);
-          summary.removed += 1;
-        }
-        continue;
+      if (!match || !remote) {
+        if (variant.printifyRemoved) return [];
+        summary.removed += 1;
+        return [
+          {
+            id: variant.id,
+            values: { printify_removed: true, synced_at: now, updated_at: now },
+          },
+        ];
       }
       const details = describeVariant(remote, match);
-      const { error } = await supabase
-        .from("product_variants")
-        .update({
-          title: match.title,
-          cost: Number.isInteger(match.cost) ? match.cost : variant.cost,
-          available: match.is_enabled && match.is_available,
-          printify_removed: false,
-          ...(details.color ? { color: details.color } : {}),
-          ...(details.colorHex ? { color_hex: details.colorHex } : {}),
-          synced_at: now,
-          updated_at: now,
-        })
-        .eq("id", variant.id);
-      if (error) throw new Error(error.message);
       summary.updated += 1;
-    }
+      return [
+        {
+          id: variant.id,
+          values: {
+            title: match.title,
+            cost: Number.isInteger(match.cost) ? match.cost : variant.cost,
+            available: match.is_enabled && match.is_available,
+            printify_removed: false,
+            ...(details.color ? { color: details.color } : {}),
+            ...(details.colorHex ? { color_hex: details.colorHex } : {}),
+            synced_at: now,
+            updated_at: now,
+          },
+        },
+      ];
+    });
+
+    const results = await Promise.all(
+      updates.map(({ id, values }) =>
+        supabase.from("product_variants").update(values).eq("id", id)
+      )
+    );
+    const failed = results.find((result) => result.error);
+    if (failed?.error) throw new Error(failed.error.message);
+    if (!remote) continue;
 
     const known = new Set(local.map((variant) => variant.printifyVariantId));
     const additions = remote.variants

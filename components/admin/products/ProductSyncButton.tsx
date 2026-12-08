@@ -8,10 +8,10 @@ import { buttonClass } from "@/components/admin/ui/classes";
 
 export function ProductSyncButton({
   productId,
-  syncedAt,
+  syncedLabel,
 }: {
   productId: string;
-  syncedAt: string | null;
+  syncedLabel: string | null;
 }) {
   const router = useRouter();
   const { run, pending } = useAdminAction(syncProductAction, {
@@ -21,7 +21,7 @@ export function ProductSyncButton({
   return (
     <div className="flex flex-wrap items-center gap-3">
       <span className="font-body text-xs text-muted">
-        {syncedAt ? `Last synced ${new Date(syncedAt).toLocaleString()}` : "Never synced"}
+        {syncedLabel ? `Last synced ${syncedLabel}` : "Never synced"}
       </span>
       <button
         type="button"
