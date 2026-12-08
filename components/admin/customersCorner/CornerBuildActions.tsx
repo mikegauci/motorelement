@@ -14,7 +14,7 @@ import {
 } from "@/app/(admin)/admin/customers-corner/actions";
 import { Modal } from "@/components/admin/ui/Modal";
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
-import { TextField } from "@/components/admin/ui/Form";
+import { FormMessage, TextField } from "@/components/admin/ui/Form";
 import { useAdminAction } from "@/components/admin/ui/useAdminAction";
 import { buttonClass, inputClass, labelClass } from "@/components/admin/ui/classes";
 
@@ -103,7 +103,9 @@ function ApproveDialog({
         mockup ? uploadOverride(mockup) : undefined,
       ]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
+      const message = error instanceof Error ? error.message : "Upload failed";
+      toast.error(message);
+      setState({ ok: false, error: message });
       return;
     } finally {
       setUploading(false);
@@ -171,6 +173,7 @@ function ApproveDialog({
           />
           Feature on the homepage gallery
         </label>
+        <FormMessage state={state} />
         <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={busy} className={buttonClass.secondary}>
             Cancel
