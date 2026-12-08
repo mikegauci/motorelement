@@ -6,6 +6,7 @@ import {
   type PrintifyLineItem,
 } from "./helpers";
 import { buildPrintAreas } from "./printAreas";
+import { isPrintifyDryRun } from "./client";
 
 type PrintifyOrderPayload = {
   externalId: string;
@@ -15,7 +16,7 @@ type PrintifyOrderPayload = {
 
 function isPrintableItem(item: OrderItem): boolean {
   return (
-    item.illustrationMode === "ai" &&
+    (item.illustrationMode === "ai" || !!item.artworkApprovedAt) &&
     !!item.printifyProductId &&
     !!item.printifyVariantId &&
     !!(item.frontArtworkUrl || item.backArtworkUrl)
@@ -86,10 +87,6 @@ async function buildPrintifyOrderPayload(
     lineItems: await Promise.all(items.map(toPrintifyLineItem)),
     address: toPrintifyAddress(order.shippingAddress, order.customerEmail),
   };
-}
-
-function isPrintifyDryRun(): boolean {
-  return process.env.PRINTIFY_DRY_RUN === "true";
 }
 
 export async function submitOrder(

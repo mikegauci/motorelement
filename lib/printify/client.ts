@@ -40,3 +40,7 @@ export async function printifyFetch<T = unknown>(
 export function shopPath(path: string): string {
   return `/shops/${getShopId()}${path}`;
 }
+
+export function isPrintifyDryRun(): boolean {
+  return process.env.PRINTIFY_DRY_RUN === "true";
+}

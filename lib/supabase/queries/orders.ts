@@ -5,6 +5,8 @@ import type {
   IllustrationMode,
   Order,
   OrderChannel,
+  OrderEmailRecord,
+  OrderEvent,
   OrderItem,
   OrderItemCustomization,
   OrderShipment,
@@ -69,28 +71,72 @@ function toOrderItem(row: OrderItemRow): OrderItem {
     designerPriority: row.designer_priority,
     customersCornerOptIn: row.customers_corner_opt_in,
     generatedCarImageId: row.generated_car_image_id,
+    artworkApprovedAt: row.artwork_approved_at,
+    artworkApprovedBy: row.artwork_approved_by,
     customization: row.customization as OrderItemCustomization,
   };
 }
 
 export const ORDER_SORTABLE = ["created_at", "total", "status"] as const;
 
+export const ORDER_ATTENTION_FILTER = "attention";
+
+export const ORDER_ITEM_FILTERS = ["designer", "ai"] as const;
+
+const ATTENTION_CONDITION =
+  "status.in.(awaiting_artwork,fulfillment_failed),and(status.eq.paid,printify_order_id.is.null)";
+
+type OrderDateRange = { from?: string; to?: string };
+
+function nextDay(date: string) {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString();
+}
+
 export async function listOrders(
-  params: ListParams<"status" | "channel">
+  params: ListParams<"status" | "channel" | "items">,
+  dateRange: OrderDateRange = {}
 ): Promise<QueryResult<ListResult<Order>>> {
   const supabase = await createClient();
+  const itemsFilter = params.filters.items;
+  const designerEmbed =
+    itemsFilter === "designer"
+      ? ", designer_items:order_items!inner(id)"
+      : itemsFilter === "ai"
+        ? ", designer_items:order_items(id)"
+        : "";
   let query = supabase
     .from("orders")
-    .select("*, order_items(*)", { count: "exact" });
+    .select(`*, order_items(*)${designerEmbed}`, { count: "exact" });
 
-  if (params.filters.status) query = query.eq("status", params.filters.status);
+  if (itemsFilter) {
+    query = query.eq("designer_items.illustration_mode", "designer");
+    if (itemsFilter === "ai") query = query.is("designer_items", null);
+  }
+
+  const status = params.filters.status;
+  const attention = status === ORDER_ATTENTION_FILTER;
+  if (status && !attention) query = query.eq("status", status);
   if (params.filters.channel) query = query.eq("channel", params.filters.channel);
+  if (dateRange.from) query = query.gte("created_at", `${dateRange.from}T00:00:00Z`);
+  if (dateRange.to) query = query.lt("created_at", nextDay(dateRange.to));
 
-  if (params.q) {
-    const search = isUuid(params.q)
+  const search = params.q
+    ? isUuid(params.q)
       ? `id.eq.${params.q}`
-      : orIlike(["customer_email", "external_order_id"], params.q);
-    if (search) query = query.or(search);
+      : orIlike(
+          ["customer_email", "external_order_id", "shipping_address->>name", "printify_order_id"],
+          params.q
+        )
+    : null;
+
+  if (attention && search) {
+    query = query.or(`and(or(${ATTENTION_CONDITION}),or(${search}))`);
+  } else if (attention) {
+    query = query.or(ATTENTION_CONDITION);
+  } else if (search) {
+    query = query.or(search);
   }
 
   const { data, error, count } = await query
@@ -102,7 +148,126 @@ export async function listOrders(
     return { data: null, error: error.message };
   }
 
-  return { data: { rows: data.map(toOrder), total: count ?? 0 }, error: null };
+  return {
+    data: { rows: (data as unknown as OrderRow[]).map(toOrder), total: count ?? 0 },
+    error: null,
+  };
+}
+
+export async function getOrderForAdmin(orderId: string): Promise<QueryResult<Order>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+  if (!data) {
+    return { data: null, error: null };
+  }
+
+  return { data: toOrder(data), error: null };
+}
+
+export async function getOrderEvents(orderId: string): Promise<QueryResult<OrderEvent[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("order_events")
+    .select("id, order_id, type, message, data, created_at")
+    .eq("order_id", orderId)
+    .order("created_at", { ascending: false })
+    .order("id");
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+
+  return {
+    data: data.map((row) => ({
+      id: row.id,
+      orderId: row.order_id,
+      type: row.type,
+      message: row.message,
+      data:
+        row.data && typeof row.data === "object" && !Array.isArray(row.data)
+          ? (row.data as Record<string, unknown>)
+          : {},
+      createdAt: row.created_at,
+    })),
+    error: null,
+  };
+}
+
+export async function getOrderEmails(
+  orderId: string
+): Promise<QueryResult<OrderEmailRecord[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("order_emails")
+    .select("id, type, recipient, status, error, attempts, sent_at, updated_at")
+    .eq("order_id", orderId)
+    .order("created_at");
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+
+  return {
+    data: data.map((row) => ({
+      id: row.id,
+      type: row.type,
+      recipient: row.recipient,
+      status: row.status,
+      error: row.error,
+      attempts: row.attempts,
+      sentAt: row.sent_at,
+      updatedAt: row.updated_at,
+    })),
+    error: null,
+  };
+}
+
+export async function setOrderItemArtwork(
+  orderId: string,
+  itemId: string,
+  side: "front" | "back",
+  url: string | null
+): Promise<{ updated: boolean; error: string | null }> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("order_items")
+    .update({
+      [side === "front" ? "front_artwork_url" : "back_artwork_url"]: url,
+      artwork_approved_at: null,
+      artwork_approved_by: null,
+    })
+    .eq("id", itemId)
+    .eq("order_id", orderId)
+    .eq("illustration_mode", "designer")
+    .select("id");
+
+  return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
+}
+
+export async function approveOrderItemsArtwork(
+  orderId: string,
+  itemIds: string[],
+  approvedBy: string
+): Promise<{ error: string | null }> {
+  const supabase = requireServiceClient();
+  const { error } = await supabase
+    .from("order_items")
+    .update({
+      artwork_approved_at: new Date().toISOString(),
+      artwork_approved_by: approvedBy,
+    })
+    .eq("order_id", orderId)
+    .in("id", itemIds);
+
+  return { error: error?.message ?? null };
 }
 
 export async function getOrdersByCustomer(

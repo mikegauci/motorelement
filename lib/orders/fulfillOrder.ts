@@ -90,7 +90,9 @@ export async function fulfillOrder(
   if (order.printifyOrderId) return "already_submitted";
 
   const items = order.items ?? [];
-  const designerItems = items.filter((item) => item.illustrationMode === "designer");
+  const designerItems = items.filter(
+    (item) => item.illustrationMode === "designer" && !item.artworkApprovedAt
+  );
 
   if (designerItems.length > 0) {
     await transitionOrderStatus(order.id, ["paid"], "awaiting_artwork");
