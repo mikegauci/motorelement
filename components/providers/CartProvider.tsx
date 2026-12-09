@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { CartContext, type CartItem } from "@/hooks/useCart";
 import { downloadArtworkFeeCents } from "@/lib/shop/downloadArtwork";
 import { designerAddonsFeeCents } from "@/lib/shop/designerAddons";
+import { cartItemKey, effectiveUnitPrice } from "@/lib/shop/upsells";
 
 const STORAGE_KEY = "motorelement-cart";
 
@@ -25,10 +26,6 @@ function saveCart(items: CartItem[]) {
   }
 }
 
-function itemKey(productId: string, size: string, color?: string) {
-  return `${productId}::${size}::${color ?? ""}`;
-}
-
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -48,10 +45,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback((item: Omit<CartItem, "quantity">) => {
     setItems((prev) => {
-      const key = itemKey(item.productId, item.size, item.color);
-      const idx = prev.findIndex(
-        (i) => itemKey(i.productId, i.size, i.color) === key
-      );
+      const key = cartItemKey(item);
+      const idx = prev.findIndex((i) => cartItemKey(i) === key);
       if (idx >= 0) {
         const updated = [...prev];
         const existing = updated[idx];
@@ -92,25 +87,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const removeItem = useCallback((productId: string, size: string, color?: string) => {
-    const key = itemKey(productId, size, color);
-    setItems((prev) => prev.filter((i) => itemKey(i.productId, i.size, i.color) !== key));
+  const removeItem = useCallback((key: string) => {
+    setItems((prev) => prev.filter((i) => cartItemKey(i) !== key));
   }, []);
 
   const updateQuantity = useCallback(
-    (productId: string, size: string, quantity: number, color?: string) => {
+    (key: string, quantity: number) => {
       if (quantity < 1) {
-        removeItem(productId, size, color);
+        removeItem(key);
         return;
       }
-      const key = itemKey(productId, size, color);
       setItems((prev) =>
-        prev.map((i) =>
-          itemKey(i.productId, i.size, i.color) === key ? { ...i, quantity } : i
-        )
+        prev.map((i) => (cartItemKey(i) === key ? { ...i, quantity } : i))
       );
     },
     [removeItem]
+  );
+
+  const unitPrice = useCallback(
+    (item: CartItem) => effectiveUnitPrice(item, items),
+    [items]
   );
 
   const clear = useCallback(() => setItems([]), []);
@@ -122,7 +118,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const totalPrice = useMemo(
     () =>
-      items.reduce((sum, i) => sum + i.price * i.quantity, 0) +
+      items.reduce((sum, i) => sum + effectiveUnitPrice(i, items) * i.quantity, 0) +
       downloadArtworkFeeCents(items) +
       designerAddonsFeeCents(items),
     [items]
@@ -134,6 +130,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       addItem,
       removeItem,
       updateQuantity,
+      unitPrice,
       clear,
       totalItems,
       totalPrice,
@@ -146,6 +143,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       addItem,
       removeItem,
       updateQuantity,
+      unitPrice,
       clear,
       totalItems,
       totalPrice,

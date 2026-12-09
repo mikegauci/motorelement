@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 
+export type CartLineKind = "bundle" | "brand";
+
 export interface CartItem {
   productId: string;
   name: string;
@@ -32,13 +34,16 @@ export interface CartItem {
   generatedCarImageId?: string;
   cornerPhotoRef?: string;
   cornerMockupUrl?: string;
+  lineKind?: CartLineKind;
+  bundleSourceRef?: string;
 }
 
 interface CartContextValue {
   items: CartItem[];
   addItem: (item: Omit<CartItem, "quantity">) => void;
-  removeItem: (productId: string, size: string, color?: string) => void;
-  updateQuantity: (productId: string, size: string, quantity: number, color?: string) => void;
+  removeItem: (key: string) => void;
+  updateQuantity: (key: string, quantity: number) => void;
+  unitPrice: (item: CartItem) => number;
   clear: () => void;
   totalItems: number;
   totalPrice: number;

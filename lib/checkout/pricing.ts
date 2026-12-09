@@ -10,6 +10,16 @@ import type { Product } from "@/types/product";
 import type { OrderItemCustomization } from "@/types/order";
 import { isCornerPhotoRef } from "@/lib/shop/customersCorner";
 import { carImageExists } from "@/lib/supabase/queries/generations";
+import {
+  BRAND_TEE_PRICE_CENTS,
+  BRAND_TEE_PRODUCT_SLUG,
+  BRAND_TEE_SIZES,
+  BUNDLE_DISCOUNT_PERCENT,
+  brandTeeColor,
+  brandTeePrintUrl,
+  bundleUnitPrice,
+  lineKindOf,
+} from "@/lib/shop/upsells";
 
 const MAX_CHECKOUT_ITEMS = 20;
 const MAX_ITEM_QUANTITY = 20;
@@ -20,6 +30,8 @@ const UUID_PATTERN =
 
 interface CheckoutItemInput {
   productId: string;
+  kind?: string;
+  bundleSourceRef?: string;
   size: string;
   color?: string;
   quantity: number;
@@ -52,6 +64,10 @@ interface CheckoutItemInput {
 export interface PricedLine {
   product: Product;
   order: PendingOrderItemInput;
+}
+
+interface DraftLine extends PricedLine {
+  bundleSourceRef?: string;
 }
 
 export class CheckoutValidationError extends Error {}
@@ -152,8 +168,8 @@ export async function priceCheckoutItems(
 
   const productCache = new Map<string, Promise<Product | null>>();
 
-  return Promise.all(
-    (rawItems as CheckoutItemInput[]).map(async (item) => {
+  const drafts = await Promise.all(
+    (rawItems as CheckoutItemInput[]).map(async (item): Promise<DraftLine> => {
       if (!item || typeof item !== "object") fail("Invalid cart item");
       if (typeof item.productId !== "string" || !UUID_PATTERN.test(item.productId)) {
         fail("Invalid product");
@@ -184,6 +200,14 @@ export async function priceCheckoutItems(
       }
       const printifyProductId = variant.printifyProductId;
       const printifyVariantId = variant.printifyVariantId;
+      const lineKind = lineKindOf(item.kind);
+
+      if (lineKind === "brand") {
+        return priceBrandTee(item, product, size, color, {
+          printifyProductId,
+          printifyVariantId,
+        });
+      }
 
       const isDesigner = item.illustrationMode === "designer";
       const addons = item.addons ?? {};
@@ -293,9 +317,101 @@ export async function priceCheckoutItems(
           generatedCarImageId,
           customization: compact(customization),
         },
-      } satisfies PricedLine;
+        ...(lineKind === "bundle" && typeof item.bundleSourceRef === "string"
+          ? { bundleSourceRef: item.bundleSourceRef }
+          : {}),
+      } satisfies DraftLine;
     })
   );
+
+  if (drafts.every((line) => line.order.customization.lineKind === "brand")) {
+    fail("The Motor Element tee is an add-on. Add a custom item to your cart first.");
+  }
+
+  return drafts.map((line) => applyBundlePricing(line, drafts));
+}
+
+function applyBundlePricing(line: DraftLine, all: DraftLine[]): PricedLine {
+  const { bundleSourceRef, ...priced } = line;
+  if (!bundleSourceRef) return priced;
+  const sameDesign =
+    priced.order.illustrationMode !== "designer" ||
+    priced.order.customization.customerPhotoUrl === bundleSourceRef;
+  const anchored = all.some(
+    (anchor) =>
+      !anchor.bundleSourceRef &&
+      anchor.order.customization.lineKind !== "brand" &&
+      anchor.product.type !== line.product.type &&
+      designRefsOf(anchor).includes(bundleSourceRef)
+  );
+  if (!sameDesign || !anchored) return priced;
+  return {
+    ...priced,
+    order: {
+      ...priced.order,
+      price: bundleUnitPrice(priced.order.price),
+      customization: {
+        ...priced.order.customization,
+        lineKind: "bundle",
+        bundleDiscountPercent: BUNDLE_DISCOUNT_PERCENT,
+        listPrice: priced.order.price,
+      },
+    },
+  };
+}
+
+function designRefsOf(line: DraftLine): string[] {
+  const { order } = line;
+  if (order.illustrationMode === "designer") {
+    return order.customization.customerPhotoUrl ? [order.customization.customerPhotoUrl] : [];
+  }
+  return [order.frontArtworkUrl, order.backArtworkUrl].filter(
+    (url): url is string => !!url
+  );
+}
+
+function priceBrandTee(
+  item: CheckoutItemInput,
+  product: Product,
+  size: string,
+  color: string,
+  ids: { printifyProductId: string; printifyVariantId: number }
+): DraftLine {
+  const brandColor = brandTeeColor(color);
+  if (
+    product.slug !== BRAND_TEE_PRODUCT_SLUG ||
+    !brandColor ||
+    !(BRAND_TEE_SIZES as readonly string[]).includes(size)
+  ) {
+    fail("That Motor Element tee option is not available");
+  }
+  const printUrl = brandTeePrintUrl(brandColor);
+  if (!printUrl) fail("The Motor Element tee is not available right now");
+  return {
+    product,
+    order: {
+      productId: product.id,
+      quantity: item.quantity,
+      size,
+      color: brandColor,
+      price: BRAND_TEE_PRICE_CENTS,
+      addonsTotal: 0,
+      printifyProductId: ids.printifyProductId,
+      printifyVariantId: ids.printifyVariantId,
+      illustrationMode: "ai",
+      frontArtworkUrl: printUrl,
+      backArtworkUrl: null,
+      downloadArtwork: false,
+      includeSourceFiles: false,
+      designerPriority: false,
+      customersCornerOptIn: false,
+      generatedCarImageId: null,
+      customization: compact({
+        thumbnailUrl: optionalImageRef(item.thumbnailUrl),
+        lineKind: "brand" as const,
+      }),
+    },
+  };
 }
 
 export function orderTotal(lines: PricedLine[]): number {

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BUNDLE_LABEL, cartItemKey, isBundleApplied } from "@/lib/shop/upsells";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import { Button } from "@/components/ui/Button";
 import {
@@ -36,6 +37,8 @@ function toCheckoutItem(item: CartItem) {
   const isDesigner = item.illustrationMode === "designer";
   return {
     productId: item.productId,
+    ...(item.lineKind ? { kind: item.lineKind } : {}),
+    ...(item.bundleSourceRef ? { bundleSourceRef: item.bundleSourceRef } : {}),
     size: item.size,
     color: item.color,
     quantity: item.quantity,
@@ -83,7 +86,7 @@ function isDesignerItem(item: CartItem) {
 }
 
 export default function CheckoutPage() {
-  const { items, totalPrice, totalItems } = useCart();
+  const { items, totalPrice, totalItems, unitPrice } = useCart();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,7 +152,7 @@ export default function CheckoutPage() {
             <div className="mt-6 divide-y divide-border">
               {items.map((item) => (
                 <div
-                  key={`${item.productId}-${item.size}-${item.color}`}
+                  key={cartItemKey(item)}
                   className="flex items-center justify-between py-4"
                 >
                   <div>
@@ -166,10 +169,11 @@ export default function CheckoutPage() {
                         : ""}
                       {item.includeSourceFiles ? " · Source files" : ""}
                       {item.downloadArtwork ? " · Download" : ""}
+                      {isBundleApplied(item, items) ? ` · ${BUNDLE_LABEL}` : ""}
                     </p>
                   </div>
                   <p className="font-mono text-sm text-white">
-                    {formatPrice(item.price * item.quantity)}
+                    {formatPrice(unitPrice(item) * item.quantity)}
                   </p>
                 </div>
               ))}

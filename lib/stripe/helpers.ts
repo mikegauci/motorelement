@@ -11,6 +11,7 @@ import {
   designerSourceFilesFeeCents,
 } from "@/lib/shop/designerAddons";
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
+import { BRAND_TEE_NAME, BUNDLE_LABEL } from "@/lib/shop/upsells";
 
 type SessionCreateParams = NonNullable<
   Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
@@ -37,13 +38,21 @@ function priceLine(name: string, unitAmount: number, quantity: number): LineItem
 
 function toStripeLineItems(lines: PricedLine[]): LineItem[] {
   return lines.flatMap(({ product, order }) => {
-    const label = [product.name, order.color, `Size ${order.size}`]
+    const lineKind = order.customization.lineKind;
+    const label = [
+      lineKind === "brand" ? BRAND_TEE_NAME : product.name,
+      order.color,
+      `Size ${order.size}`,
+    ]
       .filter(Boolean)
       .join(" · ");
-    const garmentName =
-      order.illustrationMode === "designer"
-        ? `${label} · Designer illustration`
-        : label;
+    const garmentName = [
+      label,
+      order.illustrationMode === "designer" ? "Designer illustration" : null,
+      lineKind === "bundle" ? BUNDLE_LABEL : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const thumbnail = order.customization.thumbnailUrl;
     const garment: LineItem = {
       price_data: {
