@@ -8,28 +8,27 @@ import {
   primaryCtaClass,
   secondaryCtaClass,
 } from "@/components/shop/homeCta";
+import { getContent } from "@/lib/content/queries";
+import type { ContentData } from "@/lib/content/schemas";
 
 const MOBILE_MEDIA = "(max-width: 767px)";
 const DESKTOP_MEDIA = "(min-width: 768px)";
-const HERO_ALT =
-  "Custom Motor Element tee with an illustration of a red Honda NSX, made from the owner's photo";
-
-function getHeroImages() {
+function getHeroImages(hero: ContentData<"hero">) {
   const mobile = getImageProps({
-    src: "/images/gallery/t-shirt/lifestyle-nsx.jpg",
-    alt: HERO_ALT,
-    width: 1024,
-    height: 1024,
+    src: hero.mobileImage.src,
+    alt: hero.alt,
+    width: hero.mobileImage.width,
+    height: hero.mobileImage.height,
     sizes: "100vw",
     quality: 60,
     priority: true,
   }).props;
 
   const desktop = getImageProps({
-    src: "/images/hero-img2.jpg",
-    alt: HERO_ALT,
-    width: 1920,
-    height: 1068,
+    src: hero.desktopImage.src,
+    alt: hero.alt,
+    width: hero.desktopImage.width,
+    height: hero.desktopImage.height,
     sizes: "100vw",
     quality: 70,
     priority: true,
@@ -38,8 +37,9 @@ function getHeroImages() {
   return { mobile, desktop };
 }
 
-export function HeroSection() {
-  const { mobile, desktop } = getHeroImages();
+export async function HeroSection() {
+  const hero = await getContent("hero");
+  const { mobile, desktop } = getHeroImages(hero);
 
   return (
     <section className="relative overflow-hidden bg-void">
@@ -49,7 +49,7 @@ export function HeroSection() {
           <source media={DESKTOP_MEDIA} srcSet={desktop.srcSet} sizes={desktop.sizes} />
           <img
             {...desktop}
-            alt={HERO_ALT}
+            alt={hero.alt}
             className="absolute inset-0 h-full w-full object-cover"
           />
         </picture>
@@ -62,20 +62,18 @@ export function HeroSection() {
         <div className="max-w-2xl">
           <h1>
             <span className="mb-3 block font-sub text-xs font-bold uppercase tracking-[0.2em] text-white/80 md:mb-5 md:text-sm">
-              Custom car t-shirts from your photo
+              {hero.eyebrow}
               <span className="sr-only">: </span>
             </span>
             <span className="block font-heading text-[44px] italic leading-[0.95] sm:text-display md:text-hero">
-              <span className="block text-white">YOUR CAR.</span>
-              <span className="block text-ignition">YOUR ART.</span>
-              <span className="block text-white">YOUR STYLE.</span>
+              <span className="block text-white">{hero.line1}</span>
+              <span className="block text-ignition">{hero.line2}</span>
+              <span className="block text-white">{hero.line3}</span>
             </span>
           </h1>
 
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/70 md:mt-8 md:text-base md:text-muted">
-            Premium custom car apparel designed by you, powered by AI, and
-            delivered with brute force quality. JDM-inspired, built for the
-            street.
+            {hero.body}
           </p>
 
           <div
@@ -93,9 +91,11 @@ export function HeroSection() {
             </Link>
           </div>
 
-          <p className="mt-3 font-sub text-xs font-bold uppercase tracking-widest text-muted md:mt-4">
-            Free AI illustration included
-          </p>
+          {hero.note && (
+            <p className="mt-3 font-sub text-xs font-bold uppercase tracking-widest text-muted md:mt-4">
+              {hero.note}
+            </p>
+          )}
         </div>
       </Container>
     </section>

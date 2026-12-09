@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/Container";
-import { HOME_FAQS } from "@/lib/shop/faq";
+import { getHomeFaqs } from "@/lib/content/queries";
 import { SectionWrapper } from "./SectionWrapper";
 import { SectionHeading } from "./SectionHeading";
 import { FaqAccordion } from "./FaqAccordion";
 
-export function FAQSection() {
+export async function FAQSection() {
+  const faqs = await getHomeFaqs();
+  if (faqs.length === 0) return null;
+
   return (
     <SectionWrapper>
       <Container size="narrow">
         <SectionHeading eyebrow="SUPPORT" title="FREQUENTLY ASKED" />
-        <FaqAccordion items={HOME_FAQS} name="motorelement-faq" openFirst />
+        <FaqAccordion items={faqs} name="motorelement-faq" openFirst />
         <p className="mt-8 text-center text-sm text-muted">
           More questions?{" "}
           <Link

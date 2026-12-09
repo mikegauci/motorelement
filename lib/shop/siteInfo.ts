@@ -28,4 +28,3 @@ export const SHIPPING_COUNTRIES = [
   { code: "MT", name: "Malta" },
 ] as const;
 
-export const LEGAL_LAST_UPDATED = "7 December 2026";

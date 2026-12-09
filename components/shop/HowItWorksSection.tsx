@@ -8,40 +8,25 @@ import {
   PRIMARY_BUILD_LABEL,
   primaryCtaClass,
 } from "@/components/shop/homeCta";
+import { getContent } from "@/lib/content/queries";
 
-const steps = [
-  {
-    number: "01",
-    title: "UPLOAD",
-    description:
-      "Simply upload a high quality photo of your ride. Our system handles any vehicle and angle.",
-    ctaHref: PRIMARY_BUILD_HREF,
-  },
-  {
-    number: "02",
-    title: "CUSTOMIZE",
-    description:
-      "Watch our advanced AI generate multiple design options and styles instantly. Customize and refine your design.",
-    ctaHref: PRIMARY_BUILD_HREF,
-  },
-  {
-    number: "03",
-    title: "WEAR",
-    description:
-      "Get your custom apparel shipped directly to your door! Represent your build, everywhere.",
-    ctaHref: PRIMARY_BUILD_HREF,
-  },
-];
+export async function HowItWorksSection() {
+  const content = await getContent("how_it_works");
 
-export function HowItWorksSection() {
   return (
     <SectionWrapper id="how-it-works" className="scroll-mt-16">
       <Container>
-        <SectionHeading eyebrow="PROCESS ARCHITECTURE" title="HOW IT WORKS" />
+        <SectionHeading eyebrow={content.eyebrow} title={content.title} />
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
-          {steps.map((step) => (
-            <StepCard key={step.number} {...step} />
+          {content.steps.map((step, index) => (
+            <StepCard
+              key={index}
+              number={String(index + 1).padStart(2, "0")}
+              title={step.title}
+              description={step.description}
+              icon={step.icon}
+            />
           ))}
         </div>
 

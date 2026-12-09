@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { FaqAccordion } from "@/components/shop/FaqAccordion";
-import { FAQ_GROUPS } from "@/lib/shop/faq";
+import { getFaqGroups } from "@/lib/content/queries";
+import { resolveTokens } from "@/lib/content/tokens";
 
 export const metadata: Metadata = {
   title: "FAQ — Motor Element",
@@ -11,17 +12,18 @@ export const metadata: Metadata = {
     "Answers about designing your custom car tee, print quality, sizing, shipping, returns and payment at Motor Element.",
 };
 
-const faqJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQ_GROUPS.flatMap((group) => group.items).map((item) => ({
-    "@type": "Question",
-    name: item.question,
-    acceptedAnswer: { "@type": "Answer", text: item.answer },
-  })),
-};
+export default async function FaqPage() {
+  const groups = await getFaqGroups();
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: groups.flatMap((group) => group.items).map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: resolveTokens(item.answer) },
+    })),
+  };
 
-export default function FaqPage() {
   return (
     <div className="bg-void py-16 md:py-24">
       <script
@@ -34,10 +36,10 @@ export default function FaqPage() {
           FREQUENTLY ASKED
         </h1>
         <nav aria-label="FAQ topics" className="mt-8 flex flex-wrap gap-2">
-          {FAQ_GROUPS.map((group) => (
+          {groups.map((group) => (
             <a
-              key={group.id}
-              href={`#${group.id}`}
+              key={group.slug}
+              href={`#${group.slug}`}
               className="border border-border px-3 py-2 font-sub text-xs font-bold uppercase tracking-widest text-muted transition-colors hover:border-white hover:text-white"
             >
               {group.title}
@@ -46,12 +48,12 @@ export default function FaqPage() {
         </nav>
 
         <div className="mt-12 space-y-14">
-          {FAQ_GROUPS.map((group) => (
-            <section key={group.id} id={group.id} className="scroll-mt-24">
+          {groups.map((group) => (
+            <section key={group.slug} id={group.slug} className="scroll-mt-24">
               <h2 className="mb-2 font-mono text-xs uppercase tracking-widest text-ignition">
                 {group.title}
               </h2>
-              <FaqAccordion items={group.items} name={`faq-${group.id}`} />
+              <FaqAccordion items={group.items} name={`faq-${group.slug}`} />
             </section>
           ))}
         </div>
