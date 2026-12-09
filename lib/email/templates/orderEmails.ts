@@ -35,6 +35,7 @@ export interface OrderEmailData {
   orderId: string
   customerName: string | null
   total: number
+  discount: { code: string | null; amount: number } | null
   items: OrderEmailItem[]
   shippingAddress: OrderShippingAddress | null
   orderUrl: string | null
@@ -87,10 +88,18 @@ ${designerNote}${downloads}
 </tr>`
 }
 
+function discountLabel(discount: { code: string | null }) {
+  return discount.code ? `Discount (${discount.code})` : 'Discount'
+}
+
 function itemsHtml(data: OrderEmailData, withDownloads: boolean, withTotal: boolean) {
   const rows = data.items.map((item) => itemRowHtml(item, withDownloads)).join('')
+  const discount =
+    withTotal && data.discount
+      ? `<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;color:#1A1A1A;">${escapeHtml(discountLabel(data.discount))}</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;color:#1A1A1A;">−${formatPrice(data.discount.amount)}</td></tr>`
+      : ''
   const total = withTotal
-    ? `<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#0A0A0A;">Total</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;font-weight:600;color:#0A0A0A;">${formatPrice(data.total)}</td></tr>`
+    ? `${discount}<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#0A0A0A;">Total</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;font-weight:600;color:#0A0A0A;">${formatPrice(data.total)}</td></tr>`
     : ''
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${rows}${total}</table>`
 }
@@ -120,6 +129,9 @@ function itemsText(data: OrderEmailData, withDownloads: boolean, withTotal: bool
     if (withDownloads) {
       for (const d of item.downloads) lines.push(`  HQ artwork, ${d.label}: ${d.url}`)
     }
+  }
+  if (withTotal && data.discount) {
+    lines.push(`${discountLabel(data.discount)}: −${formatPrice(data.discount.amount)}`)
   }
   if (withTotal) lines.push(`Total: ${formatPrice(data.total)}`)
   return lines.join('\n')

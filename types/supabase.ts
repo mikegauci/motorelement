@@ -262,6 +262,42 @@ export type Database = {
         }
         Relationships: []
       }
+      generation_jobs: {
+        Row: {
+          admin: boolean
+          created_at: string
+          endpoint_id: string
+          est_cost_usd: number
+          fal_request_id: string
+          finished_at: string | null
+          id: string
+          kind: string
+          status: string
+        }
+        Insert: {
+          admin?: boolean
+          created_at?: string
+          endpoint_id: string
+          est_cost_usd?: number
+          fal_request_id: string
+          finished_at?: string | null
+          id?: string
+          kind: string
+          status?: string
+        }
+        Update: {
+          admin?: boolean
+          created_at?: string
+          endpoint_id?: string
+          est_cost_usd?: number
+          fal_request_id?: string
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          status?: string
+        }
+        Relationships: []
+      }
       order_emails: {
         Row: {
           attempts: number
@@ -377,6 +413,7 @@ export type Database = {
           product_id: string
           quantity: number
           size: string
+          unit_cost: number | null
         }
         Insert: {
           addons_total?: number
@@ -401,6 +438,7 @@ export type Database = {
           product_id: string
           quantity: number
           size: string
+          unit_cost?: number | null
         }
         Update: {
           addons_total?: number
@@ -425,6 +463,7 @@ export type Database = {
           product_id?: string
           quantity?: number
           size?: string
+          unit_cost?: number | null
         }
         Relationships: [
           {
@@ -452,12 +491,14 @@ export type Database = {
       }
       orders: {
         Row: {
+          amount_discount: number
           amount_refunded: number
           channel: string
           created_at: string
           customer_email: string | null
           customer_id: string | null
           delivered_at: string | null
+          discount_code: string | null
           external_order_id: string | null
           id: string
           marketing_opt_in: boolean
@@ -477,12 +518,14 @@ export type Database = {
           tracking_url: string | null
         }
         Insert: {
+          amount_discount?: number
           amount_refunded?: number
           channel?: string
           created_at?: string
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
+          discount_code?: string | null
           external_order_id?: string | null
           id?: string
           marketing_opt_in?: boolean
@@ -502,12 +545,14 @@ export type Database = {
           tracking_url?: string | null
         }
         Update: {
+          amount_discount?: number
           amount_refunded?: number
           channel?: string
           created_at?: string
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
+          discount_code?: string | null
           external_order_id?: string | null
           id?: string
           marketing_opt_in?: boolean

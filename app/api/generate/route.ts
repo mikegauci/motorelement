@@ -17,6 +17,11 @@ import {
   persistFalImageToSupabase,
   type PersistFalKind,
 } from '@/lib/customizer/persistGeneratedToSupabase'
+import {
+  finishGenerationJob,
+  recordGenerationJob,
+  type GenerationKind,
+} from '@/lib/generation/jobs'
 
 type VehiclePayload = {
   customerNotes?: string
@@ -258,6 +263,13 @@ function checkImageReference(value: unknown, field: string): ImageReference {
   }
 }
 
+async function queuedResponse(queued: unknown, endpointId: string, kind: GenerationKind) {
+  const requestId = getFalQueueId(queued)
+  const user = await getSessionUser().catch(() => null)
+  await recordGenerationJob({ requestId, endpointId, kind, admin: isAdminUser(user) })
+  return Response.json({ requestId, endpointId, status: 'IN_QUEUE' })
+}
+
 function textTooLong(...values: unknown[]) {
   return values.some((v) => typeof v === 'string' && v.length > MAX_TEXT_LENGTH)
 }
@@ -355,6 +367,7 @@ export async function POST(request: Request) {
         if (imageUrl && persistKindForStatus === 'car') {
           console.log(`\n[generate-car] Result (no transparency): ${imageUrl}\n`)
         }
+        await finishGenerationJob(String(requestId), 'completed')
         let supabase = null
         if (imageUrl) {
           supabase = await tryPersistGeneratedImage({
@@ -376,6 +389,7 @@ export async function POST(request: Request) {
         })
       }
       if (status === 'FAILED' || status === 'CANCELED') {
+        await finishGenerationJob(String(requestId), status === 'FAILED' ? 'failed' : 'cancelled')
         const errField = (statusResult as { error?: unknown })?.error
         return Response.json({
           status,
@@ -393,6 +407,7 @@ export async function POST(request: Request) {
 
     if (action === 'cancel') {
       await fal.queue.cancel(String(endpointId), { requestId: String(requestId) })
+      await finishGenerationJob(String(requestId), 'cancelled')
       return Response.json({
         status: 'CANCELED',
         requestId: String(requestId),
@@ -433,8 +448,7 @@ export async function POST(request: Request) {
             output_format: 'png',
           },
         })
-        const queuedId = getFalQueueId(queued)
-        return Response.json({ requestId: queuedId, endpointId: MODEL_TWEAK, status: 'IN_QUEUE' })
+        return queuedResponse(queued, MODEL_TWEAK, 'background_tweak')
       }
 
       if (backgroundImageDataUrl) {
@@ -455,8 +469,7 @@ export async function POST(request: Request) {
             quality: 'high',
           },
         })
-        const queuedId = getFalQueueId(queued)
-        return Response.json({ requestId: queuedId, endpointId: IMAGE_BACKGROUNDS, status: 'IN_QUEUE' })
+        return queuedResponse(queued, IMAGE_BACKGROUNDS, 'background_image')
       }
 
       const limited = await enforceGenerationLimits(request)
@@ -467,12 +480,7 @@ export async function POST(request: Request) {
       const queued = await fal.queue.submit(TEXT_BACKGROUNDS, {
         input: { prompt },
       })
-      const queuedId = getFalQueueId(queued)
-      return Response.json({
-        requestId: queuedId,
-        endpointId: TEXT_BACKGROUNDS,
-        status: 'IN_QUEUE',
-      })
+      return queuedResponse(queued, TEXT_BACKGROUNDS, 'background_text')
     }
 
     if (tweakImageUrl) {
@@ -503,8 +511,7 @@ export async function POST(request: Request) {
           num_images: 1,
         },
       })
-      const queuedId = getFalQueueId(queued)
-      return Response.json({ requestId: queuedId, endpointId: FAL_MODEL, status: 'IN_QUEUE' })
+      return queuedResponse(queued, FAL_MODEL, 'car_tweak')
     }
 
     if (typeof carImageDataUrl !== 'string' || !carImageDataUrl) {
@@ -536,8 +543,7 @@ export async function POST(request: Request) {
         num_images: 1,
       },
     })
-    const queuedId = getFalQueueId(queued)
-    return Response.json({ requestId: queuedId, endpointId: FAL_MODEL, status: 'IN_QUEUE' })
+    return queuedResponse(queued, FAL_MODEL, 'car')
   } catch (err: unknown) {
     const falErr = err as { message?: string; body?: unknown }
     const message = falErr?.message || String(err)

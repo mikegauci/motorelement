@@ -182,7 +182,7 @@ export default async function AdminCustomerPage({ params }: { params: { id: stri
                   <span className="flex items-center gap-4 font-body text-sm text-muted">
                     <span>{formatDate(order.paidAt ?? order.createdAt)}</span>
                     <span className="font-mono text-white">
-                      {formatCents(order.total)}
+                      {formatCents(order.total - order.amountDiscount)}
                       {order.amountRefunded > 0 && (
                         <span className="text-muted"> (−{formatCents(order.amountRefunded)})</span>
                       )}

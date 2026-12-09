@@ -37,6 +37,7 @@ function sampleData(type: OrderEmailType): OrderEmailData {
     orderId: "4f9c2a1e-7b3d-4c55-9e21-0a8b6c4d2f10",
     customerName: "Alex Driver",
     total: designer ? 6498 : 5497,
+    discount: null,
     items: [
       {
         name: "Classic Tee",
