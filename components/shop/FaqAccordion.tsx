@@ -1,12 +1,13 @@
 import { ChevronDown } from "lucide-react";
-import type { FaqItem } from "@/lib/shop/faq";
+import type { PublicFaqItem } from "@/lib/content/queries";
+import { resolveTokens } from "@/lib/content/tokens";
 
 export function FaqAccordion({
   items,
   name,
   openFirst = false,
 }: {
-  items: FaqItem[];
+  items: PublicFaqItem[];
   name: string;
   openFirst?: boolean;
 }) {
@@ -29,7 +30,7 @@ export function FaqAccordion({
               aria-hidden
             />
           </summary>
-          <p className="pb-6 text-sm leading-relaxed text-muted">{faq.answer}</p>
+          <p className="pb-6 text-sm leading-relaxed text-muted">{resolveTokens(faq.answer)}</p>
         </details>
       ))}
     </div>

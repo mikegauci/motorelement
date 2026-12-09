@@ -12,6 +12,7 @@ const adminLinks = [
   { href: "/admin/products", label: "Products" },
   { href: "/admin/generations", label: "Generations" },
   { href: "/admin/customers-corner", label: "Customer's Corner" },
+  { href: "/admin/content", label: "Content" },
 ];
 
 export function AdminNav({ email }: { email: string | undefined }) {

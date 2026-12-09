@@ -7,8 +7,11 @@ import {
   primaryCtaClass,
   secondaryCtaClass,
 } from "@/components/shop/homeCta";
+import { getContent } from "@/lib/content/queries";
 
-export function CTABanner() {
+export async function CTABanner() {
+  const content = await getContent("cta_banner");
+
   return (
     <section className="relative overflow-hidden bg-obsidian py-12 md:py-24">
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.02]">
@@ -19,11 +22,10 @@ export function CTABanner() {
 
       <Container size="narrow" className="relative z-10 text-center">
         <h2 className="font-heading text-[40px] leading-none text-white md:text-display lg:text-hero">
-          READY TO REP YOUR RIDE?
+          {content.title}
         </h2>
         <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-muted md:mt-6 md:text-base">
-          Upload a photo of your car, let our AI work its magic, and wear
-          your build everywhere you go.
+          {content.body}
         </p>
         <div
           id={FINAL_CTA_ID}

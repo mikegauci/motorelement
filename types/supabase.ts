@@ -785,6 +785,134 @@ export type Database = {
         }
         Relationships: []
       }
+      faq_groups: {
+        Row: {
+          created_at: string
+          id: string
+          position: number
+          slug: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          position?: number
+          slug: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          position?: number
+          slug?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      faq_items: {
+        Row: {
+          answer: string
+          created_at: string
+          group_id: string
+          home_position: number | null
+          id: string
+          position: number
+          published: boolean
+          question: string
+          updated_at: string
+        }
+        Insert: {
+          answer: string
+          created_at?: string
+          group_id: string
+          home_position?: number | null
+          id?: string
+          position?: number
+          published?: boolean
+          question: string
+          updated_at?: string
+        }
+        Update: {
+          answer?: string
+          created_at?: string
+          group_id?: string
+          home_position?: number | null
+          id?: string
+          position?: number
+          published?: boolean
+          question?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faq_items_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "faq_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reviews: {
+        Row: {
+          author_name: string
+          body: string
+          created_at: string
+          date_label: string
+          id: string
+          position: number
+          published: boolean
+          rating: number
+          updated_at: string
+          verified: boolean
+        }
+        Insert: {
+          author_name: string
+          body: string
+          created_at?: string
+          date_label?: string
+          id?: string
+          position?: number
+          published?: boolean
+          rating: number
+          updated_at?: string
+          verified?: boolean
+        }
+        Update: {
+          author_name?: string
+          body?: string
+          created_at?: string
+          date_label?: string
+          id?: string
+          position?: number
+          published?: boolean
+          rating?: number
+          updated_at?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
+      site_content: {
+        Row: {
+          data: Json
+          key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          data: Json
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          data?: Json
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       stripe_events: {
         Row: {
           id: string

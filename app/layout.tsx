@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Barlow_Condensed, Inter, Space_Mono } from "next/font/google";
 import { Header } from "@/components/shared/Header";
+import { AnnouncementBar } from "@/components/shared/AnnouncementBar";
 import { Footer } from "@/components/shared/Footer";
 import { CartDrawer } from "@/components/shared/CartDrawer";
 import { CookieConsent } from "@/components/shared/CookieConsent";
@@ -52,6 +53,7 @@ export default function RootLayout({
     >
       <body className="bg-void text-white font-body antialiased">
         <CartProvider>
+          <AnnouncementBar />
           <Header />
           <main>{children}</main>
           <Footer />

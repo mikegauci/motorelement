@@ -1,18 +1,13 @@
 import Link from "next/link";
-import { Upload, Sparkles, Shirt } from "lucide-react";
 import { PRIMARY_BUILD_HREF } from "@/components/shop/homeCta";
-
-const STEP_ICONS: Record<string, React.ReactNode> = {
-  "01": <Upload strokeWidth={1.5} className="h-7 w-7 md:h-12 md:w-12" />,
-  "02": <Sparkles strokeWidth={1.5} className="h-7 w-7 md:h-12 md:w-12" />,
-  "03": <Shirt strokeWidth={1.5} className="h-7 w-7 md:h-12 md:w-12" />,
-};
+import { ContentIcon } from "@/components/shop/ContentIcon";
+import type { ContentIconName } from "@/lib/content/schemas";
 
 interface StepCardProps {
   number: string;
   title: string;
   description: string;
-  highlighted?: boolean;
+  icon: ContentIconName;
   ctaHref?: string;
 }
 
@@ -20,6 +15,7 @@ export function StepCard({
   number,
   title,
   description,
+  icon,
   ctaHref = PRIMARY_BUILD_HREF,
 }: StepCardProps) {
   return (
@@ -31,7 +27,7 @@ export function StepCard({
 
         <div className="relative z-10 flex flex-1 flex-row items-start gap-4 md:flex-col md:gap-6">
           <div className="flex h-12 w-12 shrink-0 md:h-16 md:w-16 items-center justify-center rounded-lg bg-carbon text-muted border border-border transition-colors duration-300 group-hover:bg-white/20 group-hover:text-white group-hover:border-white/20">
-            {STEP_ICONS[number]}
+            <ContentIcon name={icon} className="h-7 w-7 md:h-12 md:w-12" />
           </div>
 
           <div className="flex min-w-0 flex-col gap-1 md:gap-6">
