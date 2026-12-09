@@ -10,6 +10,7 @@ import {
   addOrderEvent,
   approveOrderItemsArtwork,
   getOrderById,
+  recordOrderAmountRefunded,
   setOrderItemArtwork,
   transitionOrderStatus,
   updateOrderFulfillment,
@@ -222,6 +223,7 @@ export async function refundOrder(
 
   const totalRefunded = state.amountRefunded + input.amount;
   const full = totalRefunded >= state.amount;
+  await recordOrderAmountRefunded(order.id, totalRefunded);
 
   await addOrderEvent({
     orderId: order.id,
@@ -278,6 +280,7 @@ export async function cancelOrder(
         refundId = refund.id;
         refundedNow = remaining;
         totalRefunded = state.amount;
+        await recordOrderAmountRefunded(order.id, totalRefunded);
       }
     } catch (err) {
       const message = errorMessage(err);

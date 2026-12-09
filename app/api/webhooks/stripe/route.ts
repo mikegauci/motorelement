@@ -10,9 +10,11 @@ import {
   getOrderById,
   getOrderByStripePaymentId,
   markOrderPaid,
+  recordOrderAmountRefunded,
   transitionOrderStatus,
 } from "@/lib/supabase/queries/orders";
 import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
+import { recordCheckoutConsent } from "@/lib/customers/consent";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
@@ -104,6 +106,10 @@ async function handleSessionPaid(
     shippingAddress,
   });
   if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
+
+  if (order.marketingOptIn && customerId) {
+    await recordCheckoutConsent(customerId, order.id);
+  }
 
   const resumingPaidOrder = !updated && order.status === "paid" && !order.printifyOrderId;
 
@@ -233,6 +239,8 @@ async function handleChargeRefunded(
   }
 
   const fullyRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
+
+  await recordOrderAmountRefunded(order.id, charge.amount_refunded);
 
   if (fullyRefunded) {
     const { error: statusError } = await transitionOrderStatus(

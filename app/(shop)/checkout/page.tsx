@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import { Button } from "@/components/ui/Button";
@@ -86,6 +87,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
 
   const downloadFee = downloadArtworkFeeCents(items);
   const downloadLines = items.filter((item) => item.downloadArtwork).length;
@@ -109,7 +111,10 @@ export default function CheckoutPage() {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: items.map(toCheckoutItem) }),
+        body: JSON.stringify({
+          items: items.map(toCheckoutItem),
+          marketingOptIn,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.url) {
@@ -226,6 +231,23 @@ export default function CheckoutPage() {
                 <span className="text-white">{formatPrice(totalPrice)}</span>
               </div>
             </div>
+
+            <label className="mt-6 flex cursor-pointer items-start gap-3 font-body text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={marketingOptIn}
+                onChange={(event) => setMarketingOptIn(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-ignition"
+              />
+              <span>
+                Email me about new designs and offers. Unsubscribe anytime. See
+                our{" "}
+                <Link href="/privacy" className="underline hover:text-white">
+                  privacy policy
+                </Link>
+                .
+              </span>
+            </label>
 
             {error && (
               <p className="mt-4 font-body text-sm text-redline">{error}</p>

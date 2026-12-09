@@ -11,7 +11,9 @@ import {
   addOrderEvent,
   createManualOrder,
   getOrderById,
+  linkOrderCustomer,
 } from "@/lib/supabase/queries/orders";
+import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
 import type { OrderShippingAddress } from "@/types/order";
 
 export const runtime = "nodejs";
@@ -150,6 +152,14 @@ export async function POST(request: Request) {
   }
 
   const orderId = created.data.id;
+  if (customerEmail !== FALLBACK_EMAIL) {
+    const customer = await upsertCustomerByEmail({
+      email: customerEmail,
+      name: shippingAddress.name,
+    });
+    if (customer.data) await linkOrderCustomer(orderId, customer.data.id);
+    else console.error("[studio-order] customer upsert failed", customer.error);
+  }
   await addOrderEvent({
     orderId,
     type: "manual_order_created",

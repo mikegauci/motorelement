@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   ]);
   if (limited) return limited;
 
-  const parsed = await readJsonBody<{ items?: unknown }>(request, MAX_BODY_BYTES);
+  const parsed = await readJsonBody<{ items?: unknown; marketingOptIn?: unknown }>(request, MAX_BODY_BYTES);
   if (parsed.response) return parsed.response;
 
   let lines;
@@ -59,6 +59,7 @@ export async function POST(request: Request) {
   const { data: order, error: orderError } = await createPendingOrder({
     total: orderTotal(lines),
     channel: "web",
+    marketingOptIn: parsed.data?.marketingOptIn === true,
     items: lines.map((line) => line.order),
   });
   if (!order) {
