@@ -106,7 +106,11 @@ async function buildOrderEmailData(
   return {
     orderId: order.id,
     customerName: order.shippingAddress?.name ?? null,
-    total: order.total,
+    total: order.total - order.amountDiscount,
+    discount:
+      order.amountDiscount > 0
+        ? { code: order.discountCode, amount: order.amountDiscount }
+        : null,
     items: items.map((item) => ({
       name: productNames.get(item.productId) ?? 'Custom item',
       size: item.size,

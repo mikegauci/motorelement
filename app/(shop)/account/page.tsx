@@ -13,6 +13,7 @@ function formatPrice(cents: number) {
 interface OrderSummary {
   id: string;
   total: number;
+  amountDiscount: number;
   status: string;
   createdAt: string;
   items: Array<{ id: string; quantity: number; size: string; price: number }>;
@@ -103,7 +104,7 @@ export default function AccountPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-mono text-sm text-white">
-                      {formatPrice(order.total)}
+                      {formatPrice(order.total - order.amountDiscount)}
                     </p>
                     <span className="mt-1 inline-block rounded-none bg-carbon px-2 py-1 font-sub text-xs font-bold uppercase tracking-widest text-muted">
                       {order.status}

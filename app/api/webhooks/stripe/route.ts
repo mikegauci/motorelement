@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStripe, Stripe } from "@/lib/stripe/client";
+import { promotionCodeForSession } from "@/lib/stripe/discounts";
 import {
   claimStripeEvent,
   completeStripeEvent,
@@ -99,11 +100,15 @@ async function handleSessionPaid(
   }
 
   const shippingAddress = shippingAddressFrom(session);
+  const amountDiscount = session.total_details?.amount_discount ?? 0;
+  const discountCode = amountDiscount > 0 ? await promotionCodeForSession(session) : null;
   const { updated, error: paidError } = await markOrderPaid(order.id, {
     stripePaymentId: paymentIntentId(session),
     customerId,
     customerEmail: email,
     shippingAddress,
+    amountDiscount,
+    discountCode,
   });
   if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
 
@@ -146,6 +151,7 @@ async function handleSessionPaid(
       amountTotal: session.amount_total,
       currency: session.currency,
       orderTotal: order.total,
+      ...(amountDiscount > 0 && { amountDiscount, discountCode }),
     },
     stripeEventId: event.id,
   });

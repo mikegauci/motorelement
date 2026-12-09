@@ -87,6 +87,8 @@ export interface Order {
   stripeSessionId: string | null;
   printifyOrderId: string;
   total: number;
+  amountDiscount: number;
+  discountCode: string | null;
   amountRefunded: number;
   marketingOptIn: boolean;
   createdAt: string;

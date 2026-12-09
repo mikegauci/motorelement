@@ -1,60 +1,318 @@
 import { createClient } from "@/lib/supabase/server";
+import type { OrderStatus } from "@/types/order";
+import type { GenerationKind } from "@/lib/generation/jobs";
 
-interface DashboardMetrics {
-  totalRevenue: number;
-  totalOrders: number;
-  totalCustomers: number;
-  totalProducts: number;
+const RANGE_PRESETS = ["7d", "30d", "90d", "all"] as const;
+type RangePreset = (typeof RANGE_PRESETS)[number];
+
+interface MetricsRange {
+  preset: RangePreset | "custom";
+  from: string | null;
+  to: string | null;
+  label: string;
+}
+
+interface DayPoint {
+  date: string;
+  revenue: number;
+  orders: number;
+}
+
+interface ChannelMetrics {
+  orders: number;
+  revenue: number;
+  printifyCost: number;
+}
+
+export interface DashboardMetrics {
+  truncated: boolean;
+  grossRevenue: number;
+  refunded: number;
+  netRevenue: number;
+  discounts: number;
+  paidOrders: number;
+  averageOrderValue: number;
+  printifyCost: number;
+  itemsMissingCost: number;
+  generationSpend: number;
+  estimatedMargin: number;
+  statusCounts: Partial<Record<OrderStatus, number>>;
+  channels: { web: ChannelMetrics; etsy: ChannelMetrics };
+  series: { bucket: "day" | "week"; points: DayPoint[] };
+  generation: {
+    jobs: number;
+    completed: number;
+    failed: number;
+    open: number;
+    adminJobs: number;
+    byKind: Array<{ kind: GenerationKind; jobs: number; spend: number }>;
+  };
+  discountCodes: Array<{ code: string; orders: number; amount: number }>;
+  failedFulfillments: Array<{
+    id: string;
+    createdAt: string;
+    customerEmail: string | null;
+    total: number;
+    channel: string;
+  }>;
   recentOrders: Array<{
     id: string;
     total: number;
-    status: string;
+    status: OrderStatus;
+    channel: string;
     createdAt: string;
   }>;
 }
 
-export async function getDashboardMetrics(): Promise<{
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ROW_LIMIT = 1000;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const PRESET_DAYS: Record<Exclude<RangePreset, "all">, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
+};
+const PRESET_LABELS: Record<RangePreset, string> = {
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  "90d": "Last 90 days",
+  all: "All time",
+};
+const COST_STATUSES_EXCLUDED: OrderStatus[] = ["cancelled", "pending", "expired"];
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function utcDay(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+export function parseMetricsRange(
+  searchParams: Record<string, string | string[] | undefined>
+): MetricsRange {
+  const from = first(searchParams.from);
+  const to = first(searchParams.to);
+  if ((from && DATE_PATTERN.test(from)) || (to && DATE_PATTERN.test(to))) {
+    const validFrom = from && DATE_PATTERN.test(from) ? from : null;
+    const validTo = to && DATE_PATTERN.test(to) ? to : null;
+    return {
+      preset: "custom",
+      from: validFrom ? `${validFrom}T00:00:00.000Z` : null,
+      to: validTo ? `${validTo}T23:59:59.999Z` : null,
+      label: `${validFrom ?? "Start"} → ${validTo ?? "today"}`,
+    };
+  }
+
+  const requested = first(searchParams.range);
+  const preset: RangePreset = RANGE_PRESETS.includes(requested as RangePreset)
+    ? (requested as RangePreset)
+    : "30d";
+  if (preset === "all") {
+    return { preset, from: null, to: null, label: PRESET_LABELS.all };
+  }
+  const start = new Date(Date.now() - (PRESET_DAYS[preset] - 1) * DAY_MS);
+  return {
+    preset,
+    from: `${utcDay(start)}T00:00:00.000Z`,
+    to: null,
+    label: PRESET_LABELS[preset],
+  };
+}
+
+function buildSeries(
+  rows: Array<{ day: string; revenue: number }>,
+  range: MetricsRange
+): DashboardMetrics["series"] {
+  const start = range.from
+    ? range.from.slice(0, 10)
+    : rows.reduce<string | null>((min, row) => (!min || row.day < min ? row.day : min), null);
+  const end = range.to ? range.to.slice(0, 10) : utcDay(new Date());
+  if (!start || start > end) return { bucket: "day", points: [] };
+
+  const days = Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;
+  const bucket = days > 92 ? "week" : "day";
+  const step = bucket === "week" ? 7 : 1;
+  const points: DayPoint[] = [];
+  const index = new Map<string, DayPoint>();
+  for (let offset = 0; offset < days; offset += step) {
+    const point = { date: utcDay(new Date(Date.parse(start) + offset * DAY_MS)), revenue: 0, orders: 0 };
+    points.push(point);
+  }
+  for (const point of points) index.set(point.date, point);
+
+  for (const row of rows) {
+    const offset = Math.floor((Date.parse(row.day) - Date.parse(start)) / DAY_MS);
+    if (offset < 0 || offset >= days) continue;
+    const key = utcDay(new Date(Date.parse(start) + (offset - (offset % step)) * DAY_MS));
+    const point = index.get(key);
+    if (!point) continue;
+    point.revenue += row.revenue;
+    point.orders += 1;
+  }
+  return { bucket, points };
+}
+
+export async function getDashboardMetrics(range: MetricsRange): Promise<{
   data: DashboardMetrics | null;
   error: string | null;
 }> {
   const supabase = await createClient();
 
-  const [ordersRes, customersRes, productsRes] =
-    await Promise.all([
-      supabase.from("orders").select("id, total, status, created_at"),
-      supabase.from("customers").select("id", { count: "exact", head: true }),
-      supabase
-        .from("products")
-        .select("id", { count: "exact", head: true })
-        .eq("active", true),
-    ]);
-
-  if (ordersRes.error) {
-    return { data: null, error: ordersRes.error.message };
+  let ordersQuery = supabase
+    .from("orders")
+    .select(
+      "id, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, order_items(quantity, unit_cost)"
+    )
+    .order("created_at", { ascending: false })
+    .limit(ROW_LIMIT);
+  let jobsQuery = supabase
+    .from("generation_jobs")
+    .select("kind, status, est_cost_usd, admin")
+    .order("created_at", { ascending: false })
+    .limit(ROW_LIMIT);
+  if (range.from) {
+    ordersQuery = ordersQuery.gte("created_at", range.from);
+    jobsQuery = jobsQuery.gte("created_at", range.from);
+  }
+  if (range.to) {
+    ordersQuery = ordersQuery.lte("created_at", range.to);
+    jobsQuery = jobsQuery.lte("created_at", range.to);
   }
 
+  const [ordersRes, jobsRes, failedRes] = await Promise.all([
+    ordersQuery,
+    jobsQuery,
+    supabase
+      .from("orders")
+      .select("id, created_at, customer_email, total, amount_discount, channel")
+      .eq("status", "fulfillment_failed")
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+
+  const error = ordersRes.error ?? jobsRes.error ?? failedRes.error;
+  if (error) return { data: null, error: error.message };
+
   const orders = ordersRes.data ?? [];
-  const totalRevenue = orders.reduce((sum, o) => sum + (o.total ?? 0), 0);
-  const recentOrders = orders
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    )
-    .slice(0, 5)
-    .map((o) => ({
-      id: o.id,
-      total: o.total,
-      status: o.status,
-      createdAt: o.created_at,
-    }));
+  const jobs = jobsRes.data ?? [];
+
+  const statusCounts: DashboardMetrics["statusCounts"] = {};
+  const channels: DashboardMetrics["channels"] = {
+    web: { orders: 0, revenue: 0, printifyCost: 0 },
+    etsy: { orders: 0, revenue: 0, printifyCost: 0 },
+  };
+  const discountCodes = new Map<string, { orders: number; amount: number }>();
+  const revenueRows: Array<{ day: string; revenue: number }> = [];
+  let grossRevenue = 0;
+  let refunded = 0;
+  let discounts = 0;
+  let paidOrders = 0;
+  let printifyCost = 0;
+  let itemsMissingCost = 0;
+
+  for (const order of orders) {
+    const status = order.status as OrderStatus;
+    statusCounts[status] = (statusCounts[status] ?? 0) + 1;
+    if (!order.paid_at) continue;
+
+    const channel = order.channel === "etsy" ? channels.etsy : channels.web;
+    channel.orders += 1;
+
+    if (order.printify_order_id && !COST_STATUSES_EXCLUDED.includes(status)) {
+      for (const item of order.order_items ?? []) {
+        if (item.unit_cost == null) itemsMissingCost += 1;
+        else channel.printifyCost += item.unit_cost * item.quantity;
+      }
+    }
+
+    if (order.channel === "etsy") continue;
+    const paid = order.total - order.amount_discount;
+    paidOrders += 1;
+    grossRevenue += paid;
+    refunded += order.amount_refunded;
+    discounts += order.amount_discount;
+    channel.revenue += paid;
+    revenueRows.push({ day: order.created_at.slice(0, 10), revenue: paid });
+    if (order.amount_discount > 0) {
+      const code = order.discount_code ?? "(no code)";
+      const entry = discountCodes.get(code) ?? { orders: 0, amount: 0 };
+      entry.orders += 1;
+      entry.amount += order.amount_discount;
+      discountCodes.set(code, entry);
+    }
+  }
+  printifyCost = channels.web.printifyCost + channels.etsy.printifyCost;
+
+  const byKind = new Map<GenerationKind, { jobs: number; spend: number }>();
+  let generationSpendUsd = 0;
+  let completed = 0;
+  let failed = 0;
+  let open = 0;
+  let adminJobs = 0;
+  for (const job of jobs) {
+    const kind = job.kind as GenerationKind;
+    const entry = byKind.get(kind) ?? { jobs: 0, spend: 0 };
+    entry.jobs += 1;
+    if (job.admin) adminJobs += 1;
+    if (job.status === "completed") completed += 1;
+    if (job.status === "queued") open += 1;
+    if (job.status === "failed" || job.status === "cancelled") failed += 1;
+    else {
+      const cost = Number(job.est_cost_usd);
+      entry.spend += cost;
+      generationSpendUsd += cost;
+    }
+    byKind.set(kind, entry);
+  }
+  const generationSpend = Math.round(generationSpendUsd * 100);
+  const netRevenue = grossRevenue - refunded;
 
   return {
     data: {
-      totalRevenue,
-      totalOrders: orders.length,
-      totalCustomers: customersRes.count ?? 0,
-      totalProducts: productsRes.count ?? 0,
-      recentOrders,
+      truncated: orders.length >= ROW_LIMIT || jobs.length >= ROW_LIMIT,
+      grossRevenue,
+      refunded,
+      netRevenue,
+      discounts,
+      paidOrders,
+      averageOrderValue: paidOrders ? Math.round(grossRevenue / paidOrders) : 0,
+      printifyCost,
+      itemsMissingCost,
+      generationSpend,
+      estimatedMargin: netRevenue - printifyCost - generationSpend,
+      statusCounts,
+      channels,
+      series: buildSeries(revenueRows, range),
+      generation: {
+        jobs: jobs.length,
+        completed,
+        failed,
+        open,
+        adminJobs,
+        byKind: Array.from(byKind, ([kind, entry]) => ({
+          kind,
+          jobs: entry.jobs,
+          spend: Math.round(entry.spend * 100),
+        })).sort((a, b) => b.spend - a.spend),
+      },
+      discountCodes: Array.from(discountCodes, ([code, entry]) => ({ code, ...entry })).sort(
+        (a, b) => b.amount - a.amount
+      ),
+      failedFulfillments: (failedRes.data ?? []).map((order) => ({
+        id: order.id,
+        createdAt: order.created_at,
+        customerEmail: order.customer_email,
+        total: order.total - order.amount_discount,
+        channel: order.channel,
+      })),
+      recentOrders: orders.slice(0, 5).map((order) => ({
+        id: order.id,
+        total: order.total - order.amount_discount,
+        status: order.status as OrderStatus,
+        channel: order.channel,
+        createdAt: order.created_at,
+      })),
     },
     error: null,
   };

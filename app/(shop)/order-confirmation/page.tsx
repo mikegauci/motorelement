@@ -171,9 +171,15 @@ export default async function OrderConfirmationPage({
         </div>
 
         <div className="mt-6 border-t border-border pt-6">
+          {order.amountDiscount > 0 && (
+            <div className="mb-3 flex justify-between font-body text-sm text-muted">
+              <span>Discount{order.discountCode ? ` (${order.discountCode})` : ""}</span>
+              <span>−{formatPrice(order.amountDiscount)}</span>
+            </div>
+          )}
           <div className="flex justify-between font-heading text-xl">
             <span className="text-white">TOTAL</span>
-            <span className="text-white">{formatPrice(order.total)}</span>
+            <span className="text-white">{formatPrice(order.total - order.amountDiscount)}</span>
           </div>
         </div>
       </div>

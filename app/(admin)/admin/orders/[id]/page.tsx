@@ -312,6 +312,14 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
           <Panel title="Payment">
             <Row label="Order total">{formatCents(order.total)}</Row>
+            {order.amountDiscount > 0 && (
+              <Row label="Discount">
+                −{formatCents(order.amountDiscount)}
+                {order.discountCode && (
+                  <span className="ml-2 font-mono text-xs text-muted">{order.discountCode}</span>
+                )}
+              </Row>
+            )}
             {refundState && (
               <>
                 <Row label="Charged">{formatCents(refundState.amount)}</Row>

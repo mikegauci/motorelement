@@ -32,6 +32,8 @@ function toOrder(row: OrderRow): Order {
     stripeSessionId: row.stripe_session_id,
     printifyOrderId: row.printify_order_id ?? "",
     total: row.total,
+    amountDiscount: row.amount_discount ?? 0,
+    discountCode: row.discount_code,
     amountRefunded: row.amount_refunded ?? 0,
     marketingOptIn: row.marketing_opt_in ?? false,
     createdAt: row.created_at,
@@ -492,6 +494,8 @@ export async function markOrderPaid(
     customerId: string | null;
     customerEmail: string | null;
     shippingAddress: OrderShippingAddress | null;
+    amountDiscount: number;
+    discountCode: string | null;
   }
 ): Promise<{ updated: boolean; error: string | null }> {
   const supabase = requireServiceClient();
@@ -503,6 +507,8 @@ export async function markOrderPaid(
       customer_id: payment.customerId,
       customer_email: payment.customerEmail,
       shipping_address: payment.shippingAddress as Json,
+      amount_discount: payment.amountDiscount,
+      discount_code: payment.discountCode,
       ...(payment.stripePaymentId && {
         stripe_payment_id: payment.stripePaymentId,
       }),

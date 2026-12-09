@@ -83,7 +83,14 @@ const columns: Column<Order>[] = [
     header: "Total",
     sortKey: "total",
     align: "right",
-    cell: (order) => <span className="font-mono">{formatCents(order.total)}</span>,
+    cell: (order) => (
+      <span className="flex flex-col items-end font-mono">
+        {formatCents(order.total - order.amountDiscount)}
+        {order.discountCode && (
+          <span className="text-xs text-muted">{order.discountCode}</span>
+        )}
+      </span>
+    ),
   },
   {
     key: "status",

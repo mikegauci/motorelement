@@ -8,6 +8,7 @@ const adminLinks = [
   { href: "/admin/studio", label: "Studio" },
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/customers", label: "Customers" },
+  { href: "/admin/discounts", label: "Discounts" },
   { href: "/admin/messages", label: "Messages" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/generations", label: "Generations" },
