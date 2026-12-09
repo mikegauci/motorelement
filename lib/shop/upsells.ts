@@ -7,7 +7,7 @@ export const UPSELL_DISMISS_KEY = 'motorelement-upsell-dismissed'
 
 export const BRAND_TEE_PRODUCT_SLUG = 'classic-tee'
 export const BRAND_TEE_NAME = 'Motor Element Tee'
-export const BRAND_TEE_PRICE_CENTS = 2500
+export const BRAND_TEE_PRICE_CENTS = 3500
 export const BRAND_TEE_COLORS = ['Black', 'White'] as const
 export const BRAND_TEE_SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] as const
 
