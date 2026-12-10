@@ -31,7 +31,7 @@ export default function LimitedDropCard({
     <Link
       href={`/product/${product.slug}`}
       data-testid="limited-drop-card"
-      className="group flex flex-col border border-border bg-obsidian transition-colors hover:border-ignition/60"
+      className="group flex w-full flex-col border border-border bg-obsidian transition-colors hover:border-ignition/60 sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]"
     >
       <div className="relative aspect-square overflow-hidden bg-void">
         {image && (

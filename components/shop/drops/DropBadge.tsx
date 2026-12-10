@@ -41,10 +41,10 @@ export default function DropBadge({
         size === "sm" ? "px-2 py-1 text-[10px]" : "px-3 py-1.5 text-xs"
       } ${
         closed
-          ? "border border-border bg-carbon text-muted"
+          ? "border border-border bg-carbon/90 text-muted"
           : live
             ? "bg-ignition text-white"
-            : "border border-ignition bg-ignition/15 text-white"
+            : "border border-ignition bg-void/85 text-white backdrop-blur"
       }`}
     >
       <span>Limited</span>

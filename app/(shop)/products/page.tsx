@@ -29,12 +29,7 @@ export default async function ProductsPage() {
     <div className="mx-auto max-w-7xl px-6 py-24">
       <h1 className="font-heading text-display text-white">SHOP ALL</h1>
 
-      {!!drops?.length && (
-        <section className="mt-12" aria-label="Limited drops">
-          <h2 className="mb-6 font-heading text-3xl uppercase text-white">Limited drops</h2>
-          <LimitedDropsGrid drops={drops} />
-        </section>
-      )}
+      <LimitedDropsGrid drops={drops ?? []} />
 
       <div className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
         {products?.map((product: Product) => (

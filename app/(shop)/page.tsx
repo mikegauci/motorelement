@@ -12,7 +12,7 @@ import { getGalleryBuilds } from "@/lib/shop/galleryBuilds";
 import { getProductBySlug } from "@/lib/supabase/queries/products";
 import { siteUrl } from "@/lib/email/layout";
 import { getStorefrontDrops } from "@/lib/supabase/queries/drops";
-import { LimitedDropsSection } from "@/components/shop/drops/LimitedDropsSection";
+import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
 
 const HOME_TITLE = "Custom Car T-Shirts & Apparel From Your Photo | Motor Element";
 const HOME_DESCRIPTION =
@@ -49,7 +49,7 @@ export default async function HomePage() {
   return (
     <>
       <HeroSection />
-      <LimitedDropsSection drops={drops ?? []} />
+      <LimitedDropsGrid drops={drops ?? []} variant="home" />
       <GallerySection builds={builds} />
       <HowItWorksSection />
       <TrustStrip />
