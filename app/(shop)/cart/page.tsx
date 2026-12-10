@@ -18,13 +18,15 @@ import {
   designerSourceFilesUnits,
   designerPriorityUnits,
 } from "@/lib/shop/designerAddons";
+import { UpsellOffers } from "@/components/shop/upsell/UpsellOffers";
+import { BUNDLE_LABEL, cartItemKey, isBundleApplied } from "@/lib/shop/upsells";
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, clear, totalItems, totalPrice } =
+  const { items, updateQuantity, removeItem, unitPrice, clear, totalItems, totalPrice } =
     useCart();
 
   const downloadFee = downloadArtworkFeeCents(items);
@@ -63,7 +65,7 @@ export default function CartPage() {
         <div className="lg:col-span-2 space-y-6">
           {items.map((item) => (
             <div
-              key={`${item.productId}-${item.size}-${item.color}`}
+              key={cartItemKey(item)}
               className="flex flex-col gap-4 border border-border bg-obsidian p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-6"
             >
               <div className="flex items-start gap-4 sm:contents">
@@ -97,10 +99,15 @@ export default function CartPage() {
                     {item.includeSourceFiles ? " · Source files" : ""}
                     {item.downloadArtwork ? " · Download" : ""}
                   </p>
+                  {isBundleApplied(item, items) && (
+                    <p className="mt-1 font-sub text-[10px] font-bold uppercase tracking-widest text-ignition sm:text-xs">
+                      {BUNDLE_LABEL}
+                    </p>
+                  )}
                 </div>
 
                 <button
-                  onClick={() => removeItem(item.productId, item.size, item.color)}
+                  onClick={() => removeItem(cartItemKey(item))}
                   className="shrink-0 text-muted transition-colors hover:text-redline sm:hidden"
                   aria-label="Remove item"
                 >
@@ -112,7 +119,7 @@ export default function CartPage() {
                 <div className="flex items-center gap-2 sm:gap-3">
                   <button
                     onClick={() =>
-                      updateQuantity(item.productId, item.size, item.quantity - 1, item.color)
+                      updateQuantity(cartItemKey(item), item.quantity - 1)
                     }
                     className="flex h-8 w-8 items-center justify-center border border-border text-muted transition-colors hover:text-white"
                   >
@@ -123,7 +130,7 @@ export default function CartPage() {
                   </span>
                   <button
                     onClick={() =>
-                      updateQuantity(item.productId, item.size, item.quantity + 1, item.color)
+                      updateQuantity(cartItemKey(item), item.quantity + 1)
                     }
                     className="flex h-8 w-8 items-center justify-center border border-border text-muted transition-colors hover:text-white"
                   >
@@ -132,12 +139,12 @@ export default function CartPage() {
                 </div>
 
                 <p className="font-mono text-sm text-white sm:w-20 sm:text-right">
-                  {formatPrice(item.price * item.quantity)}
+                  {formatPrice(unitPrice(item) * item.quantity)}
                 </p>
               </div>
 
               <button
-                onClick={() => removeItem(item.productId, item.size, item.color)}
+                onClick={() => removeItem(cartItemKey(item))}
                 className="hidden shrink-0 text-muted transition-colors hover:text-redline sm:block"
                 aria-label="Remove item"
               >
@@ -145,6 +152,7 @@ export default function CartPage() {
               </button>
             </div>
           ))}
+          <UpsellOffers layout="page" />
         </div>
 
         <div className="border border-border bg-obsidian p-6 sm:p-8 h-fit">

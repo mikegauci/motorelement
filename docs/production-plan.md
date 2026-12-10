@@ -29,8 +29,8 @@
 | Mobile hero image | ❌ Not done | Hero uses one desktop image (`/images/hero-img2.jpg`). |
 | Homepage mobile UX | ❌ Not audited in detail | Included in PR 11. |
 | Image enhancement on confirm | ❌ | PR 8. |
-| Upsell bundle (poster etc.) after add to cart | ❌ | PR 20. Poster/canvas types exist in `ProductType`, but there are no Printify variants for them yet. |
-| Upsell Motor Element tee | ❌ | PR 20. |
+| Upsell bundle (poster etc.) after add to cart | ✅ | PR 20: hoodie/mug/tee with the same design at 15% off, in the cart drawer and cart page. Poster/canvas still have no Printify product. |
+| Upsell Motor Element tee | ✅ | PR 20: $35 Classic Tee add-on (Black/White) with a placeholder wordmark print file. |
 | Customer's Corner | ❌ | PR 15. |
 | Text placement / background recommendations | ❌ | PR 21. |
 | Limited-offer products with preset backgrounds | ❌ | PR 22. |

@@ -30,6 +30,9 @@ export interface OrderItemCustomization {
   cornerImageLabel?: string;
   cornerPhotoRef?: string;
   cornerMockupUrl?: string;
+  lineKind?: "bundle" | "brand";
+  bundleDiscountPercent?: number;
+  listPrice?: number;
 }
 
 export interface OrderItem {

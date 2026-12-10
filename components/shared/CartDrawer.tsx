@@ -5,6 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { X, Minus, Plus, Trash2 } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
+import { UpsellOffers } from "@/components/shop/upsell/UpsellOffers";
+import { BUNDLE_LABEL, cartItemKey, isBundleApplied } from "@/lib/shop/upsells";
 import { Button } from "@/components/ui/Button";
 import {
   DOWNLOAD_ARTWORK_LABEL,
@@ -29,6 +31,7 @@ export function CartDrawer() {
     items,
     updateQuantity,
     removeItem,
+    unitPrice,
     totalItems,
     totalPrice,
     isOpen,
@@ -96,10 +99,11 @@ export function CartDrawer() {
               </Button>
             </div>
           ) : (
+            <>
             <ul className="divide-y divide-border">
               {items.map((item) => (
                 <li
-                  key={`${item.productId}-${item.size}-${item.color}`}
+                  key={cartItemKey(item)}
                   className="flex gap-4 p-4"
                 >
                   <div className="relative h-20 w-20 shrink-0 overflow-hidden bg-obsidian">
@@ -134,10 +138,15 @@ export function CartDrawer() {
                           {item.includeSourceFiles ? " · Source files" : ""}
                           {item.downloadArtwork ? " · Download" : ""}
                         </p>
+                        {isBundleApplied(item, items) && (
+                          <p className="mt-1 font-sub text-[10px] font-bold uppercase tracking-widest text-ignition">
+                            {BUNDLE_LABEL}
+                          </p>
+                        )}
                       </div>
                       <button
                         onClick={() =>
-                          removeItem(item.productId, item.size, item.color)
+                          removeItem(cartItemKey(item))
                         }
                         className="shrink-0 text-muted transition-colors hover:text-redline"
                         aria-label="Remove item"
@@ -150,12 +159,7 @@ export function CartDrawer() {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() =>
-                            updateQuantity(
-                              item.productId,
-                              item.size,
-                              item.quantity - 1,
-                              item.color
-                            )
+                            updateQuantity(cartItemKey(item), item.quantity - 1)
                           }
                           className="flex h-7 w-7 items-center justify-center border border-border text-muted transition-colors hover:text-white"
                           aria-label="Decrease quantity"
@@ -167,12 +171,7 @@ export function CartDrawer() {
                         </span>
                         <button
                           onClick={() =>
-                            updateQuantity(
-                              item.productId,
-                              item.size,
-                              item.quantity + 1,
-                              item.color
-                            )
+                            updateQuantity(cartItemKey(item), item.quantity + 1)
                           }
                           className="flex h-7 w-7 items-center justify-center border border-border text-muted transition-colors hover:text-white"
                           aria-label="Increase quantity"
@@ -181,13 +180,15 @@ export function CartDrawer() {
                         </button>
                       </div>
                       <p className="font-mono text-sm text-white">
-                        {formatPrice(item.price * item.quantity)}
+                        {formatPrice(unitPrice(item) * item.quantity)}
                       </p>
                     </div>
                   </div>
                 </li>
               ))}
             </ul>
+            {isOpen && <UpsellOffers layout="drawer" />}
+            </>
           )}
         </div>
 
