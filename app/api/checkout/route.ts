@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { createCheckoutSession } from "@/lib/stripe/helpers";
 import {
   CheckoutValidationError,
+  dropStockMessage,
   orderTotal,
   priceCheckoutItems,
 } from "@/lib/checkout/pricing";
+import { claimDropStock } from "@/lib/supabase/queries/drops";
+import { DROP_CHECKOUT_EXPIRY_MINUTES } from "@/lib/drops/phase";
 import {
   createPendingOrder,
   setOrderStripeSession,
@@ -67,6 +70,29 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 
+  if (lines.some((line) => line.drop?.stockCap != null)) {
+    const { data: overCap, error: claimError } = await claimDropStock(order.id);
+    if (!overCap || overCap.length > 0) {
+      await updateOrderStatus(order.id, "cancelled");
+      if (!overCap) {
+        console.error("[checkout] Drop stock claim failed:", claimError);
+        return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
+      }
+      const first = overCap[0];
+      const name =
+        lines.find((line) => line.product.id === first.productId)?.product.name ?? "This drop";
+      const left = Math.max(
+        0,
+        first.stockCap -
+          (first.taken -
+            lines
+              .filter((line) => line.product.id === first.productId)
+              .reduce((sum, line) => sum + line.order.quantity, 0))
+      );
+      return NextResponse.json({ error: dropStockMessage(name, left) }, { status: 409 });
+    }
+  }
+
   const origin = request.headers.get("origin") ?? new URL(request.url).origin;
 
   try {
@@ -74,6 +100,9 @@ export async function POST(request: Request) {
       orderId: order.id,
       lines,
       origin,
+      expiresInMinutes: lines.some((line) => line.drop)
+        ? DROP_CHECKOUT_EXPIRY_MINUTES
+        : undefined,
     });
 
     const { error: sessionError } = await setOrderStripeSession(order.id, session.id);

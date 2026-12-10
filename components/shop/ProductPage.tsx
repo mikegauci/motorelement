@@ -6,6 +6,9 @@ import Image from "next/image";
 import { ShoppingBag, Check, Eye, ArrowRight } from "lucide-react";
 import type { Product } from "@/types/product";
 import type { ProductOptions } from "@/types/productOptions";
+import type { ProductDrop } from "@/types/drop";
+import { useDropStatus } from "@/hooks/useDropStatus";
+import DropBadge, { dropBadgeText } from "./drops/DropBadge";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
 import { useCustomizer } from "./customizer/CustomizerContext";
@@ -64,10 +67,12 @@ export default function ProductPage({
   galleryImages = NO_GALLERY_IMAGES,
   children,
   renderActions,
+  drop = null,
 }: {
   product: Product;
   options: ProductOptions | null;
   galleryImages?: string[];
+  drop?: ProductDrop | null;
   children?: React.ReactNode;
   renderActions?: (context: ProductActionContext) => React.ReactNode;
 }) {
@@ -109,6 +114,15 @@ export default function ProductPage({
   );
 
   const isMug = product.type === "mug";
+  const dropStatus = useDropStatus(drop);
+  const dropBlocked = !!drop && dropStatus.phase !== "live";
+  const dropClosed = dropBlocked && dropStatus.phase !== null;
+  const dropBlockedLabel =
+    drop && dropStatus.phase && dropStatus.now !== null && dropBlocked
+      ? dropBadgeText(drop, dropStatus.phase, dropStatus.now, dropStatus.left)
+      : drop && dropBlocked
+        ? "Limited drop"
+        : null;
 
   useEffect(() => {
     setProductType(product.type);
@@ -608,7 +622,7 @@ export default function ProductPage({
   );
 
   function handlePrimaryAction() {
-    if (uploading) return;
+    if (uploading || dropBlocked) return;
     if (steps.missingTarget) {
       scrollToStep(steps.missingTarget);
       return;
@@ -758,6 +772,22 @@ export default function ProductPage({
           <h1 className="mt-2 font-heading text-display text-white">
             {product.name}
           </h1>
+
+          {drop && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <DropBadge
+                drop={drop}
+                phase={dropStatus.phase}
+                now={dropStatus.now}
+                left={dropStatus.left}
+              />
+              {drop.backgroundLabel && (
+                <span className="font-body text-xs text-muted">
+                  {drop.backgroundLabel} background, locked for this drop
+                </span>
+              )}
+            </div>
+          )}
 
           <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-heading text-4xl text-white">
@@ -929,7 +959,29 @@ export default function ProductPage({
             </StepSection>
           </div>
 
-          {children}
+          {dropClosed ? (
+            <div
+              data-testid="drop-closed"
+              className="mt-6 border border-border bg-obsidian p-6 text-center"
+            >
+              <p className="font-heading text-2xl uppercase text-white">
+                {dropStatus.phase === "upcoming"
+                  ? "Coming soon"
+                  : dropStatus.phase === "sold_out"
+                    ? "Sold out"
+                    : dropStatus.phase === "ended"
+                      ? "This drop has ended"
+                      : "Limited drop"}
+              </p>
+              <p className="mt-2 font-body text-sm text-muted">
+                {dropStatus.phase === "upcoming"
+                  ? "Customizing opens when the drop goes live."
+                  : "Thanks for the interest. Watch the homepage for the next limited drop."}
+              </p>
+            </div>
+          ) : (
+            children
+          )}
 
           {renderActions ? (
             <div className="mt-6 border-t border-border pt-8">
@@ -950,16 +1002,16 @@ export default function ProductPage({
               <button
                 type="button"
                 onClick={handlePrimaryAction}
-                disabled={uploading}
+                disabled={uploading || dropBlocked}
                 aria-describedby={steps.missingLabel ? "cta-hint" : undefined}
-                className={`flex w-full items-center justify-center gap-2 px-6 py-4 font-sub text-sm font-bold uppercase tracking-widest text-white transition-colors disabled:cursor-wait ${
+                className={`flex w-full items-center justify-center gap-2 px-6 py-4 font-sub text-sm font-bold uppercase tracking-widest text-white transition-colors ${dropBlocked ? "disabled:cursor-not-allowed disabled:opacity-60" : "disabled:cursor-wait"} ${
                   ctaReady || added || uploading
                     ? "bg-ignition hover:bg-ignition/90"
                     : "border border-ignition bg-ignition/15 hover:bg-ignition/25"
                 }`}
               >
                 {added ? <Check size={18} /> : ctaReady || uploading ? <ShoppingBag size={18} /> : <ArrowRight size={18} />}
-                {ctaLabel}
+                {dropBlockedLabel ?? ctaLabel}
               </button>
               {steps.missingLabel && (
                 <p id="cta-hint" className="mt-2 text-center font-body text-xs text-muted">
@@ -989,10 +1041,16 @@ export default function ProductPage({
               : "Ready to order"
           }
           actionLabel={
-            uploading ? "Saving…" : added ? "Added" : steps.missingLabel ? "Continue" : "Add to cart"
+            dropBlocked
+              ? dropStatus.phase === "upcoming"
+                ? "Coming soon"
+                : dropStatus.phase === "sold_out"
+                  ? "Sold out"
+                  : "Ended"
+              : uploading ? "Saving…" : added ? "Added" : steps.missingLabel ? "Continue" : "Add to cart"
           }
           ready={ctaReady}
-          busy={uploading}
+          busy={uploading || dropBlocked}
           onAction={handlePrimaryAction}
         />
       )}

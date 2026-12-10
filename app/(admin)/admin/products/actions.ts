@@ -23,6 +23,8 @@ import { syncProductFromPrintify, type SyncSummary } from "@/lib/printify/sync";
 import { buildPublicUrl } from "@/lib/supabase/storage";
 import { PRODUCT_IMAGES_BUCKET, productImagePathPrefix } from "@/lib/products/images";
 import { PRODUCT_TYPES, PRODUCT_VISIBILITIES, type Product } from "@/types/product";
+import { createDropFromProduct, getAdminDrop, saveDrop } from "@/lib/supabase/queries/drops";
+import { BACKGROUND_PRESETS } from "@/components/shop/customizer/constants";
 
 function revalidateCatalog(product?: Pick<Product, "id" | "slug">) {
   revalidatePath("/admin/products");
@@ -269,5 +271,91 @@ export const deletePrintAreaAction = adminAction(
     if (error) return fail(error);
     revalidatePath(`/admin/products/${productId}`);
     return ok(undefined, "Placement removed — Printify default applies");
+  }
+);
+
+const dropFields = {
+  availableFrom: z.iso.datetime({ offset: true, message: "Pick a start date and time." }),
+  availableUntil: z.iso.datetime({ offset: true, message: "Pick an end date and time." }),
+  stockCap: z
+    .string()
+    .trim()
+    .transform((value, ctx) => {
+      if (!value) return null;
+      const cap = Number(value);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 100000) {
+        ctx.addIssue({ code: "custom", message: "Whole number from 1, or leave empty." });
+        return z.NEVER;
+      }
+      return cap;
+    }),
+  backgroundUrl: z.string().trim().min(1, "Choose a background.").max(1000),
+  backgroundLabel: z.string().trim().max(80, "Keep it under 80 characters."),
+};
+
+function dropWindowError(input: { availableFrom: string; availableUntil: string }) {
+  return Date.parse(input.availableUntil) > Date.parse(input.availableFrom)
+    ? null
+    : fail("The drop must end after it starts.", { availableUntil: ["End after the start."] });
+}
+
+function isAllowedDropBackground(url: string, productId: string | null) {
+  if (BACKGROUND_PRESETS.some((preset) => preset.src === url)) return true;
+  if (!productId) return false;
+  const prefix = buildPublicUrl(PRODUCT_IMAGES_BUCKET, productImagePathPrefix(productId));
+  return url.startsWith(prefix) && !url.includes("..");
+}
+
+function presetLabel(url: string) {
+  return BACKGROUND_PRESETS.find((preset) => preset.src === url)?.name ?? "";
+}
+
+export const createDropAction = adminFormAction(
+  z.object({ sourceId: z.uuid(), name: nameSchema, slug: slugSchema, ...dropFields }),
+  async ({ sourceId, ...input }) => {
+    const windowError = dropWindowError(input);
+    if (windowError) return windowError;
+    if (!isAllowedDropBackground(input.backgroundUrl, null)) {
+      return fail("Choose one of the presets.", { backgroundUrl: ["Choose a preset."] });
+    }
+    const { data: source, error: sourceError } = await getProductForAdmin(sourceId);
+    if (sourceError || !source) return fail(sourceError ?? "Product not found.");
+    const { data: existing } = await getAdminDrop(sourceId);
+    if (existing) return fail("This product is already a drop. Create drops from a regular product.");
+
+    const { data: product, error } = await createDropFromProduct({
+      source,
+      ...input,
+      backgroundLabel: input.backgroundLabel || presetLabel(input.backgroundUrl),
+    });
+    if (error || !product) {
+      return fail(
+        error ?? "Could not create the drop.",
+        error?.includes("slug") ? { slug: [error] } : undefined
+      );
+    }
+    revalidateCatalog(product);
+    return ok({ id: product.id }, `${product.name} created as a hidden, inactive drop`);
+  }
+);
+
+export const saveDropAction = adminFormAction(
+  z.object({ productId: z.uuid(), ...dropFields }),
+  async (input) => {
+    const windowError = dropWindowError(input);
+    if (windowError) return windowError;
+    if (!isAllowedDropBackground(input.backgroundUrl, input.productId)) {
+      return fail("Choose a preset or upload a background.", {
+        backgroundUrl: ["Choose a preset or upload a background."],
+      });
+    }
+    const { data, error } = await saveDrop({
+      ...input,
+      backgroundLabel: input.backgroundLabel || presetLabel(input.backgroundUrl),
+    });
+    if (error || !data) return fail(error ?? "Drop not found.");
+    const { data: product } = await getProductForAdmin(input.productId);
+    revalidateCatalog(product ?? undefined);
+    return ok(undefined, "Drop saved");
   }
 );

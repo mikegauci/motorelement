@@ -19,6 +19,7 @@ import { recordCheckoutConsent } from "@/lib/customers/consent";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
+import { findDropViolations } from "@/lib/drops/verifyPaidOrder";
 import type { OrderShippingAddress } from "@/types/order";
 
 export const runtime = "nodejs";
@@ -155,6 +156,38 @@ async function handleSessionPaid(
     },
     stripeEventId: event.id,
   });
+
+  if (updated) {
+    const violations = await findDropViolations(order);
+    if (violations.length > 0) {
+      const { error: holdError } = await transitionOrderStatus(
+        order.id,
+        ["paid"],
+        "fulfillment_failed"
+      );
+      if (holdError) throw new Error(`Drop hold failed: ${holdError}`);
+      await addOrderEvent({
+        orderId: order.id,
+        type: "drop_limit_exceeded",
+        message: "Paid limited-drop order held: outside the drop window or over the stock cap",
+        data: { violations },
+        stripeEventId: event.id,
+      });
+      await sendAdminAlert({
+        subject: `Limited drop order ${order.id} held for review`,
+        orderId: order.id,
+        lines: [
+          ...violations.map(
+            (violation) => [violation.reason, violation.detail] as [string, string]
+          ),
+          ["Customer", email],
+          ["Next step", "Refund in Stripe, or retry fulfilment from the order page."],
+        ],
+      });
+      console.warn("[stripe-webhook] drop order held:", order.id, violations);
+      return;
+    }
+  }
 
   const outcome = await fulfillOrder(
     {

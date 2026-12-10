@@ -12,17 +12,21 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { ProductActiveToggle } from "@/components/admin/products/ProductActiveToggle";
 import { formatCents } from "@/components/admin/products/format";
+import { getAdminDropProductIds } from "@/lib/supabase/queries/drops";
 
 const PATHNAME = "/admin/products";
 
-const columns: Column<Product>[] = [
+const buildColumns = (dropIds: Set<string>): Column<Product>[] => [
   {
     key: "name",
     header: "Name",
     sortKey: "name",
     cell: (product) => (
       <Link href={`${PATHNAME}/${product.id}`} className="text-white hover:text-ignition">
-        {product.name}
+        <span className="flex items-center gap-2">
+          {product.name}
+          {dropIds.has(product.id) && <StatusBadge tone="warning">Limited</StatusBadge>}
+        </span>
         <span className="block font-mono text-xs text-muted">/{product.slug}</span>
       </Link>
     ),
@@ -103,6 +107,9 @@ export default async function AdminProductsPage({
     },
   });
   const { data, error } = await listProducts(params);
+  const { data: dropIds } = await getAdminDropProductIds(
+    (data?.rows ?? []).map((product) => product.id)
+  );
 
   return (
     <AdminPage
@@ -142,7 +149,7 @@ export default async function AdminProductsPage({
       {data && (
         <>
           <DataTable
-            columns={columns}
+            columns={buildColumns(dropIds ?? new Set())}
             rows={data.rows}
             rowKey={(product) => product.id}
             pathname={PATHNAME}

@@ -33,6 +33,8 @@ export interface OrderItemCustomization {
   lineKind?: "bundle" | "brand";
   bundleDiscountPercent?: number;
   listPrice?: number;
+  dropBackgroundUrl?: string;
+  dropBackgroundLabel?: string;
 }
 
 export interface OrderItem {

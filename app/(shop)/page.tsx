@@ -11,6 +11,8 @@ import { PRIMARY_BUILD_SLUG } from "@/components/shop/homeCta";
 import { getGalleryBuilds } from "@/lib/shop/galleryBuilds";
 import { getProductBySlug } from "@/lib/supabase/queries/products";
 import { siteUrl } from "@/lib/email/layout";
+import { getStorefrontDrops } from "@/lib/supabase/queries/drops";
+import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
 
 const HOME_TITLE = "Custom Car T-Shirts & Apparel From Your Photo | Motor Element";
 const HOME_DESCRIPTION =
@@ -38,14 +40,16 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function HomePage() {
-  const [builds, { data: tee }] = await Promise.all([
+  const [builds, { data: tee }, { data: drops }] = await Promise.all([
     getGalleryBuilds(),
     getProductBySlug(PRIMARY_BUILD_SLUG),
+    getStorefrontDrops(),
   ]);
 
   return (
     <>
       <HeroSection />
+      <LimitedDropsGrid drops={drops ?? []} variant="home" />
       <GallerySection builds={builds} />
       <HowItWorksSection />
       <TrustStrip />
