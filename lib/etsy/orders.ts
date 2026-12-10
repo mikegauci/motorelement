@@ -116,7 +116,8 @@ async function studioOrdersFor(receiptIds: string[]): Promise<Map<string, string
   const { data, error } = await requireServiceClient()
     .from("orders")
     .select("id, external_order_id")
-    .in("external_order_id", receiptIds);
+    .in("external_order_id", receiptIds)
+    .neq("status", "cancelled");
   if (error) throw new Error(error.message);
   return new Map(
     (data ?? []).map((row: { id: string; external_order_id: string }) => [row.external_order_id, row.id])
