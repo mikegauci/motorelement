@@ -11,6 +11,8 @@ import {
   buildPrintFileBlobs,
 } from "@/components/shop/customizer/printFiles";
 import type { ProductActionContext } from "@/components/shop/ProductPage";
+import EtsyOrderPicker from "@/components/admin/studio/EtsyOrderPicker";
+import type { EtsyOrder } from "@/lib/etsy/orders";
 
 type ExportedFile = { filename: string; url: string };
 
@@ -104,6 +106,7 @@ export default function StudioActions({
   ready,
   printSources,
   buildThumbnail,
+  selectOptionsByTitle,
 }: ProductActionContext) {
   const { artworkHasExtras } = useCustomizer();
   const [etsyOrderNumber, setEtsyOrderNumber] = useState("");
@@ -119,6 +122,34 @@ export default function StudioActions({
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderResult, setOrderResult] = useState<OrderResult | null>(null);
+  const [importNote, setImportNote] = useState<string | null>(null);
+
+  function handleImportEtsyOrder(order: EtsyOrder) {
+    setEtsyOrderNumber(order.receiptId);
+    setShipping({ ...EMPTY_SHIPPING, ...order.shipping, country: order.shipping.country || "US" });
+    setEmail(order.email);
+    const item = order.items[0];
+    setQuantity(Math.min(20, Math.max(1, item?.quantity ?? 1)));
+    const noteLines = order.items.map((it) => {
+      const variant = it.variations.map((v) => v.value).join(" / ");
+      const personal = it.personalization ? ` · Personalisation: "${it.personalization}"` : "";
+      return `${it.quantity} × ${it.title}${variant ? ` · ${variant}` : ""}${personal}`;
+    });
+    if (order.buyerMessage) noteLines.push(`Buyer note: ${order.buyerMessage}`);
+    setNotes(noteLines.join("\n").slice(0, 1000));
+    const tokens = (item?.variations ?? []).flatMap((v) => [v.value, ...v.value.split(/[\/,]/)]);
+    const matched = selectOptionsByTitle(tokens);
+    const missing = [
+      !matched.color && "colour",
+      !matched.size && "size",
+    ].filter(Boolean);
+    const extraItems = order.items.length > 1 ? ` This order has ${order.items.length} items; only the first is prefilled.` : "";
+    setImportNote(
+      `Filled from Etsy #${order.receiptId}.${missing.length ? ` Check the ${missing.join(" and ")}: no exact match for "${item?.variations.map((v) => v.value).join(" / ") || "no variation"}".` : ""}${extraItems} Etsy doesn't share phone numbers.`
+    );
+    setOrderResult(null);
+    setOrderError(null);
+  }
 
   async function handleExport() {
     const files = buildPrintFileBlobs(printSources);
@@ -211,6 +242,11 @@ export default function StudioActions({
 
   return (
     <div className="space-y-10">
+      <div className="space-y-2">
+        <EtsyOrderPicker onPick={handleImportEtsyOrder} />
+        {importNote && <p className={styles.hint}>{importNote}</p>}
+      </div>
+
       <div className="flex flex-col gap-1.5">
         <label className={styles.label} htmlFor="studio-etsy-order">
           Etsy order #
@@ -325,7 +361,7 @@ export default function StudioActions({
           <textarea
             id="studio-notes"
             className={styles.textarea}
-            rows={2}
+            rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
