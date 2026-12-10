@@ -5,7 +5,8 @@ export type GenerationKind =
   | "car_tweak"
   | "background_text"
   | "background_image"
-  | "background_tweak";
+  | "background_tweak"
+  | "car_tags";
 
 type GenerationJobStatus = "queued" | "completed" | "failed" | "cancelled";
 
@@ -14,6 +15,7 @@ export const FAL_PRICE_USD: Record<string, number> = {
   "fal-ai/nano-banana-2/edit": 0.08,
   "fal-ai/nano-banana-2": 0.08,
   "fal-ai/gemini-3-pro-image-preview/edit": 0.15,
+  "openrouter/router/vision": 0.0005,
 };
 
 export const GENERATION_KIND_LABELS: Record<GenerationKind, string> = {
@@ -22,6 +24,7 @@ export const GENERATION_KIND_LABELS: Record<GenerationKind, string> = {
   background_text: "Background (text)",
   background_image: "Background (photo)",
   background_tweak: "Background tweak",
+  car_tags: "Car tagging",
 };
 
 export async function recordGenerationJob(job: {
@@ -29,6 +32,8 @@ export async function recordGenerationJob(job: {
   endpointId: string;
   kind: GenerationKind;
   admin: boolean;
+  costUsd?: number;
+  status?: GenerationJobStatus;
 }) {
   if (!job.requestId) return;
   try {
@@ -39,7 +44,10 @@ export async function recordGenerationJob(job: {
         endpoint_id: job.endpointId,
         kind: job.kind,
         admin: job.admin,
-        est_cost_usd: FAL_PRICE_USD[job.endpointId] ?? 0,
+        est_cost_usd: job.costUsd ?? FAL_PRICE_USD[job.endpointId] ?? 0,
+        ...(job.status && job.status !== "queued"
+          ? { status: job.status, finished_at: new Date().toISOString() }
+          : {}),
       });
     if (error) console.error("[generation-jobs] insert failed:", error.message);
   } catch (error) {

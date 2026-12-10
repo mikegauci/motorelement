@@ -1,7 +1,7 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Image from 'next/image'
 import type { SavedCustomBackground } from './types'
 import { BACKGROUND_PRESETS, CUSTOM_BACKGROUND_NEW, NO_BACKGROUND_PRESET_URL } from './constants'
@@ -9,6 +9,7 @@ import styles from './styles'
 import ImageUploadZone from './parts/ImageUploadZone'
 import ImageLightbox from './parts/ImageLightbox'
 import CollapsibleTweak from './parts/CollapsibleTweak'
+import { joinNames } from '@/lib/shop/recommendations'
 
 interface BackgroundPresetsProps {
   selectedPresetId: string | null
@@ -39,6 +40,7 @@ interface BackgroundPresetsProps {
   // Reset custom panel state callback
   onResetCustomPanel: () => void
   onRemoveCustomImage: () => void
+  recommendedPresetIds?: string[]
 }
 
 export default function BackgroundPresets({
@@ -67,6 +69,7 @@ export default function BackgroundPresets({
   onRunBackgroundTweak,
   onResetCustomPanel,
   onRemoveCustomImage,
+  recommendedPresetIds = [],
 }: BackgroundPresetsProps) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [showAllPresets, setShowAllPresets] = useState(false)
@@ -80,9 +83,22 @@ export default function BackgroundPresets({
     return () => mq.removeEventListener('change', handler)
   }, [])
 
+  const recommendedKey = recommendedPresetIds.join(',')
+  const { orderedPresets, recommendedNames } = useMemo(() => {
+    const ids = recommendedKey ? recommendedKey.split(',') : []
+    const recommended = ids
+      .map((id) => BACKGROUND_PRESETS.find((p) => p.id === id))
+      .filter((p): p is (typeof BACKGROUND_PRESETS)[number] => !!p)
+    return {
+      orderedPresets: [...recommended, ...BACKGROUND_PRESETS.filter((p) => !ids.includes(p.id))],
+      recommendedNames: recommended.map((p) => p.name),
+    }
+  }, [recommendedKey])
+  const recommendedSet = new Set(recommendedPresetIds)
+
   const presetLimit = isMobile ? 9 : 7
-  const visiblePresets = showAllPresets ? BACKGROUND_PRESETS : BACKGROUND_PRESETS.slice(0, presetLimit)
-  const hasMore = BACKGROUND_PRESETS.length > presetLimit
+  const visiblePresets = showAllPresets ? orderedPresets : orderedPresets.slice(0, presetLimit)
+  const hasMore = orderedPresets.length > presetLimit
 
   return (
     <section
@@ -93,6 +109,11 @@ export default function BackgroundPresets({
       <p className={styles.presetSectionIntro}>
         Choose a background preset or stay transparent.
       </p>
+      {recommendedNames.length > 0 && (
+        <p className={styles.presetRecommendation} data-testid="preset-recommendation">
+          {joinNames(recommendedNames)} {recommendedNames.length === 1 ? 'suits' : 'suit'} this build
+        </p>
+      )}
       {customBackgroundGenerating && (
         <div className={styles.backgroundProgress}>
           <div className={styles.spinner} />
@@ -133,6 +154,9 @@ export default function BackgroundPresets({
           >
             <span className={styles.presetThumbWrap}>
               <Image src={p.src} alt={p.name} width={210} height={210} className={styles.presetThumb} loading={i < 4 ? 'eager' : 'lazy'} />
+              {recommendedSet.has(p.id) && (
+                <span className={styles.presetRecommendedBadge}>Suits this build</span>
+              )}
             </span>
             <span className={styles.presetOptionCaption}>{p.name}</span>
           </button>

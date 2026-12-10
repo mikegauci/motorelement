@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { buildPublicUrl, requireServiceClient } from "@/lib/supabase/storage";
 import type { ListParams, ListResult } from "@/lib/admin/list";
+import { parseCarTags, type CarTags } from "@/lib/shop/recommendations";
 
 export type GenerationKind = "car" | "background";
 
@@ -25,6 +26,7 @@ export interface Generation {
   imageUrl: string;
   bytes: number;
   model: string | null;
+  tags: CarTags | null;
   createdAt: string;
   orders: GenerationOrderLink[];
 }
@@ -36,6 +38,7 @@ type GenerationRow = {
   storage_path: string;
   bytes: number;
   metadata: unknown;
+  tags?: unknown;
   created_at: string;
   order_items?: { id: string; order_id: string; orders: { status: string } | null }[];
 };
@@ -53,6 +56,7 @@ function toGeneration(kind: GenerationKind, row: GenerationRow): Generation {
     imageUrl: buildPublicUrl(GENERATION_BUCKETS[kind].bucket, row.storage_path),
     bytes: row.bytes,
     model: modelFrom(row.metadata),
+    tags: parseCarTags(row.tags),
     createdAt: row.created_at,
     orders: (row.order_items ?? []).map((item) => ({
       itemId: item.id,
@@ -90,7 +94,7 @@ export async function listGenerations(
       : "order_items(id, order_id, orders(status))";
   let query = supabase
     .from("generated_car_images")
-    .select(`id, storage_path, bytes, metadata, created_at, ${embed}`, { count: "exact" });
+    .select(`id, storage_path, bytes, metadata, tags, created_at, ${embed}`, { count: "exact" });
   if (ordered === "no") query = query.is("order_items", null);
 
   const { data, error, count } = await query

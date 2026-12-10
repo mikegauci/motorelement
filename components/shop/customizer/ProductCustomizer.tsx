@@ -44,6 +44,8 @@ import WhiteGapEraser from './WhiteGapEraser'
 
 import { useCustomizer } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
+import { useCarTags } from '@/hooks/useCarTags'
+import { rankPresetIds, textDefaultsFor } from '@/lib/shop/recommendations'
 import { useCarGeneration } from '@/hooks/useCarGeneration'
 import { useBackgroundGeneration } from '@/hooks/useBackgroundGeneration'
 import { useCompositeCanvas } from '@/hooks/useCompositeCanvas'
@@ -73,6 +75,7 @@ export default function ProductCustomizer() {
     mockupBaseNaturalWidth,
     mockupBaseNaturalHeight,
     selectedColorTitle,
+    selectedColorHex,
     selectedSizeTitle,
     downloadArtworkEnabled,
     setDownloadArtworkEnabled,
@@ -96,6 +99,7 @@ export default function ProductCustomizer() {
     customersCornerOptIn,
     setCustomersCornerOptIn,
     setCarGenerating,
+    carGenerationId,
     tshirtBaseImage,
     setMockupTextDragStart,
   } = useCustomizer()
@@ -145,7 +149,23 @@ export default function ProductCustomizer() {
   const availableFontOptions = customFontOptions.length > 0 ? customFontOptions : TEXT_FONTS
 
   // ---- Hooks ----
-  const textLayerHook = useTextLayers(availableFontOptions)
+  const textSide = textPlacement === 'opposite'
+    ? (artworkSide === 'front' ? 'back' : 'front')
+    : artworkSide
+  const textDefaults = useMemo(
+    () => textDefaultsFor({
+      garmentColorHex: selectedColorHex,
+      textOnArtworkSide: textPlacement === 'same',
+      textSide,
+    }),
+    [selectedColorHex, textPlacement, textSide]
+  )
+  const textLayerHook = useTextLayers(availableFontOptions, textDefaults)
+  const carTags = useCarTags(carGenerationId)
+  const recommendedPresetIds = useMemo(
+    () => rankPresetIds(BACKGROUND_PRESETS.map((p) => p.id), carTags),
+    [carTags]
+  )
 
   const carGen = useCarGeneration({
     carImageDataUrl, customerNotes,
@@ -357,12 +377,9 @@ export default function ProductCustomizer() {
   function getPrintZoneCornerPosition(corner: PrintZoneCorner) {
     const width = 2048
     const height = width + Math.ceil(width * 0.22)
-    const side = textPlacement === 'opposite'
-      ? (artworkSide === 'front' ? 'back' : 'front')
-      : artworkSide
     return getPrintZoneCornerTextPosition(width, height, corner, {
       productType,
-      side,
+      side: textSide,
       placement: mockupPlacement,
       mockupBaseNaturalWidth,
       mockupBaseNaturalHeight,
@@ -956,6 +973,7 @@ export default function ProductCustomizer() {
             <div className={styles.results}>
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
+                recommendedPresetIds={recommendedPresetIds}
                 savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
                 backgroundControlsLocked={backgroundControlsLocked}
                 customBackgroundGenerating={bgGen.customBackgroundGenerating}
@@ -1055,6 +1073,7 @@ export default function ProductCustomizer() {
             <div className={styles.results}>
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
+                recommendedPresetIds={recommendedPresetIds}
                 savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
                 backgroundControlsLocked={backgroundControlsLocked}
                 customBackgroundGenerating={bgGen.customBackgroundGenerating}
