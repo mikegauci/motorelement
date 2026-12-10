@@ -49,6 +49,7 @@ export interface ProductActionContext {
   ready: boolean;
   printSources: PrintFileSources;
   buildThumbnail: () => Promise<Blob> | null;
+  selectOptionsByTitle: (titles: string[]) => { color: string | null; size: string | null };
 }
 
 const NO_GALLERY_IMAGES: string[] = [];
@@ -140,6 +141,21 @@ export default function ProductPage({
   const selectedColorObj = data?.colors.find((c) => c.id === selectedColor);
 
   const selectedSizeObj = data?.sizes.find((s) => s.id === selectedSize);
+
+  const selectOptionsByTitle = useCallback(
+    (titles: string[]) => {
+      const wanted = titles.map((t) => t.trim().toLowerCase()).filter(Boolean);
+      const color = data?.colors.find((c) => wanted.includes(c.title.trim().toLowerCase())) ?? null;
+      const size = data?.sizes.find((s) => wanted.includes(s.title.trim().toLowerCase())) ?? null;
+      if (color) {
+        setSelectedColor(color.id);
+        setGalleryIndex(null);
+      }
+      if (size) setSelectedSize(size.id);
+      return { color: color?.title ?? null, size: size?.title ?? null };
+    },
+    [data]
+  );
   const displayPrice = selectedVariant?.price ?? product.basePrice;
   const hasGeneratedImage = Boolean(artworkUrl);
   const generationRunning = generationStatus === "running";
@@ -926,6 +942,7 @@ export default function ProductPage({
                 ready: !!selectedVariant && !!artworkUrl && !generationRunning && !isDesignerMode,
                 printSources: currentPrintSources(),
                 buildThumbnail,
+                selectOptionsByTitle,
               })}
             </div>
           ) : (
