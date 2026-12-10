@@ -243,6 +243,8 @@ export type Database = {
           id: string
           metadata: Json
           storage_path: string
+          tagged_at: string | null
+          tags: Json | null
         }
         Insert: {
           bytes?: number
@@ -251,6 +253,8 @@ export type Database = {
           id?: string
           metadata?: Json
           storage_path: string
+          tagged_at?: string | null
+          tags?: Json | null
         }
         Update: {
           bytes?: number
@@ -259,6 +263,8 @@ export type Database = {
           id?: string
           metadata?: Json
           storage_path?: string
+          tagged_at?: string | null
+          tags?: Json | null
         }
         Relationships: []
       }

@@ -12,6 +12,7 @@ import {
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { Pagination } from "@/components/admin/ui/Pagination";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { CAR_ERA_LABELS, CAR_ORIGIN_LABELS } from "@/lib/shop/recommendations";
 
 const PATHNAME = "/admin/generations";
 
@@ -60,6 +61,12 @@ function GenerationTile({ generation }: { generation: Generation }) {
         <p className="truncate font-body text-xs text-white" title={generation.model ?? undefined}>
           {shortModel(generation.model)} · {formatBytes(generation.bytes)}
         </p>
+        {generation.tags && (
+          <p className="font-body text-xs text-muted">
+            {CAR_ORIGIN_LABELS[generation.tags.origin]} · {CAR_ERA_LABELS[generation.tags.era]}
+            {generation.tags.bodyColor ? ` · ${generation.tags.bodyColor}` : ""}
+          </p>
+        )}
         {generation.orders.length > 0 ? (
           <ul className="flex flex-wrap gap-1.5">
             {generation.orders.map((order) => (

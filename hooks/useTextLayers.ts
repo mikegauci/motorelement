@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import type { TextLayer, FontOption } from '@/components/shop/customizer/types'
 import {
   createTextLayer,
@@ -8,12 +8,40 @@ import {
   clampTextFontSizePct,
   getLayerId,
 } from '@/components/shop/customizer/helpers'
+import type { TextDefaults } from '@/lib/shop/recommendations'
 
-export function useTextLayers(availableFontOptions: FontOption[]) {
+function matchesDefaults(layer: TextLayer, defaults: TextDefaults) {
+  return layer.color === defaults.color && layer.shadow === defaults.shadow
+}
+
+export function useTextLayers(availableFontOptions: FontOption[], defaults: TextDefaults) {
   const [textLayers, setTextLayers] = useState<TextLayer[]>([])
   const [selectedTextLayerId, setSelectedTextLayerId] = useState<string | null>(null)
   const textLayersRef = useRef<TextLayer[]>([])
   textLayersRef.current = textLayers
+  const defaultsRef = useRef(defaults)
+
+  useEffect(() => {
+    const previous = defaultsRef.current
+    defaultsRef.current = defaults
+    if (
+      previous.color === defaults.color &&
+      previous.shadow === defaults.shadow &&
+      previous.yPct === defaults.yPct
+    ) return
+    setTextLayers((prev) =>
+      prev.map((layer, index) => {
+        let next = layer
+        if (matchesDefaults(layer, previous)) {
+          next = { ...next, color: defaults.color, shadow: defaults.shadow }
+        }
+        if (index === 0 && layer.yPct === previous.yPct && layer.printZoneCorner === null) {
+          next = { ...next, yPct: defaults.yPct }
+        }
+        return next
+      })
+    )
+  }, [defaults])
 
   const selectedTextLayer = useMemo(
     () => textLayers.find((l) => l.id === selectedTextLayerId) ?? null,
@@ -24,6 +52,9 @@ export function useTextLayers(availableFontOptions: FontOption[]) {
     const id = getLayerId()
     const sourceLayer = selectedTextLayer ?? textLayersRef.current[textLayersRef.current.length - 1]
     const layer = createTextLayer(id, availableFontOptions[0]?.value || 'Arial')
+    layer.color = defaultsRef.current.color
+    layer.shadow = defaultsRef.current.shadow
+    layer.yPct = defaultsRef.current.yPct
     if (sourceLayer) {
       layer.fontSizePct = sourceLayer.fontSizePct
       layer.yPct = clampTextPct(sourceLayer.yPct + 0.1)
