@@ -68,6 +68,18 @@ export async function cancelPrintifyOrder(
   return { status: order?.status ?? null };
 }
 
+export async function getPrintifyProductBlueprint(
+  productId: string
+): Promise<{ blueprintId: number; printProviderId: number }> {
+  const product = await printifyFetch<{ blueprint_id: number; print_provider_id: number }>(
+    shopPath(`/products/${productId}.json`)
+  );
+  if (!product.blueprint_id || !product.print_provider_id) {
+    throw new Error(`Printify product ${productId} has no blueprint or print provider`);
+  }
+  return { blueprintId: product.blueprint_id, printProviderId: product.print_provider_id };
+}
+
 export async function createPrintifyOrder({
   externalId,
   lineItems,

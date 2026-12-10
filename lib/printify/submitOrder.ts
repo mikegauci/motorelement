@@ -2,6 +2,7 @@ import { getFulfillmentPrintAreas } from "@/lib/supabase/queries/catalog";
 import type { Order, OrderItem, OrderShippingAddress } from "@/types/order";
 import {
   createPrintifyOrder,
+  getPrintifyProductBlueprint,
   type PrintifyAddress,
   type PrintifyLineItem,
 } from "./helpers";
@@ -43,14 +44,18 @@ function toPrintifyAddress(
 }
 
 async function toPrintifyLineItem(item: OrderItem): Promise<PrintifyLineItem> {
-  const { data: placements, error } = await getFulfillmentPrintAreas(item.productId);
+  const [{ data: placements, error }, blueprint] = await Promise.all([
+    getFulfillmentPrintAreas(item.productId),
+    getPrintifyProductBlueprint(item.printifyProductId!),
+  ]);
   if (error) throw new Error(`Print areas unavailable: ${error}`);
   const primarySide: "front" | "back" = item.frontArtworkUrl ? "front" : "back";
   const secondarySide: "front" | "back" | null =
     primarySide === "front" && item.backArtworkUrl ? "back" : null;
 
   return {
-    product_id: item.printifyProductId!,
+    blueprint_id: blueprint.blueprintId,
+    print_provider_id: blueprint.printProviderId,
     variant_id: item.printifyVariantId!,
     quantity: item.quantity,
     print_areas: buildPrintAreas({
