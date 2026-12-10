@@ -10,6 +10,9 @@ import type { Product } from "@/types/product";
 import type { OrderItemCustomization } from "@/types/order";
 import { isCornerPhotoRef } from "@/lib/shop/customersCorner";
 import { carImageExists } from "@/lib/supabase/queries/generations";
+import { getDropStock, getDropsByProductIds } from "@/lib/supabase/queries/drops";
+import { dropPhase } from "@/lib/drops/phase";
+import type { ProductDrop } from "@/types/drop";
 import {
   BRAND_TEE_PRICE_CENTS,
   BRAND_TEE_PRODUCT_SLUG,
@@ -64,6 +67,7 @@ interface CheckoutItemInput {
 export interface PricedLine {
   product: Product;
   order: PendingOrderItemInput;
+  drop?: ProductDrop;
 }
 
 interface DraftLine extends PricedLine {
@@ -167,6 +171,16 @@ export async function priceCheckoutItems(
   }
 
   const productCache = new Map<string, Promise<Product | null>>();
+  const requestedIds = Array.from(
+    new Set(
+      (rawItems as CheckoutItemInput[])
+        .map((item) => item?.productId)
+        .filter((id): id is string => typeof id === "string" && UUID_PATTERN.test(id))
+    )
+  );
+  const { data: drops, error: dropsError } = await getDropsByProductIds(requestedIds);
+  if (!drops) throw new Error(`Drop lookup failed: ${dropsError}`);
+  const now = Date.now();
 
   const drafts = await Promise.all(
     (rawItems as CheckoutItemInput[]).map(async (item): Promise<DraftLine> => {
@@ -200,7 +214,13 @@ export async function priceCheckoutItems(
       }
       const printifyProductId = variant.printifyProductId;
       const printifyVariantId = variant.printifyVariantId;
-      const lineKind = lineKindOf(item.kind);
+      const drop = drops.get(product.id);
+      if (drop && !allowNonPublic) {
+        const phase = dropPhase(drop, now);
+        if (phase === "upcoming") fail(`${product.name} has not dropped yet`);
+        if (phase === "ended") fail(`${product.name} has ended`);
+      }
+      const lineKind = drop && item.kind === "bundle" ? undefined : lineKindOf(item.kind);
 
       if (lineKind === "brand") {
         return priceBrandTee(item, product, size, color, {
@@ -261,6 +281,7 @@ export async function priceCheckoutItems(
           cornerImageUrl: optionalImageRef(designer.cornerImageUrl),
           cornerImageLabel: optionalText(designer.cornerImageLabel),
         });
+        if (drop) customization.backgroundUrl = drop.backgroundUrl;
       } else {
         frontArtworkUrl = optionalOwnUrl(item.artwork?.front, "front artwork") ?? null;
         backArtworkUrl = optionalOwnUrl(item.artwork?.back, "back artwork") ?? null;
@@ -296,8 +317,14 @@ export async function priceCheckoutItems(
         designerSourceFilesFeeCents(feeInput) +
         designerPriorityFeeCents(feeInput);
 
+      if (drop) {
+        customization.dropBackgroundUrl = drop.backgroundUrl;
+        customization.dropBackgroundLabel = drop.backgroundLabel || undefined;
+      }
+
       return {
         product,
+        ...(drop ? { drop } : {}),
         order: {
           productId: product.id,
           quantity: item.quantity,
@@ -317,7 +344,7 @@ export async function priceCheckoutItems(
           generatedCarImageId,
           customization: compact(customization),
         },
-        ...(lineKind === "bundle" && typeof item.bundleSourceRef === "string"
+        ...(lineKind === "bundle" && !drop && typeof item.bundleSourceRef === "string"
           ? { bundleSourceRef: item.bundleSourceRef }
           : {}),
       } satisfies DraftLine;
@@ -328,7 +355,36 @@ export async function priceCheckoutItems(
     fail("The Motor Element tee is an add-on. Add a custom item to your cart first.");
   }
 
+  if (!allowNonPublic) await assertDropStock(drafts);
+
   return drafts.map((line) => applyBundlePricing(line, drafts));
+}
+
+export function dropStockMessage(name: string, left: number): string {
+  return left <= 0 ? `${name} is sold out` : `Only ${left} of ${name} left`;
+}
+
+async function assertDropStock(lines: DraftLine[]): Promise<void> {
+  const wanted = new Map<string, { drop: ProductDrop; name: string; quantity: number }>();
+  for (const line of lines) {
+    if (!line.drop || line.drop.stockCap === null) continue;
+    const entry = wanted.get(line.drop.productId) ?? {
+      drop: line.drop,
+      name: line.product.name,
+      quantity: 0,
+    };
+    entry.quantity += line.order.quantity;
+    wanted.set(line.drop.productId, entry);
+  }
+  if (wanted.size === 0) return;
+
+  const entries = Array.from(wanted.values());
+  const { data: stock, error } = await getDropStock(entries.map((entry) => entry.drop));
+  if (!stock) throw new Error(`Drop stock lookup failed: ${error}`);
+  for (const entry of entries) {
+    const left = stock.get(entry.drop.productId)?.left ?? 0;
+    if (entry.quantity > left) fail(dropStockMessage(entry.name, left));
+  }
 }
 
 function applyBundlePricing(line: DraftLine, all: DraftLine[]): PricedLine {

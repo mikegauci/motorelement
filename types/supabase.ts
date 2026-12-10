@@ -658,6 +658,57 @@ export type Database = {
         }
         Relationships: []
       }
+      product_drops: {
+        Row: {
+          available_from: string
+          available_until: string
+          background_label: string
+          background_url: string
+          created_at: string
+          product_id: string
+          source_product_id: string | null
+          stock_cap: number | null
+          updated_at: string
+        }
+        Insert: {
+          available_from: string
+          available_until: string
+          background_label?: string
+          background_url: string
+          created_at?: string
+          product_id: string
+          source_product_id?: string | null
+          stock_cap?: number | null
+          updated_at?: string
+        }
+        Update: {
+          available_from?: string
+          available_until?: string
+          background_label?: string
+          background_url?: string
+          created_at?: string
+          product_id?: string
+          source_product_id?: string | null
+          stock_cap?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_drops_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_drops_source_product_id_fkey"
+            columns: ["source_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_images: {
         Row: {
           alt: string
@@ -1020,6 +1071,21 @@ export type Database = {
       anonymise_customer: {
         Args: { p_admin: string; p_customer_id: string }
         Returns: undefined
+      }
+      claim_drop_stock: {
+        Args: { p_order_id: string }
+        Returns: {
+          product_id: string
+          stock_cap: number
+          taken: number
+        }[]
+      }
+      drop_units_taken: {
+        Args: { p_include_pending?: boolean; p_product_ids: string[] }
+        Returns: {
+          product_id: string
+          taken: number
+        }[]
       }
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }

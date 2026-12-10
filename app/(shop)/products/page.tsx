@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getActiveProducts } from "@/lib/supabase/queries/products";
+import { getDropProductIds, getStorefrontDrops } from "@/lib/supabase/queries/drops";
+import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
 import type { Product, ProductType } from "@/types/product";
 
 const TYPE_LABELS: Record<ProductType, string> = {
@@ -16,11 +18,23 @@ function formatPrice(cents: number) {
 }
 
 export default async function ProductsPage() {
-  const { data: products } = await getActiveProducts();
+  const [{ data: allProducts }, { data: drops }, { data: dropIds }] = await Promise.all([
+    getActiveProducts(),
+    getStorefrontDrops(),
+    getDropProductIds(),
+  ]);
+  const products = allProducts?.filter((product) => !dropIds?.has(product.id)) ?? null;
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-24">
       <h1 className="font-heading text-display text-white">SHOP ALL</h1>
+
+      {!!drops?.length && (
+        <section className="mt-12" aria-label="Limited drops">
+          <h2 className="mb-6 font-heading text-3xl uppercase text-white">Limited drops</h2>
+          <LimitedDropsGrid drops={drops} />
+        </section>
+      )}
 
       <div className="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
         {products?.map((product: Product) => (

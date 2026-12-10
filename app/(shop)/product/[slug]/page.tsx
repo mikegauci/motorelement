@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import { getProductBySlug } from "@/lib/supabase/queries/products";
+import { getStorefrontDrop } from "@/lib/supabase/queries/drops";
 import { getStorefrontImages, getStorefrontVariants } from "@/lib/supabase/queries/catalog";
 import { buildProductOptions } from "@/lib/products/options";
 import { productMetaDescription, PRODUCT_RATING } from "@/lib/shop/productContent";
@@ -96,16 +97,21 @@ export default async function ProductDetailPage({
   const { data: product } = await getProductBySlug(params.slug);
   if (!product) notFound();
 
-  const [{ data: variants }, { data: images }] = await Promise.all([
+  const [{ data: variants }, { data: images }, { data: drop, error: dropError }] = await Promise.all([
     getStorefrontVariants(product.id),
     getStorefrontImages(product.id),
+    getStorefrontDrop(product.id),
   ]);
-  if (!variants || !images) noStore();
+  if (!variants || !images || dropError) noStore();
   const options = buildProductOptions(product, variants ?? []);
   const gallery = (images ?? []).map((image) => image.url);
 
   return (
-    <CustomizerProvider>
+    <CustomizerProvider
+      lockedBackground={
+        drop ? { src: drop.backgroundUrl, name: drop.backgroundLabel || "Drop" } : null
+      }
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -113,7 +119,7 @@ export default async function ProductDetailPage({
         }}
       />
       <div className="min-h-screen bg-void pb-24 lg:pb-0">
-        <ProductPage product={product} options={options} galleryImages={gallery}>
+        <ProductPage product={product} options={options} galleryImages={gallery} drop={drop}>
           <ProductCustomizer />
         </ProductPage>
         <ProductInfoAccordion type={product.type} />

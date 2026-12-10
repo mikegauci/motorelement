@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveProducts } from "@/lib/supabase/queries/products";
+import { getDropProductIds } from "@/lib/supabase/queries/drops";
 import { getStorefrontVariants, isPurchasable } from "@/lib/supabase/queries/catalog";
 import {
   BRAND_TEE_COLORS,
@@ -14,14 +15,19 @@ import type { UpsellCatalog, UpsellProduct } from "@/types/upsell";
 export const revalidate = 300;
 
 export async function GET() {
-  const { data: products, error } = await getActiveProducts();
-  if (!products) {
+  const [{ data: products, error }, { data: dropIds }] = await Promise.all([
+    getActiveProducts(),
+    getDropProductIds(),
+  ]);
+  if (!products || !dropIds) {
     console.error("[upsells] Products unavailable:", error);
     return NextResponse.json({ products: [], brandTee: null } satisfies UpsellCatalog);
   }
 
-  const candidates = products.filter((product) =>
-    (UPSELL_PRODUCT_TYPES as readonly string[]).includes(product.type)
+  const candidates = products.filter(
+    (product) =>
+      !dropIds.has(product.id) &&
+      (UPSELL_PRODUCT_TYPES as readonly string[]).includes(product.type)
   );
 
   const withVariants = await Promise.all(

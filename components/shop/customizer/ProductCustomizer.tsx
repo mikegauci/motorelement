@@ -31,6 +31,7 @@ import IllustrationChoice from './IllustrationChoice'
 import StepSection, { type StepState } from '@/components/shop/product/StepSection'
 import { MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
 import BackgroundPresets from './BackgroundPresets'
+import LockedBackgroundNote from './LockedBackgroundNote'
 import CompositeEditor from './CompositeEditor'
 import TextLayerEditor from './TextLayerEditor'
 import TextOverlayToggle from './TextOverlayToggle'
@@ -102,6 +103,7 @@ export default function ProductCustomizer() {
     carGenerationId,
     tshirtBaseImage,
     setMockupTextDragStart,
+    lockedBackground,
   } = useCustomizer()
 
   // ---- Vehicle input state (owned by this component) ----
@@ -161,7 +163,7 @@ export default function ProductCustomizer() {
     [selectedColorHex, textPlacement, textSide]
   )
   const textLayerHook = useTextLayers(availableFontOptions, textDefaults)
-  const carTags = useCarTags(carGenerationId)
+  const carTags = useCarTags(lockedBackground ? null : carGenerationId)
   const recommendedPresetIds = useMemo(
     () => rankPresetIds(BACKGROUND_PRESETS.map((p) => p.id), carTags),
     [carTags]
@@ -255,8 +257,20 @@ export default function ProductCustomizer() {
     return null
   }, [carGen.revisions, carGen.viewIndex])
 
-  const selectedPreset = BACKGROUND_PRESETS.find((p) => p.id === selectedPresetId)
+  const lockedPreset = useMemo(
+    () =>
+      lockedBackground
+        ? BACKGROUND_PRESETS.find((p) => p.src === lockedBackground.src) ?? {
+            id: 'drop-background',
+            name: lockedBackground.name,
+            src: lockedBackground.src,
+          }
+        : null,
+    [lockedBackground]
+  )
+  const selectedPreset = lockedPreset ?? BACKGROUND_PRESETS.find((p) => p.id === selectedPresetId)
   const isCustomSavedSelection =
+    !lockedPreset &&
     typeof selectedPresetId === 'string' &&
     selectedPresetId.startsWith(CUSTOM_BACKGROUND_PREFIX) &&
     selectedPresetId !== CUSTOM_BACKGROUND_NEW
@@ -953,7 +967,7 @@ export default function ProductCustomizer() {
                   )}
                 </div>
                 <div className={styles.nextHint}>
-                  <span className="font-bold text-lg">Choose a background below</span>
+                  <span className="font-bold text-lg">{lockedPreset ? 'Place your car on the drop background below' : 'Choose a background below'}</span>
                   <span aria-hidden className={styles.nextHintArrow}>↓</span>
                 </div>
               </div>
@@ -971,6 +985,9 @@ export default function ProductCustomizer() {
         >
           {isDesignerMode ? (
             <div className={styles.results}>
+              {lockedPreset ? (
+                <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
+              ) : (
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
                 recommendedPresetIds={recommendedPresetIds}
@@ -1010,6 +1027,7 @@ export default function ProductCustomizer() {
                   if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
                 }}
               />
+              )}
               <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
 
               {productType !== 'mug' && (
@@ -1071,6 +1089,9 @@ export default function ProductCustomizer() {
             </div>
           ) : hasTransparentRevision ? (
             <div className={styles.results}>
+              {lockedPreset ? (
+                <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
+              ) : (
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
                 recommendedPresetIds={recommendedPresetIds}
@@ -1110,6 +1131,7 @@ export default function ProductCustomizer() {
                   if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
                 }}
               />
+              )}
               <input ref={customBackgroundFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
 
               {transparentCarUrlForPreset && (

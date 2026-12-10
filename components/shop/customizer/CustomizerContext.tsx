@@ -78,13 +78,27 @@ interface CustomizerContextValue {
   mockupTextDragStart: MockupTextDragStart | null
   setMockupTextDragStart: (start: MockupTextDragStart | null) => void
   studio: boolean
+  lockedBackground: LockedBackground | null
+}
+
+interface LockedBackground {
+  src: string
+  name: string
 }
 
 export type MockupTextDragStart = (xPct: number, yPct: number) => ((dxPct: number, dyPct: number) => void) | null
 
 const CustomizerContext = createContext<CustomizerContextValue | null>(null)
 
-export function CustomizerProvider({ children, studio = false }: { children: ReactNode; studio?: boolean }) {
+export function CustomizerProvider({
+  children,
+  studio = false,
+  lockedBackground = null,
+}: {
+  children: ReactNode
+  studio?: boolean
+  lockedBackground?: LockedBackground | null
+}) {
   const [artworkUrl, setArtworkUrl] = useState<string | null>(null)
   const [compositeDataUrl, setCompositeDataUrl] = useState<string | null>(null)
   const [artworkOnlyDataUrl, setArtworkOnlyDataUrl] = useState<string | null>(null)
@@ -234,6 +248,7 @@ export function CustomizerProvider({ children, studio = false }: { children: Rea
         mockupTextDragStart,
         setMockupTextDragStart,
         studio,
+        lockedBackground,
       }}
     >
       {children}

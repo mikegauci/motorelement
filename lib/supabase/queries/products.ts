@@ -9,7 +9,7 @@ import type {
 } from "@/types/product";
 import type { QueryResult } from "./types";
 
-interface ProductRow {
+export interface ProductRow {
   id: string;
   slug: string;
   name: string;
@@ -24,7 +24,7 @@ interface ProductRow {
   printify_synced_at: string | null;
 }
 
-function toProduct(row: ProductRow): Product {
+export function toProduct(row: ProductRow): Product {
   return {
     id: row.id,
     slug: row.slug,

@@ -101,10 +101,12 @@ export async function createCheckoutSession({
   orderId,
   lines,
   origin,
+  expiresInMinutes,
 }: {
   orderId: string;
   lines: PricedLine[];
   origin: string;
+  expiresInMinutes?: number;
 }) {
   const stripe = getStripe();
 
@@ -118,6 +120,9 @@ export async function createCheckoutSession({
       success_url: `${origin}/order-confirmation?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/cart`,
       metadata: { orderId },
+      ...(expiresInMinutes && {
+        expires_at: Math.floor(Date.now() / 1000) + expiresInMinutes * 60,
+      }),
       payment_intent_data: { metadata: { orderId } },
     },
     { idempotencyKey: `checkout-${orderId}` }

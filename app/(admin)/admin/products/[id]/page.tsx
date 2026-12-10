@@ -18,6 +18,25 @@ import { ProductSyncButton } from "@/components/admin/products/ProductSyncButton
 import { VariantsEditor } from "@/components/admin/products/VariantsEditor";
 import { ProductImagesEditor } from "@/components/admin/products/ProductImagesEditor";
 import { PrintAreasEditor } from "@/components/admin/products/PrintAreasEditor";
+import { DropForm } from "@/components/admin/products/DropForm";
+import { getAdminDrop, getDropStock } from "@/lib/supabase/queries/drops";
+import { dropPhase } from "@/lib/drops/phase";
+import type { DropPhase } from "@/types/drop";
+
+const PHASE_LABELS: Record<DropPhase, string> = {
+  upcoming: "Upcoming",
+  live: "Live",
+  ended: "Ended",
+  sold_out: "Sold out",
+};
+
+function formatUtc(iso: string) {
+  return `${new Date(iso).toLocaleString("en-GB", {
+    timeZone: "UTC",
+    dateStyle: "medium",
+    timeStyle: "short",
+  })} UTC`;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -58,11 +77,28 @@ export default async function AdminProductEditorPage({
   const { data: product } = await getProductForAdmin(params.id);
   if (!product) notFound();
 
-  const [variants, images, printAreas] = await Promise.all([
+  const [variants, images, printAreas, dropResult] = await Promise.all([
     getAdminVariants(product.id),
     getAdminImages(product.id),
     getAdminPrintAreas(product.id),
+    getAdminDrop(product.id),
   ]);
+  const drop = dropResult.data;
+  const [reserved, paid] = drop
+    ? await Promise.all([
+        getDropStock([drop]),
+        getDropStock([drop], { includePending: false }),
+      ])
+    : [null, null];
+  const reservedUnits = reserved?.data?.get(product.id)?.taken ?? 0;
+  const paidUnits = paid?.data?.get(product.id)?.taken ?? 0;
+  const phase = drop
+    ? dropPhase(
+        drop,
+        Date.now(),
+        drop.stockCap === null ? null : Math.max(0, drop.stockCap - reservedUnits)
+      )
+    : null;
   const colors = Array.from(
     new Set((variants.data ?? []).map((variant) => variant.color).filter(Boolean))
   ) as string[];
@@ -78,6 +114,11 @@ export default async function AdminProductEditorPage({
           <StatusBadge tone={product.visibility === "public" ? "info" : "neutral"}>
             {product.visibility}
           </StatusBadge>
+          {phase && (
+            <StatusBadge tone={phase === "live" ? "success" : phase === "upcoming" ? "info" : "neutral"}>
+              Drop · {PHASE_LABELS[phase]}
+            </StatusBadge>
+          )}
           <span className="font-mono text-xs">Printify {product.printifyBlueprintId}</span>
         </span>
       }
@@ -105,6 +146,51 @@ export default async function AdminProductEditorPage({
         <Section title="Details">
           <ProductDetailsForm product={product} />
         </Section>
+
+        {drop ? (
+          <Section
+            title="Limited drop"
+            description="Checkout is refused outside this window and once the cap is reached. Units in open checkouts are held for 35 minutes. Activate the product and set it Public to show it on the homepage."
+          >
+            <dl className="mb-6 grid gap-3 sm:grid-cols-4" data-testid="drop-stats">
+              {[
+                ["Window", `${formatUtc(drop.availableFrom)} → ${formatUtc(drop.availableUntil)}`],
+                ["Paid units", String(paidUnits)],
+                ["Paid + held", String(reservedUnits)],
+                [
+                  "Left",
+                  drop.stockCap === null
+                    ? "Unlimited"
+                    : `${Math.max(0, drop.stockCap - reservedUnits)} of ${drop.stockCap}`,
+                ],
+              ].map(([label, value]) => (
+                <div key={label} className="border border-border bg-carbon p-3">
+                  <dt className="font-sub text-[10px] font-bold uppercase tracking-widest text-muted">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 font-body text-sm text-white">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {drop.sourceProductId && (
+              <p className="mb-4 font-body text-xs text-muted">
+                Copied from{" "}
+                <Link href={`/admin/products/${drop.sourceProductId}`} className="text-white underline">
+                  the base product
+                </Link>
+                . Variants, prices and print areas are this drop&apos;s own.
+              </p>
+            )}
+            <DropForm mode="edit" productId={product.id} drop={drop} />
+          </Section>
+        ) : (
+          <Section
+            title="Create limited drop"
+            description="Copies this product's variants, prices, print areas and images into a new hidden, inactive product with its own page, time window, optional stock cap and a locked background."
+          >
+            <DropForm mode="create" sourceId={product.id} sourceName={product.name} />
+          </Section>
+        )}
 
         <Section
           title="Variants & pricing"
