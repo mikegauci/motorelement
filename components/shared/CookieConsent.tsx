@@ -9,9 +9,9 @@ type ConsentChoice = "accepted" | "rejected";
 const CONSENT_COOKIE = "me_consent";
 const CONSENT_MAX_AGE_SEC = 60 * 60 * 24 * 180;
 const OPEN_EVENT = "me:open-cookie-settings";
-const CHANGE_EVENT = "me:consent-change";
+export const CONSENT_CHANGE_EVENT = "me:consent-change";
 
-function readConsent(): ConsentChoice | null {
+export function readConsent(): ConsentChoice | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie
     .split("; ")
@@ -23,7 +23,7 @@ function readConsent(): ConsentChoice | null {
 function writeConsent(choice: ConsentChoice) {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
   document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${CONSENT_MAX_AGE_SEC}; Path=/; SameSite=Lax${secure}`;
-  window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: choice }));
+  window.dispatchEvent(new CustomEvent(CONSENT_CHANGE_EVENT, { detail: choice }));
 }
 
 export function CookieConsent() {

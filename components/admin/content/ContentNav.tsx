@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/admin/content/about", label: "About" },
   { href: "/admin/content/policies", label: "Policies" },
   { href: "/admin/content/announcement", label: "Announcement bar" },
+  { href: "/admin/content/conversion", label: "Conversion" },
 ];
 
 export function ContentNav() {

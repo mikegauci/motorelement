@@ -125,6 +125,11 @@ const announcementSchema = z
     { message: "End must be after start", path: ["endsAt"] }
   );
 
+const conversionSchema = z.object({
+  firstOrderPopup: z.boolean(),
+  recentOrderToasts: z.boolean(),
+});
+
 const policySchema = z.object({
   eyebrow: text(40),
   title: text(80),
@@ -157,6 +162,7 @@ export const CONTENT_SCHEMAS = {
   cta_banner: ctaBannerSchema,
   about: aboutSchema,
   announcement: announcementSchema,
+  conversion: conversionSchema,
   policy_shipping: policySchema,
   policy_returns: policySchema,
   policy_privacy: policySchema,

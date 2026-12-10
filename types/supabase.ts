@@ -208,6 +208,72 @@ export type Database = {
         }
         Relationships: []
       }
+      first_order_signups: {
+        Row: {
+          attempts: number
+          created_at: string
+          customer_id: string | null
+          email: string
+          error: string | null
+          expires_at: string | null
+          id: string
+          ip_hash: string | null
+          promotion_code: string | null
+          promotion_code_id: string | null
+          resend_contact_id: string | null
+          resend_email_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          customer_id?: string | null
+          email: string
+          error?: string | null
+          expires_at?: string | null
+          id?: string
+          ip_hash?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          resend_contact_id?: string | null
+          resend_email_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          customer_id?: string | null
+          email?: string
+          error?: string | null
+          expires_at?: string | null
+          id?: string
+          ip_hash?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          resend_contact_id?: string | null
+          resend_email_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "first_order_signups_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_summaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "first_order_signups_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       generated_backgrounds: {
         Row: {
           bytes: number

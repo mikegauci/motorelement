@@ -5,6 +5,7 @@ import { AnnouncementBar } from "@/components/shared/AnnouncementBar";
 import { Footer } from "@/components/shared/Footer";
 import { CartDrawer } from "@/components/shared/CartDrawer";
 import { CookieConsent } from "@/components/shared/CookieConsent";
+import { ConversionWidgets } from "@/components/shared/ConversionWidgets";
 import { CartProvider } from "@/components/providers/CartProvider";
 import "./globals.css";
 
@@ -59,6 +60,7 @@ export default function RootLayout({
           <Footer />
           <CartDrawer />
           <CookieConsent />
+          <ConversionWidgets />
         </CartProvider>
       </body>
     </html>
