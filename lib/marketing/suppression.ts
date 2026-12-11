@@ -1,5 +1,5 @@
 import { requireServiceClient } from '@/lib/supabase/storage'
-import { getResend } from '@/lib/email/resend'
+import { getResend, reportEmailFailure } from '@/lib/email/resend'
 import { addCustomerEvent, setMarketingConsent } from '@/lib/supabase/queries/customers'
 
 type SuppressionReason = 'unsubscribed' | 'admin' | 'bounced' | 'complained'
@@ -44,9 +44,11 @@ async function unsubscribeResendContact(email: string) {
     const { error } = await getResend().contacts.update({ email, unsubscribed: true })
     if (error && !/not found/i.test(error.message)) {
       console.error('[marketing] resend unsubscribe failed', error.message)
+      await reportEmailFailure('contact_unsubscribe', error)
     }
   } catch (err) {
     console.error('[marketing] resend unsubscribe failed', err instanceof Error ? err.message : err)
+    await reportEmailFailure('contact_unsubscribe', err)
   }
 }
 

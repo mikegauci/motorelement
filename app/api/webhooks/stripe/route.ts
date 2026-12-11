@@ -22,6 +22,7 @@ import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import { findDropViolations } from "@/lib/drops/verifyPaidOrder";
 import type { OrderShippingAddress } from "@/types/order";
+import { captureServerError, withErrorCapture } from "@/lib/observability/server";
 
 export const runtime = "nodejs";
 
@@ -66,6 +67,10 @@ async function handleSessionPaid(
   const orderId = session.metadata?.orderId ?? (await recoveredOrderId(session));
   if (!orderId) {
     console.error("[stripe-webhook] Session has no orderId:", session.id);
+    await captureServerError(new Error("Paid session has no orderId"), "stripe_webhook", {
+      sessionId: session.id,
+      eventId: event.id,
+    });
     return;
   }
 
@@ -85,6 +90,11 @@ async function handleSessionPaid(
   if (orderError) throw new Error(`Order lookup failed: ${orderError}`);
   if (!order) {
     console.error("[stripe-webhook] Order not found:", orderId);
+    await captureServerError(new Error("Paid session for unknown order"), "stripe_webhook", {
+      sessionId: session.id,
+      orderId,
+      eventId: event.id,
+    });
     await sendAdminAlert({
       subject: "Paid Stripe session with unknown order",
       lines: [
@@ -360,7 +370,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
   }
 }
 
-export async function POST(request: Request) {
+async function handleStripeWebhook(request: Request) {
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -370,6 +380,7 @@ export async function POST(request: Request) {
   }
   if (!secret) {
     console.error("[stripe-webhook] STRIPE_WEBHOOK_SECRET is not set");
+    await captureServerError(new Error("STRIPE_WEBHOOK_SECRET is not set"), "stripe_webhook");
     return NextResponse.json({ error: "Webhook not configured" }, { status: 500 });
   }
 
@@ -387,6 +398,7 @@ export async function POST(request: Request) {
     claim = await claimStripeEvent(event.id, event.type);
   } catch (err) {
     console.error("[stripe-webhook] claim failed", event.id, err instanceof Error ? err.message : err);
+    await captureServerError(err, "stripe_webhook", { step: "claim", eventId: event.id, eventType: event.type });
     return NextResponse.json({ error: "Temporarily unavailable" }, { status: 500 });
   }
 
@@ -406,6 +418,7 @@ export async function POST(request: Request) {
       event.type,
       err instanceof Error ? err.message : err
     );
+    await captureServerError(err, "stripe_webhook", { step: "handle", eventId: event.id, eventType: event.type });
     await releaseStripeEvent(event.id);
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });
   }
@@ -413,3 +426,5 @@ export async function POST(request: Request) {
   await completeStripeEvent(event.id);
   return NextResponse.json({ received: true });
 }
+
+export const POST = withErrorCapture("stripe_webhook", handleStripeWebhook);

@@ -19,6 +19,7 @@ import {
   isSameOriginRequest,
 } from "@/lib/api/rateLimit";
 import { readJsonBody } from "@/lib/api/imageInput";
+import { captureServerError, withErrorCapture } from "@/lib/observability/server";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ const MAX_BODY_BYTES = 128 * 1024;
 const RATE_LIMIT = 20;
 const RATE_WINDOW_SEC = 15 * 60;
 
-export async function POST(request: Request) {
+async function handleCheckout(request: Request) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
     console.error("[checkout] Pricing failed:", err instanceof Error ? err.message : err);
+    await captureServerError(err, "checkout", { step: "pricing" });
     return NextResponse.json(
       { error: "Could not price your cart. Please try again." },
       { status: 502 }
@@ -67,6 +69,7 @@ export async function POST(request: Request) {
   });
   if (!order) {
     console.error("[checkout] Pending order insert failed:", orderError);
+    await captureServerError(orderError, "checkout", { step: "pending_order" });
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 
@@ -76,6 +79,7 @@ export async function POST(request: Request) {
       await updateOrderStatus(order.id, "cancelled");
       if (!overCap) {
         console.error("[checkout] Drop stock claim failed:", claimError);
+        await captureServerError(claimError, "checkout", { step: "drop_stock", orderId: order.id });
         return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
       }
       const first = overCap[0];
@@ -108,12 +112,16 @@ export async function POST(request: Request) {
     const { error: sessionError } = await setOrderStripeSession(order.id, session.id);
     if (sessionError) {
       console.error("[checkout] Failed to store session id:", sessionError);
+      await captureServerError(sessionError, "checkout", { step: "store_session", orderId: order.id });
     }
 
     return NextResponse.json({ url: session.url, orderId: order.id });
   } catch (err) {
     await updateOrderStatus(order.id, "cancelled");
     console.error("[checkout] Stripe session failed:", err instanceof Error ? err.message : err);
+    await captureServerError(err, "checkout", { step: "stripe_session", orderId: order.id });
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 }
+
+export const POST = withErrorCapture("checkout", handleCheckout);

@@ -1,6 +1,6 @@
 import { isAdminUser } from '@/lib/auth/roles'
 import { button, emailFrom, emailReplyTo, mutedParagraph, paragraph, renderLayout, siteUrl } from '@/lib/email/layout'
-import { getResend } from '@/lib/email/resend'
+import { getResend, reportEmailFailure } from '@/lib/email/resend'
 import { getCustomerOrdersByEmail } from '@/lib/supabase/queries/orders'
 import { requireServiceClient } from '@/lib/supabase/storage'
 
@@ -82,10 +82,12 @@ export async function sendCustomerSignInLink(email: string, next = '/account'): 
     })
     if (sendError) {
       console.error('[sign-in-link] send failed:', sendError.message)
+      await reportEmailFailure('sign_in_link', sendError)
       return 'failed'
     }
   } catch (err) {
     console.error('[sign-in-link] send failed:', err instanceof Error ? err.message : err)
+    await reportEmailFailure('sign_in_link', err)
     return 'failed'
   }
   return 'sent'

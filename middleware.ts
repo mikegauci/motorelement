@@ -2,8 +2,21 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isAdminUser } from "@/lib/auth/roles";
+import { captureEdgeError } from "@/lib/observability/edge";
 
 export async function middleware(request: NextRequest) {
+  try {
+    return await guardRequest(request);
+  } catch (error) {
+    await captureEdgeError(error, {
+      method: request.method,
+      path: request.nextUrl.pathname,
+    });
+    throw error;
+  }
+}
+
+async function guardRequest(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

@@ -1,4 +1,4 @@
-import { getResend } from '@/lib/email/resend'
+import { getResend, reportEmailFailure } from '@/lib/email/resend'
 import { detailsTable, emailFrom, escapeHtml, renderLayout } from '@/lib/email/layout'
 import { SUPPORT_EMAIL } from '@/lib/shop/siteInfo'
 
@@ -50,5 +50,8 @@ export async function sendContactMessage(contact: ContactMessage, messageId: str
     text,
     tags: [{ name: 'type', value: 'contact_form' }],
   })
-  if (error) throw new Error(error.message)
+  if (error) {
+    await reportEmailFailure('contact', error)
+    throw new Error(error.message)
+  }
 }
