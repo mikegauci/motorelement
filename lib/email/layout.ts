@@ -46,6 +46,14 @@ export function sectionHeading(text: string) {
   return `<h2 style="margin:28px 0 12px;font-size:13px;letter-spacing:0.12em;text-transform:uppercase;color:${MUTED};font-weight:600;">${escapeHtml(text)}</h2>`
 }
 
+export function image(src: string, alt: string, width = 360) {
+  return `<p style="margin:0 0 20px;text-align:center;"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}" style="display:inline-block;width:100%;max-width:${width}px;height:auto;border-radius:8px;border:1px solid ${RULE};" /></p>`
+}
+
+export function footerLink(label: string, href: string) {
+  return `<a href="${escapeHtml(href)}" style="color:${MUTED};text-decoration:underline;">${escapeHtml(label)}</a>`
+}
+
 export function button(label: string, href: string) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td style="background:${BRAND_RED};border-radius:6px;"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 22px;font-family:${FONT};font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.02em;">${escapeHtml(label)}</a></td></tr></table>`
 }
@@ -70,12 +78,14 @@ export function renderLayout({
   heading,
   bodyHtml,
   footerText,
+  footerHtml,
 }: {
   preheader: string
   eyebrow?: string
   heading: string
   bodyHtml: string
   footerText?: string
+  footerHtml?: string
 }) {
   const footer =
     footerText ??
@@ -103,7 +113,7 @@ ${eyebrow ? `<p style="margin:0 0 8px;font-size:12px;letter-spacing:0.14em;text-
 ${bodyHtml}
 </td></tr>
 <tr><td style="padding:20px 32px;background:#FAFAFA;border-top:1px solid ${RULE};">
-<p style="margin:0;font-size:12px;line-height:1.6;color:${MUTED};">${escapeHtml(footer)}</p>
+<p style="margin:0;font-size:12px;line-height:1.6;color:${MUTED};">${footerHtml ?? escapeHtml(footer)}</p>
 </td></tr>
 </table>
 </td></tr>

@@ -13,6 +13,7 @@ import {
   updateCustomerName,
   updateCustomerTags,
 } from "@/lib/supabase/queries/customers";
+import { cancelScheduledMarketing, liftMarketingSuppression } from "@/lib/marketing/suppression";
 
 function adminEmail(user: User) {
   return user.email ?? user.id;
@@ -88,6 +89,11 @@ export const setCustomerConsentAction = adminFormAction(
     if (error) return fail(error);
     if (!data?.changed) {
       return fail(granted ? "Consent is already granted." : "Consent is already off.");
+    }
+    const { data: customer } = await getCustomerSummary(id);
+    if (customer?.email) {
+      if (granted) await liftMarketingSuppression(customer.email, "admin");
+      else await cancelScheduledMarketing(customer.email, "consent_withdrawn");
     }
     await addCustomerEvent({
       customerId: id,

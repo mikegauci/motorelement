@@ -97,16 +97,20 @@ function toStripeLineItems(lines: PricedLine[]): LineItem[] {
   });
 }
 
+export const CHECKOUT_EXPIRY_MINUTES = 60;
+
 export async function createCheckoutSession({
   orderId,
   lines,
   origin,
   expiresInMinutes,
+  recovery = false,
 }: {
   orderId: string;
   lines: PricedLine[];
   origin: string;
   expiresInMinutes?: number;
+  recovery?: boolean;
 }) {
   const stripe = getStripe();
 
@@ -124,6 +128,9 @@ export async function createCheckoutSession({
         expires_at: Math.floor(Date.now() / 1000) + expiresInMinutes * 60,
       }),
       payment_intent_data: { metadata: { orderId } },
+      ...(recovery && {
+        after_expiration: { recovery: { enabled: true, allow_promotion_codes: true } },
+      }),
     },
     { idempotencyKey: `checkout-${orderId}` }
   );

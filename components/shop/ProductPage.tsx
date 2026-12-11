@@ -26,6 +26,8 @@ import {
   type PrintExportMultiplierOverrides,
 } from "./customizer/constants";
 import { directUpload } from "@/lib/uploads/directUpload";
+import { useSavedDesignRestore } from "@/hooks/useSavedDesignRestore";
+import EmailMyDesign from "./customizer/EmailMyDesign";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
 import {
   DESIGNER_PRIORITY_PRICE_CENTS,
@@ -170,6 +172,19 @@ export default function ProductPage({
     },
     [data]
   );
+  const savedDesignPhase = useSavedDesignRestore({
+    slug: product.slug,
+    enabled: !isStudio,
+    onOptions: selectOptionsByTitle,
+  });
+  const savedDesignNotice =
+    savedDesignPhase === "restored"
+      ? "Welcome back. Your saved design is loaded below."
+      : savedDesignPhase === "expired"
+        ? "That saved design link has expired. Start a new design below."
+        : savedDesignPhase === "invalid"
+          ? "We couldn't find that saved design. Start a new design below."
+          : null;
   const displayPrice = selectedVariant?.price ?? product.basePrice;
   const hasGeneratedImage = Boolean(artworkUrl);
   const generationRunning = generationStatus === "running";
@@ -181,6 +196,8 @@ export default function ProductPage({
       !!artworkUrl &&
       !uploading &&
       !generationRunning;
+  const canEmailDesign =
+    !isStudio && !isDesignerMode && hasGeneratedImage && !generationRunning && !carGenerating;
   const fromPrice = data?.variants.length
     ? Math.min(...data.variants.map((v) => v.price))
     : product.basePrice;
@@ -708,7 +725,17 @@ export default function ProductPage({
                   </div>
                 </div>
               ) : (
-                <MockupPreview />
+                <>
+                  <MockupPreview />
+                  {canEmailDesign && (
+                    <EmailMyDesign
+                      productSlug={product.slug}
+                      colorTitle={selectedColorObj?.title ?? (isMug ? "White" : null)}
+                      sizeTitle={selectedSizeObj?.title ?? null}
+                      buildMockup={() => buildThumbnail(1200)}
+                    />
+                  )}
+                </>
               )}
             </div>
 
@@ -979,8 +1006,21 @@ export default function ProductPage({
                   : "Thanks for the interest. Watch the homepage for the next limited drop."}
               </p>
             </div>
+          ) : savedDesignPhase === "applying" ? (
+            <div className="mt-6 border border-border bg-obsidian p-6 text-center">
+              <p className="font-sub text-xs font-bold uppercase tracking-widest text-white">
+                Loading your saved design…
+              </p>
+            </div>
           ) : (
-            children
+            <>
+              {savedDesignNotice && (
+                <p role="status" className="mt-6 border border-border bg-obsidian px-4 py-3 text-sm text-muted">
+                  {savedDesignNotice}
+                </p>
+              )}
+              {children}
+            </>
           )}
 
           {renderActions ? (

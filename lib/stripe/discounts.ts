@@ -1,5 +1,6 @@
 import { getStripe, Stripe } from "./client";
 import { isFirstOrderPromotion } from "./firstOrderCode";
+import { isRecoveryPromotion } from "./recoveryCode";
 
 export interface Discount {
   id: string;
@@ -74,7 +75,7 @@ export async function listDiscounts(): Promise<Discount[]> {
     limit: 100,
     expand: ["data.promotion.coupon"],
   })) {
-    if (isFirstOrderPromotion(promotionCode)) continue;
+    if (isFirstOrderPromotion(promotionCode) || isRecoveryPromotion(promotionCode)) continue;
     discounts.push(toDiscount(promotionCode));
     if (discounts.length >= MAX_LISTED) break;
   }

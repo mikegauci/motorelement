@@ -8,6 +8,20 @@ import {
   type OrderEmailData,
   type OrderEmailType,
 } from "../lib/email/templates/orderEmails";
+import {
+  renderCheckoutRecoveryEmail,
+  renderSavedDesignEmail,
+} from "../lib/email/templates/marketingEmails";
+
+const MARKETING_EMAIL_TYPES = [
+  "checkout_recovery_1",
+  "checkout_recovery_2",
+  "saved_design_1",
+  "saved_design_2",
+] as const;
+type MarketingEmailType = (typeof MARKETING_EMAIL_TYPES)[number];
+type PreviewType = OrderEmailType | MarketingEmailType;
+const PREVIEW_TYPES: PreviewType[] = [...ORDER_EMAIL_TYPES, ...MARKETING_EMAIL_TYPES];
 
 const USAGE = `Usage:
   npm run email:preview -- [--out <dir>] [--only <type>]
@@ -15,7 +29,7 @@ const USAGE = `Usage:
 
 Writes every customer email as .html and .txt (default dir: .email-previews).
 --send delivers each one to <address> with a [TEST] subject through RESEND_API_KEY.
-Types: ${ORDER_EMAIL_TYPES.join(", ")}`;
+Types: ${PREVIEW_TYPES.join(", ")}`;
 
 function loadEnv() {
   const candidates = [process.env.ENV_FILE, ".env.local", ".env"].filter(
@@ -86,6 +100,48 @@ function sampleData(type: OrderEmailType): OrderEmailData {
   };
 }
 
+function renderMarketingSample(type: MarketingEmailType) {
+  const base = siteUrl();
+  const step = type.endsWith("_2") ? 2 : 1;
+  const unsubscribeUrl = `${base}/unsubscribe?e=sample&t=sample`;
+  const code =
+    step === 2
+      ? { code: "COMEBACK-7KQ2XM", percentOff: 10, expiresAt: new Date(Date.now() + 7 * 86400000) }
+      : null;
+  if (type.startsWith("checkout_recovery")) {
+    return renderCheckoutRecoveryEmail({
+      step,
+      items: [
+        {
+          name: "Classic Tee",
+          size: "L",
+          color: "Black",
+          quantity: 1,
+          thumbnailUrl: `${base}/images/gallery/builds/mr2-after-1.jpg`,
+        },
+      ],
+      recoveryUrl: "https://checkout.stripe.com/c/pay/cs_test_sample",
+      code,
+      unsubscribeUrl,
+    });
+  }
+  return renderSavedDesignEmail({
+    step,
+    productName: "Classic Tee",
+    mockupUrl: `${base}/images/gallery/builds/mustang-after-1.jpg`,
+    designUrl: `${base}/product/classic-tee?design=sample-token-1234567890`,
+    linkExpiresAt: new Date(Date.now() + 30 * 86400000),
+    code,
+    unsubscribeUrl,
+  });
+}
+
+function renderPreview(type: PreviewType) {
+  return (MARKETING_EMAIL_TYPES as readonly string[]).includes(type)
+    ? renderMarketingSample(type as MarketingEmailType)
+    : renderOrderEmail(type as OrderEmailType, sampleData(type as OrderEmailType));
+}
+
 async function main() {
   loadEnv();
   const args = process.argv.slice(2);
@@ -94,11 +150,11 @@ async function main() {
     return;
   }
 
-  const only = argValue(args, "--only") as OrderEmailType | undefined;
-  if (only && !ORDER_EMAIL_TYPES.includes(only)) {
+  const only = argValue(args, "--only") as PreviewType | undefined;
+  if (only && !PREVIEW_TYPES.includes(only)) {
     throw new Error(`Unknown type ${only}\n\n${USAGE}`);
   }
-  const types = only ? [only] : ORDER_EMAIL_TYPES;
+  const types = only ? [only] : PREVIEW_TYPES;
   const sendTo = argValue(args, "--send");
 
   if (sendTo) {
@@ -106,7 +162,7 @@ async function main() {
     if (!apiKey) throw new Error("RESEND_API_KEY is not set");
     const resend = new Resend(apiKey);
     for (const type of types) {
-      const email = renderOrderEmail(type, sampleData(type));
+      const email = renderPreview(type);
       const { data, error } = await resend.emails.send({
         from: emailFrom(),
         to: [sendTo],
@@ -125,7 +181,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   const links: string[] = [];
   for (const type of types) {
-    const email = renderOrderEmail(type, sampleData(type));
+    const email = renderPreview(type);
     writeFileSync(join(outDir, `${type}.html`), email.html);
     writeFileSync(join(outDir, `${type}.txt`), `Subject: ${email.subject}\n\n${email.text}\n`);
     links.push(`<li><a href="${type}.html">${email.subject}</a> · <a href="${type}.txt">text</a></li>`);
