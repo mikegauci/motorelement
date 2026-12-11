@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 function maskEmail(email: string) {
   const [local, domain] = email.split("@");
   const visible = local.slice(0, Math.min(2, local.length));
-  return `${visible}${"•".repeat(Math.max(1, local.length - visible.length))}@${domain}`;
+  return `${visible}${"•".repeat(Math.min(4, Math.max(1, local.length - visible.length)))}@${domain}`;
 }
 
 export default function UnsubscribePage({
