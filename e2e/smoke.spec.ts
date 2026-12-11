@@ -175,14 +175,12 @@ test("generate → cart → Stripe test checkout → webhook → admin", async (
       const admin = await createTempAdmin(supabase, runId);
       adminId = admin.id;
       await page.context().clearCookies();
-      await page.goto("/login");
+      await page.goto(`/login?next=${encodeURIComponent(`/admin/orders/${orderId}`)}`);
       await page.getByRole("button", { name: "Staff sign-in" }).click();
       await page.locator('input[type="email"]').last().fill(admin.email);
       await page.locator('input[type="password"]').fill(admin.password);
       await page.locator('input[type="password"]').press("Enter");
-      await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
-
-      await page.goto(`/admin/orders/${orderId}`);
+      await page.waitForURL(`**/admin/orders/${orderId}`, { timeout: 30_000 });
       await expect(page.getByText(orderId!.slice(0, 8), { exact: false }).first()).toBeVisible();
       await expect(page.getByText(/paid/i).first()).toBeVisible();
     });
