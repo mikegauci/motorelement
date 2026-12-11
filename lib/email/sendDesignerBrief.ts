@@ -1,4 +1,4 @@
-import { getResend } from './resend'
+import { getResend, reportEmailFailure } from './resend'
 import { emailFrom } from './layout'
 import { isRealBackgroundUrl } from '@/components/shop/customizer/constants'
 import { sanitizeBriefImageUrl } from './safeImageUrl'
@@ -167,6 +167,7 @@ export async function sendDesignerBrief(
 
   if (error) {
     console.error('[designer-email] Resend error', error)
+    await reportEmailFailure('designer_brief', error)
     throw new Error(error.message || 'Failed to send designer brief email')
   }
 

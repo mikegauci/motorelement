@@ -1,3 +1,7 @@
+import { fileURLToPath } from "node:url";
+import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
+import { withPostHogConfig } from "@posthog/nextjs-config";
+
 const TEE = "/product/classic-tee";
 const HOODIE = "/product/heavyweight-hoodie";
 const MUG = "/product/ceramic-mug";
@@ -35,7 +39,10 @@ const shopifyRedirects = [
 ];
 
 /** @type {import('next').NextConfig} */
-const nextConfig = {
+const baseConfig = {
+  experimental: {
+    instrumentationHook: true,
+  },
   async redirects() {
     return shopifyRedirects.map(([source, destination]) => ({
       source,
@@ -63,4 +70,31 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+async function validateEnvForBuild() {
+  const { default: createJiti } = await import("jiti");
+  const jiti = createJiti(fileURLToPath(import.meta.url));
+  jiti("./lib/env.ts").validateEnv();
+}
+
+async function nextConfig(phase) {
+  if (phase === PHASE_PRODUCTION_BUILD) await validateEnvForBuild();
+  return baseConfig;
+}
+
+const posthogSourceMaps =
+  process.env.POSTHOG_PERSONAL_API_KEY && process.env.POSTHOG_PROJECT_ID
+    ? {
+        personalApiKey: process.env.POSTHOG_PERSONAL_API_KEY,
+        projectId: process.env.POSTHOG_PROJECT_ID,
+        host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+        sourcemaps: {
+          enabled: true,
+          releaseName: "motorelement",
+          deleteAfterUpload: true,
+        },
+      }
+    : null;
+
+export default posthogSourceMaps
+  ? withPostHogConfig(nextConfig, posthogSourceMaps)
+  : nextConfig;

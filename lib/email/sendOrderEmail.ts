@@ -1,4 +1,4 @@
-import { getResend } from './resend'
+import { getResend, reportEmailFailure } from './resend'
 import { emailFrom, emailReplyTo, siteUrl } from './layout'
 import { sanitizeBriefImageUrl } from './safeImageUrl'
 import { sendAdminAlert } from './sendAdminAlert'
@@ -204,6 +204,7 @@ export async function sendOrderEmail(
   } catch (err) {
     const message = errorMessage(err)
     console.error('[order-email] send failed', orderId, type, message)
+    await reportEmailFailure(`order_${type}`, err)
     if (claimId) await finishOrderEmail(claimId, { error: message })
     await addOrderEvent({
       orderId,

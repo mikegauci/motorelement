@@ -1,4 +1,4 @@
-import { getResend } from './resend'
+import { getResend, reportEmailFailure } from './resend'
 import {
   button,
   emailFrom,
@@ -89,9 +89,13 @@ export async function sendFirstOrderCode(input: {
       text: email.text,
       ...(hasUnsubscribeSecret() && { headers: listUnsubscribeHeaders(input.to, SUPPORT_EMAIL) }),
     })
-    if (error) return { id: null, error: error.message }
+    if (error) {
+      await reportEmailFailure('first_order_code', error)
+      return { id: null, error: error.message }
+    }
     return { id: data?.id ?? null, error: null }
   } catch (err) {
+    await reportEmailFailure('first_order_code', err)
     return { id: null, error: err instanceof Error ? err.message : String(err) }
   }
 }

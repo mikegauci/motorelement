@@ -8,18 +8,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run build` — production build
 - `npm run lint` — ESLint via `next lint` (config: `next/core-web-vitals` + `next/typescript`)
 - `npm run knip` — detect unused files / exports / deps (`knip@^6`)
-
-There is no test runner configured in this repo.
+- `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
 ## Required environment variables
 
-See `.env.example`. The app will crash at runtime if these are missing:
+See `.env.example`. [lib/env.ts](lib/env.ts) checks them at build (from `next.config.mjs`) and at server start (`instrumentation.ts`). A Vercel production build fails when a required one is missing or malformed; Preview builds and local dev only warn. `ENV_VALIDATION=strict|warn` overrides that.
+
+Required:
 
 - **Supabase**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server-only, used by `lib/supabase/storage.ts#getServiceClient`). `SUPABASE_SECRET_KEY` is accepted as an alias.
-- **Stripe**: `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
+- **Stripe**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`. A live key outside Vercel production is reported.
 - **fal.ai**: `FAL_API_KEY` (image generation in `app/api/generate` + `lib/api/fal.ts`)
 - **Printify**: `PRINTIFY_API_KEY`, `PRINTIFY_SHOP_ID`
 - **Resend**: `RESEND_API_KEY`
+- **Schedules / marketing**: `CRON_SECRET`, `MARKETING_UNSUBSCRIBE_SECRET` (32+ chars)
+
+Optional: `PRINTIFY_DRY_RUN`, `PRINTIFY_WEBHOOK_SECRET`, `PRINTIFY_ETSY_SHOP_ID`, `PRINTIFY_API_BASE_URL`, `RESEND_SIGNUP_SEGMENT_ID`, `DESIGNER_EMAIL`, `ADMIN_ALERT_EMAIL`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `CONTACT_EMAIL`, `IP_HASH_SALT`, `MARKETING_POSTAL_ADDRESS`, `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, `ETSY_API_KEY`, `ETSY_SHARED_SECRET`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`.
+
+## Observability
+
+- **Errors**: PostHog. Browser errors via `posthog-js` ([lib/observability/client.ts](lib/observability/client.ts)), started from `components/shared/Observability.tsx`. Before cookie consent it runs in memory only, with no replay. Server errors go through `captureServerError(error, area, context)` in [lib/observability/server.ts](lib/observability/server.ts). Next 14 has no global server error hook, so critical routes are wrapped with `withErrorCapture` and caught failures call `captureServerError` with an `area` tag (`generate`, `checkout`, `stripe_webhook`, `printify_webhook`, `printify_submit`, `resend`, `marketing_cron`, `middleware`). Everything passes through `lib/observability/scrub.ts`, which redacts emails, names, addresses and URL tokens. With no `NEXT_PUBLIC_POSTHOG_KEY`, all of this is a no-op.
+- **Analytics**: Vercel Analytics + Speed Insights, rendered only when `me_consent=accepted`. Query strings are stripped.
+- **Source maps**: uploaded to PostHog by `@posthog/nextjs-config` only when `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` are set, then deleted from the build output.
 
 ## Architecture
 

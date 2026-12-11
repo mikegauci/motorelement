@@ -1,4 +1,4 @@
-const BASE_URL = "https://api.printify.com/v1";
+const BASE_URL = process.env.PRINTIFY_API_BASE_URL?.trim() || "https://api.printify.com/v1";
 
 function getApiKey(): string {
   const key = process.env.PRINTIFY_API_KEY;

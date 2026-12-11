@@ -1,4 +1,4 @@
-import { getResend } from '@/lib/email/resend'
+import { getResend, reportEmailFailure } from '@/lib/email/resend'
 import { emailFrom, emailReplyTo } from '@/lib/email/layout'
 import { SUPPORT_EMAIL } from '@/lib/shop/siteInfo'
 import { listUnsubscribeHeaders } from './unsubscribeToken'
@@ -23,9 +23,13 @@ export async function sendMarketingEmail(input: {
       },
       { idempotencyKey: input.idempotencyKey }
     )
-    if (error) return { id: null, error: error.message }
+    if (error) {
+      await reportEmailFailure('marketing', error)
+      return { id: null, error: error.message }
+    }
     return { id: data?.id ?? null, error: null }
   } catch (err) {
+    await reportEmailFailure('marketing', err)
     return { id: null, error: err instanceof Error ? err.message : String(err) }
   }
 }

@@ -16,6 +16,7 @@ import {
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import type { OrderEmailType } from "@/lib/email/templates/orderEmails";
 import type { OrderStatus } from "@/types/order";
+import { captureServerError, withErrorCapture } from "@/lib/observability/server";
 
 export const runtime = "nodejs";
 
@@ -34,10 +35,11 @@ async function onOrderStatusChanged(outcome: PrintifyEventOutcome) {
   if (emailType) await sendOrderEmail(outcome.orderId, emailType);
 }
 
-export async function POST(request: Request) {
+async function handlePrintifyWebhook(request: Request) {
   const secret = process.env.PRINTIFY_WEBHOOK_SECRET;
   if (!secret) {
     console.error("[printify-webhook] PRINTIFY_WEBHOOK_SECRET is not set");
+    await captureServerError(new Error("PRINTIFY_WEBHOOK_SECRET is not set"), "printify_webhook");
     return NextResponse.json({ error: "Webhook not configured" }, { status: 500 });
   }
 
@@ -73,6 +75,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("[printify-webhook] claim failed", event.id, err instanceof Error ? err.message : err);
+    await captureServerError(err, "printify_webhook", { step: "claim", eventId: event.id, eventType: event.type });
     return NextResponse.json({ error: "Temporarily unavailable" }, { status: 500 });
   }
 
@@ -93,6 +96,7 @@ export async function POST(request: Request) {
       event.type,
       err instanceof Error ? err.message : err
     );
+    await captureServerError(err, "printify_webhook", { step: "handle", eventId: event.id, eventType: event.type });
     await releasePrintifyEvent(event.id);
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });
   }
@@ -101,3 +105,5 @@ export async function POST(request: Request) {
   await onOrderStatusChanged(outcome);
   return NextResponse.json({ received: true, matched: !!outcome.orderId });
 }
+
+export const POST = withErrorCapture("printify_webhook", handlePrintifyWebhook);

@@ -22,6 +22,7 @@ import {
   recordGenerationJob,
   type GenerationKind,
 } from '@/lib/generation/jobs'
+import { captureServerError, withErrorCapture } from '@/lib/observability/server'
 
 type VehiclePayload = {
   customerNotes?: string
@@ -233,6 +234,7 @@ async function tryPersistGeneratedImage({
     return await persistFalImageToSupabase({ imageUrl, kind, metadata })
   } catch (err: unknown) {
     console.error('[supabase] persist failed:', err instanceof Error ? err.message : err)
+    await captureServerError(err, 'generate', { step: 'persist', kind })
     return null
   }
 }
@@ -306,7 +308,7 @@ async function enforceGenerationLimits(request: Request) {
   ])
 }
 
-export async function POST(request: Request) {
+async function handleGenerate(request: Request) {
   const apiKey = process.env.FAL_API_KEY
   if (!apiKey || typeof apiKey !== 'string') {
     return Response.json({ error: 'Server missing FAL_API_KEY' }, { status: 500 })
@@ -391,6 +393,13 @@ export async function POST(request: Request) {
       if (status === 'FAILED' || status === 'CANCELED') {
         await finishGenerationJob(String(requestId), status === 'FAILED' ? 'failed' : 'cancelled')
         const errField = (statusResult as { error?: unknown })?.error
+        if (status === 'FAILED') {
+          await captureServerError(
+            new Error(`fal job failed: ${typeof errField === 'string' ? errField : JSON.stringify(errField ?? null)}`),
+            'generate',
+            { step: 'fal_status', endpointId: String(endpointId), requestId: String(requestId) }
+          )
+        }
         return Response.json({
           status,
           requestId: String(requestId),
@@ -545,6 +554,11 @@ export async function POST(request: Request) {
     })
     return queuedResponse(queued, FAL_MODEL, 'car')
   } catch (err: unknown) {
+    await captureServerError(err, 'generate', {
+      step: action === 'submit' ? 'fal_submit' : `fal_${String(action)}`,
+      mode: typeof mode === 'string' ? mode : null,
+      endpointId: endpointId ? String(endpointId) : null,
+    })
     const falErr = err as { message?: string; body?: unknown }
     const message = falErr?.message || String(err)
     const body =
@@ -557,3 +571,5 @@ export async function POST(request: Request) {
     )
   }
 }
+
+export const POST = withErrorCapture('generate', handleGenerate)

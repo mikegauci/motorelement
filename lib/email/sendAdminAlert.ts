@@ -1,4 +1,4 @@
-import { getResend } from './resend'
+import { getResend, reportEmailFailure } from './resend'
 import { button, detailsTable, emailFrom, escapeHtml, renderLayout, siteUrl } from './layout'
 
 type AlertLine = [string, string | number | null | undefined]
@@ -58,11 +58,13 @@ export async function sendAdminAlert({
     })
     if (error) {
       console.error('[admin-alert] Resend error', error)
+      await reportEmailFailure('admin_alert', error)
       return false
     }
     return true
   } catch (err) {
     console.error('[admin-alert] send failed', err instanceof Error ? err.message : err)
+    await reportEmailFailure('admin_alert', err)
     return false
   }
 }

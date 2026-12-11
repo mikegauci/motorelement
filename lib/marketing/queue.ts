@@ -14,6 +14,7 @@ import {
 import { isMarketingSuppressed, normalizeEmail } from './suppression'
 import { sendMarketingEmail } from './sendMarketingEmail'
 import { hasUnsubscribeSecret, unsubscribePageUrl } from './unsubscribeToken'
+import { captureServerError } from '@/lib/observability/server'
 
 const HOUR_MS = 60 * 60 * 1000
 const CHECKOUT_STEP_DELAYS_MS = { 1: HOUR_MS, 2: 24 * HOUR_MS } as const
@@ -344,6 +345,7 @@ async function processRow(row: MarketingRow): Promise<ProcessOutcome> {
     await finishRow(row.id, { status: 'sent', resend_id: id, sent_at: new Date().toISOString() })
     return 'sent'
   } catch (err) {
+    await captureServerError(err, 'marketing_cron', { flow: row.flow, rowId: row.id })
     await finishRow(row.id, { status: 'failed', error: errorMessage(err).slice(0, 2000) })
     return 'failed'
   }
@@ -353,6 +355,7 @@ export async function processDueMarketingEmails() {
   const counts: Record<ProcessOutcome, number> = { sent: 0, skipped: 0, cancelled: 0, failed: 0, busy: 0 }
   if (!hasUnsubscribeSecret()) {
     console.error('[marketing] MARKETING_UNSUBSCRIBE_SECRET is not set; marketing sends paused')
+    await captureServerError(new Error('MARKETING_UNSUBSCRIBE_SECRET is not set; marketing sends paused'), 'marketing_cron')
     return { ...counts, paused: true }
   }
   const supabase = requireServiceClient()

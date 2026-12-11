@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
+import { captureServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
+    await captureServerError(error, "marketing_cron");
     return NextResponse.json({ ok: false, error: "Marketing run failed" }, { status: 500 });
   }
 }

@@ -8,6 +8,7 @@ import {
 } from "./helpers";
 import { buildPrintAreas } from "./printAreas";
 import { isPrintifyDryRun } from "./client";
+import { captureServerError } from "@/lib/observability/server";
 
 type PrintifyOrderPayload = {
   externalId: string;
@@ -97,11 +98,19 @@ async function buildPrintifyOrderPayload(
 export async function submitOrder(
   order: Order
 ): Promise<{ printifyOrderId: string | null; payload: PrintifyOrderPayload }> {
-  const payload = await buildPrintifyOrderPayload(order);
-  if (isPrintifyDryRun()) {
-    console.log("[printify] dry run, not submitting", JSON.stringify(payload));
-    return { printifyOrderId: null, payload };
+  try {
+    const payload = await buildPrintifyOrderPayload(order);
+    if (isPrintifyDryRun()) {
+      console.log("[printify] dry run, not submitting", JSON.stringify(payload));
+      return { printifyOrderId: null, payload };
+    }
+    const printifyOrder = await createPrintifyOrder(payload);
+    return { printifyOrderId: printifyOrder.id, payload };
+  } catch (error) {
+    await captureServerError(error, "printify_submit", {
+      orderId: order.id,
+      channel: order.channel ?? null,
+    });
+    throw error;
   }
-  const printifyOrder = await createPrintifyOrder(payload);
-  return { printifyOrderId: printifyOrder.id, payload };
 }

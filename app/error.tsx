@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { primaryCtaClass, secondaryCtaClass } from "@/components/shop/homeCta";
+import { captureClientError } from "@/lib/observability/client";
 
 export default function Error({
   error,
@@ -15,6 +16,7 @@ export default function Error({
 }) {
   useEffect(() => {
     console.error(error);
+    captureClientError(error, { boundary: "app", digest: error.digest ?? null });
   }, [error]);
 
   return (
