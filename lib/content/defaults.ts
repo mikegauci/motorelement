@@ -124,6 +124,11 @@ const announcement: ContentData<"announcement"> = {
   endsAt: "",
 };
 
+const conversion: ContentData<"conversion"> = {
+  firstOrderPopup: true,
+  recentOrderToasts: true,
+};
+
 const LEGAL_UPDATED = "7 December 2026";
 const EMAIL_LINK = "[{{support_email}}](mailto:{{support_email}})";
 
@@ -412,6 +417,7 @@ export const DEFAULT_CONTENT: { [K in ContentKey]: ContentData<K> } = {
   cta_banner: ctaBanner,
   about,
   announcement,
+  conversion,
   policy_shipping: shipping,
   policy_returns: returns,
   policy_privacy: privacy,
