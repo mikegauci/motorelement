@@ -291,6 +291,28 @@ export async function getOrdersByCustomer(
   return { data: data.map(toOrder), error: null };
 }
 
+const CUSTOMER_HIDDEN_STATUSES = "(pending,expired,cancelled)";
+
+export async function getCustomerOrdersByEmail(
+  email: string
+): Promise<QueryResult<Order[]>> {
+  const supabase = requireServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(*)")
+    .eq("customer_email", email.trim().toLowerCase())
+    .neq("channel", "etsy")
+    .not("status", "in", CUSTOMER_HIDDEN_STATUSES)
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    return { data: null, error: error.message };
+  }
+
+  return { data: data.map(toOrder), error: null };
+}
+
 export type PendingOrderItemInput = {
   productId: string;
   quantity: number;

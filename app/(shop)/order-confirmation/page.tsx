@@ -184,6 +184,18 @@ export default async function OrderConfirmationPage({
         </div>
       </div>
 
+      <p className="mt-8 text-center font-body text-sm text-muted">
+        Check this order anytime on{" "}
+        <Link href="/track-order" className="text-white underline hover:text-ignition">
+          Track your order
+        </Link>{" "}
+        with your email and order number, or{" "}
+        <Link href="/login" className="text-white underline hover:text-ignition">
+          get a sign-in link
+        </Link>{" "}
+        to see all your orders.
+      </p>
+
       <div className="mt-8 text-center">
         <Link href="/products">
           <Button variant="outline">Continue Shopping</Button>

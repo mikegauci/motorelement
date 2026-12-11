@@ -2,12 +2,14 @@ import {
   button,
   detailsTable,
   escapeHtml,
+  footerLink,
   formatPrice,
   link,
   mutedParagraph,
   paragraph,
   renderLayout,
   sectionHeading,
+  siteUrl,
 } from '../layout'
 import type { OrderShippingAddress } from '@/types/order'
 
@@ -158,6 +160,19 @@ function joinText(parts: Array<string | null | false | undefined>) {
   return parts.filter(Boolean).join('\n\n')
 }
 
+function orderFooterHtml() {
+  const base = siteUrl()
+  return [
+    `Check this order anytime on our ${footerLink('order tracking page', `${base}/track-order`)} with your email and order number, or ${footerLink('get a sign-in link', `${base}/login`)} to see all your orders.`,
+    `Questions? Just reply to this email and we'll help. Motor Element · ${escapeHtml(base.replace(/^https?:\/\//, ''))}`,
+  ].join('<br />')
+}
+
+function orderFooterText() {
+  const base = siteUrl()
+  return `Track your order: ${base}/track-order\nSee all your orders: ${base}/login`
+}
+
 function signOff() {
   return 'Motor Element'
 }
@@ -170,6 +185,7 @@ function confirmation(data: OrderEmailData): RenderedEmail {
     ? 'Your high-resolution artwork files are ready. Download them from the links below.'
     : null
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `Order ${number} confirmed. We'll email tracking when it ships.`,
     eyebrow: `Order ${number}`,
     heading: 'Your order is confirmed',
@@ -205,6 +221,7 @@ function designerReceived(data: OrderEmailData): RenderedEmail {
   const intro = "Thanks for your order. We've received your payment and your car photo, and our designer is starting on your hand-made illustration."
   const next = "Once the artwork is finished we'll send your order to print, and you'll get another email with tracking when it ships."
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `Order ${number} received. Your illustration is in the works.`,
     eyebrow: `Order ${number}`,
     heading: 'Your designer order is in',
@@ -239,6 +256,7 @@ function shipped(data: OrderEmailData): RenderedEmail {
   const rows = trackingRows(data)
   const trackUrl = data.tracking?.url ?? null
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `Order ${number} has shipped${data.tracking?.carrier ? ` with ${data.tracking.carrier}` : ''}.`,
     eyebrow: `Order ${number}`,
     heading: 'Your order has shipped',
@@ -276,6 +294,7 @@ function delivered(data: OrderEmailData): RenderedEmail {
   const intro = 'Your order has been delivered. We hope it looks great and that you enjoy wearing it.'
   const issue = "If anything isn't right with your order, reply to this email within 30 days and we'll sort it out."
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `Order ${number} has been delivered.`,
     eyebrow: `Order ${number}`,
     heading: 'Your order has arrived',
@@ -297,6 +316,7 @@ function refunded(data: OrderEmailData): RenderedEmail {
   const intro = `We've refunded ${amount} for order ${number} to your original payment method.`
   const timing = 'Refunds usually appear within 5 to 10 business days, depending on your bank.'
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `${amount} refunded for order ${number}.`,
     eyebrow: `Order ${number}`,
     heading: 'Your refund is on its way',
@@ -324,6 +344,7 @@ function fulfillmentProblem(data: OrderEmailData): RenderedEmail {
   const intro = "We've hit a problem producing your order, and our print partner can't complete it as it stands."
   const next = "We're looking into it now and will contact you shortly with your options, including a full refund if you'd prefer. You don't need to do anything yet."
   const html = renderLayout({
+    footerHtml: orderFooterHtml(),
     preheader: `An update on order ${number}.`,
     eyebrow: `Order ${number}`,
     heading: 'An update on your order',
@@ -359,5 +380,6 @@ const RENDERERS: Record<OrderEmailType, (data: OrderEmailData) => RenderedEmail>
 export const ORDER_EMAIL_TYPES = Object.keys(RENDERERS) as OrderEmailType[]
 
 export function renderOrderEmail(type: OrderEmailType, data: OrderEmailData): RenderedEmail {
-  return RENDERERS[type](data)
+  const rendered = RENDERERS[type](data)
+  return { ...rendered, text: `${rendered.text}\n\n${orderFooterText()}` }
 }
