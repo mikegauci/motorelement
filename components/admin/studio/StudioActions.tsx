@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Download, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { Download, Plus, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { directUpload } from "@/lib/uploads/directUpload";
 import styles from "@/components/shop/customizer/styles";
@@ -47,6 +48,76 @@ const EMPTY_SHIPPING: ShippingForm = {
   postalCode: "",
   country: "US",
 };
+
+type EtsyUnit = {
+  key: string;
+  itemIndex: number;
+  label: string;
+  tokens: string[];
+};
+
+type StudioLine = {
+  key: string;
+  productId: string;
+  productName: string;
+  color: string;
+  size: string;
+  quantity: number;
+  artwork: { front?: string; back?: string };
+  thumbnailUrl: string | null;
+  label: string;
+  unitKeys: string[];
+};
+
+type StudioDraft = {
+  etsyOrderNumber: string;
+  shipping: ShippingForm;
+  email: string;
+  notes: string;
+  draftOnly: boolean;
+  quantity: number;
+  lines: StudioLine[];
+  units: EtsyUnit[];
+  activeUnit: string | null;
+  importNote: string | null;
+};
+
+const DRAFT_STORAGE_KEY = "studio-etsy-draft";
+
+function readDraft(): StudioDraft | null {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StudioDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(draft: StudioDraft | null) {
+  try {
+    if (draft) window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {}
+}
+
+function etsyUnits(order: EtsyOrder): EtsyUnit[] {
+  return order.items.flatMap((item, itemIndex) => {
+    const variant = item.variations.map((v) => v.value).join(" · ");
+    const personal = item.personalization ? ` · "${item.personalization}"` : "";
+    const base = `${variant || item.title.slice(0, 40)}${personal}`;
+    const tokens = item.variations.flatMap((v) => [v.value, ...v.value.split(/[\/,]/)]);
+    return Array.from({ length: item.quantity }, (_, unit) => ({
+      key: `${itemIndex}-${unit}`,
+      itemIndex,
+      label: item.quantity > 1 ? `${base} (${unit + 1} of ${item.quantity})` : base,
+      tokens,
+    }));
+  });
+}
+
+function nextLineKey() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 const SHIPPING_FIELDS: Array<{ key: keyof ShippingForm; label: string; required?: boolean }> = [
   { key: "name", label: "Recipient name", required: true },
@@ -120,16 +191,85 @@ export default function StudioActions({
   const [notes, setNotes] = useState("");
   const [draftOnly, setDraftOnly] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderResult, setOrderResult] = useState<OrderResult | null>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
+  const [lines, setLines] = useState<StudioLine[]>([]);
+  const [units, setUnits] = useState<EtsyUnit[]>([]);
+  const [activeUnit, setActiveUnit] = useState<string | null>(null);
+  const hydrated = useRef(false);
+  const selectOptionsRef = useRef(selectOptionsByTitle);
+  selectOptionsRef.current = selectOptionsByTitle;
+
+  useEffect(() => {
+    const draft = readDraft();
+    if (draft) {
+      setEtsyOrderNumber(draft.etsyOrderNumber);
+      setShipping({ ...EMPTY_SHIPPING, ...draft.shipping });
+      setEmail(draft.email);
+      setNotes(draft.notes);
+      setDraftOnly(draft.draftOnly);
+      setQuantity(draft.quantity || 1);
+      setLines(draft.lines ?? []);
+      setUnits(draft.units ?? []);
+      setActiveUnit(draft.activeUnit);
+      setImportNote(draft.importNote);
+      const unit = draft.units?.find((u) => u.key === draft.activeUnit);
+      if (unit) selectOptionsRef.current(unit.tokens);
+    }
+    hydrated.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated.current) return;
+    const empty =
+      !etsyOrderNumber && lines.length === 0 && units.length === 0 && !shipping.name && !notes;
+    writeDraft(
+      empty
+        ? null
+        : {
+            etsyOrderNumber,
+            shipping,
+            email,
+            notes,
+            draftOnly,
+            quantity,
+            lines,
+            units,
+            activeUnit,
+            importNote,
+          }
+    );
+  }, [etsyOrderNumber, shipping, email, notes, draftOnly, quantity, lines, units, activeUnit, importNote]);
+
+  const coveredUnits = new Set(lines.flatMap((line) => line.unitKeys));
+  const pendingUnits = units.filter((unit) => !coveredUnits.has(unit.key));
+
+  function focusUnit(unit: EtsyUnit | undefined) {
+    setActiveUnit(unit?.key ?? null);
+    setQuantity(1);
+    if (unit) selectOptionsByTitle(unit.tokens);
+  }
 
   function handleImportEtsyOrder(order: EtsyOrder) {
+    if (
+      lines.length > 0 &&
+      etsyOrderNumber !== order.receiptId &&
+      !window.confirm(`Discard the ${lines.length} design(s) added for Etsy #${etsyOrderNumber}?`)
+    ) {
+      return;
+    }
+    const sameOrder = etsyOrderNumber === order.receiptId;
+    const keptLines = sameOrder ? lines : [];
+    const nextUnits = etsyUnits(order);
+    const covered = new Set(keptLines.flatMap((line) => line.unitKeys));
+    const first = nextUnits.find((unit) => !covered.has(unit.key));
+    setLines(keptLines);
+    setUnits(nextUnits);
     setEtsyOrderNumber(order.receiptId);
     setShipping({ ...EMPTY_SHIPPING, ...order.shipping, country: order.shipping.country || "US" });
     setEmail(order.email);
-    const item = order.items[0];
-    setQuantity(Math.min(20, Math.max(1, item?.quantity ?? 1)));
     const noteLines = order.items.map((it) => {
       const variant = it.variations.map((v) => v.value).join(" / ");
       const personal = it.personalization ? ` · Personalisation: "${it.personalization}"` : "";
@@ -137,18 +277,94 @@ export default function StudioActions({
     });
     if (order.buyerMessage) noteLines.push(`Buyer note: ${order.buyerMessage}`);
     setNotes(noteLines.join("\n").slice(0, 1000));
-    const tokens = (item?.variations ?? []).flatMap((v) => [v.value, ...v.value.split(/[\/,]/)]);
-    const matched = selectOptionsByTitle(tokens);
-    const missing = [
-      !matched.color && "colour",
-      !matched.size && "size",
-    ].filter(Boolean);
-    const extraItems = order.items.length > 1 ? ` This order has ${order.items.length} items; only the first is prefilled.` : "";
+    setActiveUnit(first?.key ?? null);
+    setQuantity(1);
+    const matched = first ? selectOptionsByTitle(first.tokens) : { color: null, size: null };
+    const missing = first
+      ? [!matched.color && "colour", !matched.size && "size"].filter(Boolean)
+      : [];
+    const multi =
+      nextUnits.length > 1
+        ? ` ${nextUnits.length} items: design each one and press "Add design to order", then create the order once.`
+        : "";
     setImportNote(
-      `Filled from Etsy #${order.receiptId}.${missing.length ? ` Check the ${missing.join(" and ")}: no exact match for "${item?.variations.map((v) => v.value).join(" / ") || "no variation"}".` : ""}${extraItems} Etsy doesn't share phone numbers.`
+      `Filled from Etsy #${order.receiptId}.${missing.length ? ` Check the ${missing.join(" and ")}: no exact match for "${first?.label}".` : ""}${multi} Etsy doesn't share phone numbers.`
     );
     setOrderResult(null);
     setOrderError(null);
+  }
+
+  async function uploadCurrentDesign(): Promise<{
+    artwork: { front?: string; back?: string };
+    thumbnailUrl: string | null;
+  } | null> {
+    const files = buildPrintFileBlobs(printSources);
+    if (!files) return null;
+    const thumbnail = buildThumbnail();
+    const [artworkUrl, textUrl, thumbnailUrl] = await Promise.all([
+      files.artwork.then((blob) => uploadPublicArtwork("print", blob)),
+      files.text
+        ? files.text.then((blob) => uploadPublicArtwork("print", blob))
+        : Promise.resolve(null),
+      thumbnail
+        ? thumbnail.then((blob) => uploadPublicArtwork("thumbnail", blob)).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const artwork: { front?: string; back?: string } = { [files.artworkSide]: artworkUrl };
+    if (textUrl) artwork[files.textSide] = textUrl;
+    return { artwork, thumbnailUrl };
+  }
+
+  function currentLine(design: {
+    artwork: { front?: string; back?: string };
+    thumbnailUrl: string | null;
+  }): StudioLine {
+    const active = units.find((unit) => unit.key === activeUnit);
+    const unitKeys = active
+      ? [
+          active.key,
+          ...pendingUnits
+            .filter((unit) => unit.key !== active.key && unit.itemIndex === active.itemIndex)
+            .slice(0, quantity - 1)
+            .map((unit) => unit.key),
+        ]
+      : [];
+    return {
+      key: nextLineKey(),
+      productId: product.id,
+      productName: product.name,
+      color: colorTitle ?? "",
+      size: sizeTitle ?? "",
+      quantity,
+      artwork: design.artwork,
+      thumbnailUrl: design.thumbnailUrl,
+      label: active ? `Etsy item: ${active.label.replace(/ \(\d+ of \d+\)$/, "")}` : "",
+      unitKeys,
+    };
+  }
+
+  const canDesign = ready && !!variantId && !!sizeTitle;
+
+  async function handleAddDesign() {
+    if (!canDesign || adding) return;
+    setAdding(true);
+    setOrderError(null);
+    try {
+      const design = await uploadCurrentDesign();
+      if (!design) return;
+      const line = currentLine(design);
+      setLines((prev) => [...prev, line]);
+      const covered = new Set([...Array.from(coveredUnits), ...line.unitKeys]);
+      focusUnit(units.find((unit) => !covered.has(unit.key)));
+    } catch (err) {
+      setOrderError((err as Error).message || "Could not add the design");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  function handleRemoveLine(key: string) {
+    setLines((prev) => prev.filter((line) => line.key !== key));
   }
 
   async function handleExport() {
@@ -179,50 +395,53 @@ export default function StudioActions({
   const missingShipping = SHIPPING_FIELDS.some(
     (field) => field.required && !shipping[field.key].trim()
   );
+  const hasDesigns = lines.length > 0 || canDesign;
   const canSubmit =
-    ready && !!variantId && !!sizeTitle && !!etsyOrderNumber.trim() && !missingShipping && !submitting;
+    hasDesigns && !!etsyOrderNumber.trim() && !missingShipping && !submitting && !adding;
 
   async function handleSubmitOrder() {
-    if (!canSubmit || !sizeTitle) return;
+    if (!canSubmit) return;
     const destination = draftOnly
       ? "a Printify order on hold (draft)"
       : "a Printify order and SEND IT TO PRODUCTION";
+    const summary =
+      lines.length > 0
+        ? lines
+            .map((line) => `• ${line.quantity} × ${line.productName} ${line.color} ${line.size}${line.label ? ` (${line.label})` : ""}`)
+            .join("\n")
+        : `• ${quantity} × ${product.name} ${colorTitle ?? ""} ${sizeTitle ?? ""}`;
+    const pendingWarning =
+      lines.length > 0 && pendingUnits.length > 0
+        ? `\n\n${pendingUnits.length} Etsy item(s) have no design yet and will NOT be ordered.`
+        : "";
     const confirmed = window.confirm(
-      `Create Etsy order #${etsyOrderNumber.trim()}: ${quantity} × ${product.name} ${colorTitle ?? ""} ${sizeTitle}, shipped to ${shipping.name}.\n\nThis creates ${destination} unless PRINTIFY_DRY_RUN is on.`
+      `Create Etsy order #${etsyOrderNumber.trim()}, shipped to ${shipping.name}:\n${summary}${pendingWarning}\n\nThis creates ${destination} unless PRINTIFY_DRY_RUN is on.`
     );
     if (!confirmed) return;
 
-    const files = buildPrintFileBlobs(printSources);
-    if (!files) return;
     setSubmitting(true);
     setOrderError(null);
     setOrderResult(null);
     try {
-      const thumbnail = buildThumbnail();
-      const [artworkUrl, textUrl, thumbnailUrl] = await Promise.all([
-        files.artwork.then((blob) => uploadPublicArtwork("print", blob)),
-        files.text
-          ? files.text.then((blob) => uploadPublicArtwork("print", blob))
-          : Promise.resolve(null),
-        thumbnail
-          ? thumbnail
-              .then((blob) => uploadPublicArtwork("thumbnail", blob))
-              .catch(() => null)
-          : Promise.resolve(null),
-      ]);
-      const artwork: { front?: string; back?: string } = { [files.artworkSide]: artworkUrl };
-      if (textUrl) artwork[files.textSide] = textUrl;
-
+      let orderLines = lines;
+      if (orderLines.length === 0) {
+        const design = await uploadCurrentDesign();
+        if (!design) return;
+        orderLines = [currentLine(design)];
+      }
       const res = await fetch("/api/admin/studio/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          productId: product.id,
-          size: sizeTitle,
-          color: colorTitle ?? "",
-          quantity,
-          artwork,
-          thumbnailUrl: thumbnailUrl ?? undefined,
+          lines: orderLines.map((line) => ({
+            productId: line.productId,
+            size: line.size,
+            color: line.color,
+            quantity: line.quantity,
+            artwork: line.artwork,
+            thumbnailUrl: line.thumbnailUrl ?? undefined,
+            label: line.label,
+          })),
           etsyOrderNumber: etsyOrderNumber.trim(),
           email: email.trim(),
           notes: notes.trim(),
@@ -233,6 +452,9 @@ export default function StudioActions({
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Order failed (${res.status})`);
       setOrderResult(json as OrderResult);
+      setLines([]);
+      setUnits([]);
+      setActiveUnit(null);
     } catch (err) {
       setOrderError((err as Error).message || "Order failed");
     } finally {
@@ -245,6 +467,33 @@ export default function StudioActions({
       <div className="space-y-2">
         <EtsyOrderPicker onPick={handleImportEtsyOrder} />
         {importNote && <p className={styles.hint}>{importNote}</p>}
+        {units.length > 1 && (
+          <ul className="space-y-1.5 pt-1">
+            {units.map((unit) => {
+              const done = coveredUnits.has(unit.key);
+              const active = unit.key === activeUnit;
+              return (
+                <li key={unit.key}>
+                  <button
+                    type="button"
+                    onClick={() => focusUnit(unit)}
+                    disabled={done}
+                    className={`w-full border px-3 py-2 text-left font-body text-xs transition ${
+                      active
+                        ? "border-ignition bg-ignition/10 text-white"
+                        : done
+                          ? "border-border text-muted line-through"
+                          : "border-border text-white hover:border-white/40"
+                    }`}
+                  >
+                    {done ? "✓ " : active ? "▸ " : ""}
+                    {unit.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -299,9 +548,62 @@ export default function StudioActions({
           Manual Etsy order
         </h2>
         <p className={styles.hint}>
-          {quantity} × {product.name} · {colorTitle ?? "—"} · {sizeTitle ?? "—"}. Nothing is charged
-          through Stripe.
+          Current design: {quantity} × {product.name} · {colorTitle ?? "—"} · {sizeTitle ?? "—"}.
+          Nothing is charged through Stripe.
         </p>
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full flex items-center justify-center gap-2 disabled:!opacity-35"
+          onClick={handleAddDesign}
+          disabled={!canDesign || adding || submitting}
+        >
+          <Plus size={18} /> {adding ? "ADDING..." : "ADD DESIGN TO ORDER"}
+        </Button>
+        {lines.length > 0 && (
+          <div className="space-y-2">
+            <p className={styles.label}>Designs in this order ({lines.length})</p>
+            <ul className="space-y-2">
+              {lines.map((line) => (
+                <li
+                  key={line.key}
+                  className="flex items-center gap-3 border border-border bg-carbon p-2"
+                >
+                  {line.thumbnailUrl ? (
+                    <Image
+                      src={line.thumbnailUrl}
+                      alt=""
+                      width={48}
+                      height={48}
+                      unoptimized
+                      className="h-12 w-12 object-cover"
+                    />
+                  ) : (
+                    <span className="h-12 w-12 bg-void" />
+                  )}
+                  <span className="flex-1 font-body text-xs text-white">
+                    {line.quantity} × {line.productName} · {line.color || "—"} · {line.size}
+                    {line.label && <span className="block text-muted">{line.label}</span>}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Remove design"
+                    onClick={() => handleRemoveLine(line.key)}
+                    className="p-1 text-muted hover:text-redline"
+                  >
+                    <X size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {pendingUnits.length > 0 && (
+              <p className={styles.hint}>
+                {pendingUnits.length} Etsy item(s) still need a design. Switching product keeps
+                this order.
+              </p>
+            )}
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           {SHIPPING_FIELDS.map((field) => (
             <div key={field.key} className="flex flex-col gap-1.5">
@@ -381,9 +683,14 @@ export default function StudioActions({
           onClick={handleSubmitOrder}
           disabled={!canSubmit}
         >
-          <Send size={18} /> {submitting ? "CREATING ORDER..." : "CREATE ETSY ORDER"}
+          <Send size={18} />{" "}
+          {submitting
+            ? "CREATING ORDER..."
+            : lines.length > 1
+              ? `CREATE ETSY ORDER (${lines.length} DESIGNS)`
+              : "CREATE ETSY ORDER"}
         </Button>
-        {!ready && (
+        {!hasDesigns && (
           <p className={styles.hint}>Create or upload an illustration and pick a variant first.</p>
         )}
         {orderError && <p className="font-body text-xs text-redline">{orderError}</p>}
