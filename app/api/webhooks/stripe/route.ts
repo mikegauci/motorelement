@@ -16,6 +16,7 @@ import {
 } from "@/lib/supabase/queries/orders";
 import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
 import { recordCheckoutConsent } from "@/lib/customers/consent";
+import { scheduleCheckoutRecovery, stopMarketingAfterPurchase } from "@/lib/marketing/queue";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
@@ -51,12 +52,18 @@ function shippingAddressFrom(
   };
 }
 
+async function recoveredOrderId(session: Stripe.Checkout.Session): Promise<string | null> {
+  if (!session.recovered_from) return null;
+  const original = await getStripe().checkout.sessions.retrieve(session.recovered_from);
+  return original.metadata?.orderId ?? null;
+}
+
 async function handleSessionPaid(
   eventSession: Stripe.Checkout.Session,
   event: Stripe.Event
 ): Promise<void> {
   const session = await getStripe().checkout.sessions.retrieve(eventSession.id);
-  const orderId = session.metadata?.orderId;
+  const orderId = session.metadata?.orderId ?? (await recoveredOrderId(session));
   if (!orderId) {
     console.error("[stripe-webhook] Session has no orderId:", session.id);
     return;
@@ -114,7 +121,11 @@ async function handleSessionPaid(
   if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
 
   if (order.marketingOptIn && customerId) {
-    await recordCheckoutConsent(customerId, order.id);
+    await recordCheckoutConsent(customerId, order.id, email);
+  }
+
+  if (email) {
+    await stopMarketingAfterPurchase(email, order.id);
   }
 
   const resumingPaidOrder = !updated && order.status === "paid" && !order.printifyOrderId;
@@ -224,6 +235,11 @@ async function handleSessionExpired(
   if (!orderId) return;
 
   const email = session.customer_details?.email?.trim().toLowerCase() ?? null;
+  const recoveryUrl = session.after_expiration?.recovery?.url ?? null;
+  if (email && recoveryUrl && UUID_PATTERN.test(orderId)) {
+    await scheduleCheckoutRecovery({ orderId, email, recoveryUrl });
+  }
+
   const { updated, error } = await transitionOrderStatus(
     orderId,
     ["pending"],
@@ -237,7 +253,7 @@ async function handleSessionExpired(
     orderId,
     type: "checkout_expired",
     message: email ? "Checkout expired; email captured" : "Checkout expired",
-    data: { sessionId: session.id, hasEmail: Boolean(email) },
+    data: { sessionId: session.id, hasEmail: Boolean(email), recoveryScheduled: Boolean(email && recoveryUrl) },
     stripeEventId: event.id,
   });
 }

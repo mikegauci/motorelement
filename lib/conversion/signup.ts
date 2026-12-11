@@ -6,6 +6,7 @@ import {
   setMarketingConsent,
   upsertCustomerByEmail,
 } from "@/lib/supabase/queries/customers";
+import { liftMarketingSuppression } from "@/lib/marketing/suppression";
 
 const STALE_PENDING_MS = 10 * 60 * 1000;
 
@@ -95,6 +96,7 @@ async function recordMarketingConsent(email: string, signupId: string) {
     console.error("[first-order] customer upsert failed", error);
     return null;
   }
+  await liftMarketingSuppression(email, "first_order_popup");
   const { data: consent } = await setMarketingConsent(customer.id, true, "newsletter");
   if (consent?.changed) {
     await addCustomerEvent({

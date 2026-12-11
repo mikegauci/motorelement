@@ -17,7 +17,7 @@ function publicStoragePrefix(): string | null {
   return `${base.replace(/\/$/, '')}/storage/v1/object/public/`
 }
 
-type SignedUploadKind = 'export' | 'download' | 'print' | 'thumbnail' | 'corner-photo' | 'designer'
+type SignedUploadKind = 'export' | 'download' | 'print' | 'thumbnail' | 'corner-photo' | 'designer' | 'design-asset'
 
 const SIGNED_UPLOAD_TARGETS: Record<SignedUploadKind, { bucket: string; folder: string; ext: string }> = {
   export: { bucket: PRIVATE_DOWNLOADS_BUCKET, folder: 'studio', ext: 'png' },
@@ -26,6 +26,7 @@ const SIGNED_UPLOAD_TARGETS: Record<SignedUploadKind, { bucket: string; folder: 
   thumbnail: { bucket: 'artwork', folder: 'exports', ext: 'jpg' },
   'corner-photo': { bucket: CORNER_PHOTO_BUCKET, folder: 'corner', ext: 'jpg' },
   designer: { bucket: 'artwork', folder: 'designer', ext: 'png' },
+  'design-asset': { bucket: 'artwork', folder: 'designs', ext: 'png' },
 }
 
 const PRIVATE_UPLOAD_BUCKETS = [PRIVATE_DOWNLOADS_BUCKET, CORNER_PHOTO_BUCKET]

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createCheckoutSession } from "@/lib/stripe/helpers";
+import { CHECKOUT_EXPIRY_MINUTES, createCheckoutSession } from "@/lib/stripe/helpers";
 import {
   CheckoutValidationError,
   dropStockMessage,
@@ -96,13 +96,13 @@ export async function POST(request: Request) {
   const origin = request.headers.get("origin") ?? new URL(request.url).origin;
 
   try {
+    const hasDrop = lines.some((line) => line.drop);
     const session = await createCheckoutSession({
       orderId: order.id,
       lines,
       origin,
-      expiresInMinutes: lines.some((line) => line.drop)
-        ? DROP_CHECKOUT_EXPIRY_MINUTES
-        : undefined,
+      expiresInMinutes: hasDrop ? DROP_CHECKOUT_EXPIRY_MINUTES : CHECKOUT_EXPIRY_MINUTES,
+      recovery: !hasDrop,
     });
 
     const { error: sessionError } = await setOrderStripeSession(order.id, session.id);

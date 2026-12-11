@@ -5,7 +5,7 @@ import { readJsonBody } from '@/lib/api/imageInput'
 
 export const runtime = 'nodejs'
 
-const PUBLIC_UPLOAD_KINDS = ['print', 'thumbnail', 'download', 'corner-photo'] as const
+const PUBLIC_UPLOAD_KINDS = ['print', 'thumbnail', 'download', 'corner-photo', 'design-asset'] as const
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {

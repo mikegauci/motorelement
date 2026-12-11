@@ -370,6 +370,90 @@ export type Database = {
         }
         Relationships: []
       }
+      marketing_emails: {
+        Row: {
+          attempts: number
+          created_at: string
+          email: string
+          error: string | null
+          flow: string
+          id: string
+          order_id: string | null
+          promotion_code: string | null
+          promotion_code_id: string | null
+          recovery_url: string | null
+          resend_id: string | null
+          saved_design_id: string | null
+          send_after: string
+          sent_at: string | null
+          skip_reason: string | null
+          status: string
+          step: number
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          email: string
+          error?: string | null
+          flow: string
+          id?: string
+          order_id?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          recovery_url?: string | null
+          resend_id?: string | null
+          saved_design_id?: string | null
+          send_after: string
+          sent_at?: string | null
+          skip_reason?: string | null
+          status?: string
+          step: number
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          email?: string
+          error?: string | null
+          flow?: string
+          id?: string
+          order_id?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          recovery_url?: string | null
+          resend_id?: string | null
+          saved_design_id?: string | null
+          send_after?: string
+          sent_at?: string | null
+          skip_reason?: string | null
+          status?: string
+          step?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      marketing_suppressions: {
+        Row: {
+          created_at: string
+          email: string
+          reason: string
+          source: string | null
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          reason?: string
+          source?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          reason?: string
+          source?: string | null
+        }
+        Relationships: []
+      }
       order_emails: {
         Row: {
           attempts: number
@@ -1057,6 +1141,57 @@ export type Database = {
           rating?: number
           updated_at?: string
           verified?: boolean
+        }
+        Relationships: []
+      }
+      saved_designs: {
+        Row: {
+          color_title: string | null
+          created_at: string
+          customer_id: string | null
+          email: string
+          expires_at: string
+          id: string
+          ip_hash: string | null
+          mockup_url: string | null
+          product_id: string | null
+          product_slug: string
+          purchased_at: string | null
+          size_title: string | null
+          snapshot: Json
+          token: string
+        }
+        Insert: {
+          color_title?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email: string
+          expires_at: string
+          id?: string
+          ip_hash?: string | null
+          mockup_url?: string | null
+          product_id?: string | null
+          product_slug: string
+          purchased_at?: string | null
+          size_title?: string | null
+          snapshot: Json
+          token: string
+        }
+        Update: {
+          color_title?: string | null
+          created_at?: string
+          customer_id?: string | null
+          email?: string
+          expires_at?: string
+          id?: string
+          ip_hash?: string | null
+          mockup_url?: string | null
+          product_id?: string | null
+          product_slug?: string
+          purchased_at?: string | null
+          size_title?: string | null
+          snapshot?: Json
+          token?: string
         }
         Relationships: []
       }

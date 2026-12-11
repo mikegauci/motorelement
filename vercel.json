@@ -1,8 +1,16 @@
 {
-  "crons": [
-    {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "supabase-heartbeat": {
+      "schedule": "0 8 * * *",
       "path": "/api/cron/heartbeat",
-      "schedule": "0 8 * * *"
+      "requestMethod": "GET"
+    },
+    "marketing-emails": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/marketing-emails",
+      "requestMethod": "GET",
+      "jitter": 15
     }
-  ]
+  }
 }
