@@ -25,7 +25,18 @@ const COUNTRY_PATTERN = /^[A-Z]{2}$/;
 const MAX_FIELD = 200;
 const MAX_NOTES = 1000;
 
+type StudioLineBody = {
+  productId?: unknown;
+  size?: unknown;
+  color?: unknown;
+  quantity?: unknown;
+  artwork?: { front?: unknown; back?: unknown };
+  thumbnailUrl?: unknown;
+  label?: unknown;
+};
+
 type StudioOrderBody = {
+  lines?: unknown;
   productId?: unknown;
   size?: unknown;
   color?: unknown;
@@ -39,7 +50,20 @@ type StudioOrderBody = {
   shipping?: Record<string, unknown>;
 };
 
+const MAX_LINES = 10;
+
 class StudioOrderError extends Error {}
+
+function rawLines(body: StudioOrderBody): StudioLineBody[] {
+  if (body.lines === undefined) return [body];
+  if (!Array.isArray(body.lines) || body.lines.length === 0) {
+    throw new StudioOrderError("Add at least one design to the order");
+  }
+  if (body.lines.length > MAX_LINES) {
+    throw new StudioOrderError(`At most ${MAX_LINES} designs per order`);
+  }
+  return body.lines as StudioLineBody[];
+}
 
 function text(value: unknown, max = MAX_FIELD): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -92,6 +116,7 @@ export async function POST(request: Request) {
   let shippingAddress: OrderShippingAddress;
   let customerEmail: string;
   let lines: Awaited<ReturnType<typeof priceCheckoutItems>>;
+  let labels: string[];
   try {
     etsyOrderNumber = text(body.etsyOrderNumber).replace(/^#/, "");
     if (!ETSY_ORDER_PATTERN.test(etsyOrderNumber)) {
@@ -99,18 +124,18 @@ export async function POST(request: Request) {
     }
     shippingAddress = parseShipping(body.shipping);
     customerEmail = parseEmail(body.email);
+    const requested = rawLines(body);
+    labels = requested.map((line) => text(line.label));
     lines = await priceCheckoutItems(
-      [
-        {
-          productId: body.productId,
-          size: body.size,
-          color: body.color,
-          quantity: body.quantity,
-          illustrationMode: "ai",
-          artwork: body.artwork,
-          thumbnailUrl: body.thumbnailUrl,
-        },
-      ],
+      requested.map((line) => ({
+        productId: line.productId,
+        size: line.size,
+        color: line.color,
+        quantity: line.quantity,
+        illustrationMode: "ai",
+        artwork: line.artwork,
+        thumbnailUrl: line.thumbnailUrl,
+      })),
       { allowNonPublic: true }
     );
   } catch (err) {
@@ -123,14 +148,17 @@ export async function POST(request: Request) {
 
   const draftOnly = body.draftOnly !== false;
   const notes = text(body.notes, MAX_NOTES);
-  const items = lines.map((line) => ({
-    ...line.order,
-    customization: {
-      ...line.order.customization,
-      artworkSide: line.order.frontArtworkUrl ? ("front" as const) : ("back" as const),
-      ...(notes ? { customerNotes: notes } : {}),
-    },
-  }));
+  const items = lines.map((line, index) => {
+    const lineNotes = [labels[index], notes].filter(Boolean).join("\n");
+    return {
+      ...line.order,
+      customization: {
+        ...line.order.customization,
+        artworkSide: line.order.frontArtworkUrl ? ("front" as const) : ("back" as const),
+        ...(lineNotes ? { customerNotes: lineNotes } : {}),
+      },
+    };
+  });
 
   const created = await createManualOrder({
     channel: "etsy",

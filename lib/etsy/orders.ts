@@ -96,7 +96,7 @@ function toOrder(receipt: EtsyReceipt): Omit<EtsyOrder, "studioOrderId"> {
 async function printifyLinkedReceiptIds(): Promise<Set<string>> {
   const pages = await Promise.all(
     Array.from({ length: PRINTIFY_PAGES }, (_, index) =>
-      printifyFetch<{ data?: Array<{ metadata?: { shop_order_id?: string | number } }> }>(
+      printifyFetch<{ data?: Array<{ status?: string; metadata?: { shop_order_id?: string | number } }> }>(
         `/shops/${PRINTIFY_ETSY_SHOP_ID}/orders.json?limit=${PRINTIFY_PAGE_SIZE}&page=${index + 1}`
       ).catch(() => ({ data: [] }))
     )
@@ -105,6 +105,7 @@ async function printifyLinkedReceiptIds(): Promise<Set<string>> {
   for (const page of pages) {
     for (const order of page.data ?? []) {
       const id = order.metadata?.shop_order_id;
+      if (order.status === "canceled") continue;
       if (id !== undefined && id !== null) ids.add(String(id));
     }
   }
