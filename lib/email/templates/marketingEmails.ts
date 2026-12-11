@@ -8,7 +8,7 @@ import {
   renderLayout,
   siteUrl,
 } from '../layout'
-import { SUPPORT_EMAIL } from '@/lib/shop/siteInfo'
+import { SUPPORT_EMAIL } from '../../shop/siteInfo'
 
 export interface MarketingCode {
   code: string
