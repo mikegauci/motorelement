@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Plus, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -75,28 +75,41 @@ type StudioDraft = {
   email: string;
   notes: string;
   draftOnly: boolean;
-  quantity: number;
   lines: StudioLine[];
   units: EtsyUnit[];
-  activeUnit: string | null;
   importNote: string | null;
 };
 
-const DRAFT_STORAGE_KEY = "studio-etsy-draft";
+type StudioTabState = {
+  activeUnit: string | null;
+  quantity: number;
+};
 
-function readDraft(): StudioDraft | null {
+const DRAFT_STORAGE_KEY = "studio-etsy-draft";
+const TAB_STORAGE_KEY = "studio-etsy-tab";
+
+function parseStored<T>(raw: string | null): T | null {
   try {
-    const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as StudioDraft) : null;
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
 
-function writeDraft(draft: StudioDraft | null) {
+function readStorage(storage: "localStorage" | "sessionStorage", key: string): string | null {
   try {
-    if (draft) window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-    else window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    return window[storage].getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(storage: "localStorage" | "sessionStorage", key: string, value: unknown) {
+  try {
+    const next = value === null ? null : JSON.stringify(value);
+    if (window[storage].getItem(key) === next) return;
+    if (next === null) window[storage].removeItem(key);
+    else window[storage].setItem(key, next);
   } catch {}
 }
 
@@ -198,50 +211,63 @@ export default function StudioActions({
   const [lines, setLines] = useState<StudioLine[]>([]);
   const [units, setUnits] = useState<EtsyUnit[]>([]);
   const [activeUnit, setActiveUnit] = useState<string | null>(null);
-  const hydrated = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
   const selectOptionsRef = useRef(selectOptionsByTitle);
   selectOptionsRef.current = selectOptionsByTitle;
 
-  useEffect(() => {
-    const draft = readDraft();
-    if (draft) {
-      setEtsyOrderNumber(draft.etsyOrderNumber);
-      setShipping({ ...EMPTY_SHIPPING, ...draft.shipping });
-      setEmail(draft.email);
-      setNotes(draft.notes);
-      setDraftOnly(draft.draftOnly);
-      setQuantity(draft.quantity || 1);
-      setLines(draft.lines ?? []);
-      setUnits(draft.units ?? []);
-      setActiveUnit(draft.activeUnit);
-      setImportNote(draft.importNote);
-      const unit = draft.units?.find((u) => u.key === draft.activeUnit);
-      if (unit) selectOptionsRef.current(unit.tokens);
-    }
-    hydrated.current = true;
+  const applyDraft = useCallback((draft: StudioDraft | null) => {
+    setEtsyOrderNumber(draft?.etsyOrderNumber ?? "");
+    setShipping({ ...EMPTY_SHIPPING, ...(draft?.shipping ?? {}) });
+    setEmail(draft?.email ?? "");
+    setNotes(draft?.notes ?? "");
+    setDraftOnly(draft?.draftOnly ?? true);
+    setLines(draft?.lines ?? []);
+    setUnits(draft?.units ?? []);
+    setImportNote(draft?.importNote ?? null);
   }, []);
 
   useEffect(() => {
-    if (!hydrated.current) return;
+    const draft = parseStored<StudioDraft>(readStorage("localStorage", DRAFT_STORAGE_KEY));
+    const tab = parseStored<StudioTabState>(readStorage("sessionStorage", TAB_STORAGE_KEY));
+    if (draft) {
+      applyDraft(draft);
+      const unitKey = tab?.activeUnit ?? null;
+      setActiveUnit(unitKey);
+      setQuantity(tab?.quantity || 1);
+      const unit = draft.units?.find((u) => u.key === unitKey);
+      if (unit) selectOptionsRef.current(unit.tokens);
+    }
+    setHydrated(true);
+
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== DRAFT_STORAGE_KEY && event.key !== null) return;
+      const next = parseStored<StudioDraft>(event.newValue);
+      applyDraft(next);
+      setActiveUnit((current) =>
+        next?.units?.some((unit) => unit.key === current) ? current : null
+      );
+    }
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [applyDraft]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     const empty =
       !etsyOrderNumber && lines.length === 0 && units.length === 0 && !shipping.name && !notes;
-    writeDraft(
+    writeStorage(
+      "localStorage",
+      DRAFT_STORAGE_KEY,
       empty
         ? null
-        : {
-            etsyOrderNumber,
-            shipping,
-            email,
-            notes,
-            draftOnly,
-            quantity,
-            lines,
-            units,
-            activeUnit,
-            importNote,
-          }
+        : { etsyOrderNumber, shipping, email, notes, draftOnly, lines, units, importNote }
     );
-  }, [etsyOrderNumber, shipping, email, notes, draftOnly, quantity, lines, units, activeUnit, importNote]);
+  }, [hydrated, etsyOrderNumber, shipping, email, notes, draftOnly, lines, units, importNote]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    writeStorage("sessionStorage", TAB_STORAGE_KEY, { activeUnit, quantity });
+  }, [hydrated, activeUnit, quantity]);
 
   const coveredUnits = new Set(lines.flatMap((line) => line.unitKeys));
   const pendingUnits = units.filter((unit) => !coveredUnits.has(unit.key));
