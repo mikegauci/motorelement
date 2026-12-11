@@ -61,7 +61,12 @@ export default async function FaqPage() {
         <div className="mt-16 border border-border bg-obsidian p-6 text-center md:p-8">
           <p className="font-heading text-3xl text-white">STILL STUCK?</p>
           <p className="mt-2 text-sm text-muted">
-            Send us a message and we&apos;ll get back to you.
+            Send us a message and we&apos;ll get back to you. Looking for an
+            order?{" "}
+            <Link href="/track-order" className="text-white underline hover:text-ignition">
+              Track it here
+            </Link>
+            .
           </p>
           <Link
             href="/contact"

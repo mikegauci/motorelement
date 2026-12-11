@@ -43,6 +43,12 @@ export default function ContactPage() {
                 <p className="font-sub text-xs font-bold uppercase tracking-widest text-muted">Quick answers</p>
                 <ul className="mt-2 space-y-1 text-sm">
                   <li>
+                    <Link href="/track-order" className="text-white/80 transition-colors hover:text-white">Track your order</Link>
+                  </li>
+                  <li>
+                    <Link href="/login" className="text-white/80 transition-colors hover:text-white">Sign in to see all your orders</Link>
+                  </li>
+                  <li>
                     <Link href="/faq" className="text-white/80 transition-colors hover:text-white">FAQ</Link>
                   </li>
                   <li>

@@ -12,6 +12,8 @@ const shopLinks = [
 ];
 
 const supportLinks = [
+  { href: "/track-order", label: "Track your order" },
+  { href: "/account", label: "My account" },
   { href: "/faq", label: "FAQ" },
   { href: "/shipping", label: "Shipping" },
   { href: "/returns", label: "Returns" },
