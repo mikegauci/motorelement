@@ -50,7 +50,12 @@ export function Authenticator({ next }: { next: string }) {
         <code className="block break-all rounded bg-white/10 p-3">{secret}</code>
       </div>}
       {factor && <label className="block">Six-digit code
-        <input required name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" className="mt-2 block w-full rounded bg-white/10 p-3" />
+        <input required name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" autoFocus
+          onChange={e => {
+            const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
+            e.target.value = digits;
+            if (digits.length === 6 && !busy) e.target.form?.requestSubmit();
+          }} className="mt-2 block w-full rounded bg-white/10 p-3" />
       </label>}
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="w-full rounded bg-ignition p-3 font-bold">{busy ? "Checking…" : factor ? "Verify" : "Continue with authenticator"}</button>
