@@ -1,3 +1,4 @@
+import { storefrontName } from "@/lib/shop/productNames";
 import { requireAdminApi } from "@/lib/auth/admin";
 import { createClient } from "@/lib/supabase/server";
 import { ATTENTION_CONDITION } from "@/lib/supabase/queries/orders";
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   return json([
     ...orders.data.map(o => ({ href: "/admin/orders/" + o.id, label: `Order · ${o.order_number ? "#" + o.order_number : o.external_order_id || o.id.slice(0,8)} · ${o.customer_email ?? ""}` })),
     ...customers.data.map(c => ({ href: "/admin/customers/" + c.id, label: `Customer · ${c.name || ""} ${c.email}` })),
-    ...products.data.map(p => ({ href: "/admin/products/" + p.id, label: "Product · " + p.name })),
+    ...products.data.map(p => ({ href: "/admin/products/" + p.id, label: "Product · " + storefrontName(p.name) })),
     ...messages.data.map(m => ({ href: "/admin/messages/" + m.id, label: `Message · ${m.subject || m.email}` })),
   ]);
 }

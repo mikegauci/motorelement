@@ -1,3 +1,4 @@
+import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { buildPublicUrl, requireServiceClient } from "@/lib/supabase/storage";
@@ -99,7 +100,7 @@ function toCornerItem(row: CornerItemRow): CornerItem {
     orderId: row.orders.id,
     orderStatus: row.orders.status,
     orderedAt: row.orders.created_at,
-    productName: row.products?.name ?? "Product",
+    productName: storefrontName(row.products?.name ?? "Product"),
     illustrationMode: row.illustration_mode === "designer" ? "designer" : "ai",
     shippingName: row.orders.shipping_address?.name ?? null,
     customization,

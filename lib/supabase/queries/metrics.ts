@@ -1,3 +1,4 @@
+import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus } from "@/types/order";
 import type { GenerationKind } from "@/lib/generation/jobs";
@@ -238,7 +239,7 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
       for (const item of order.order_items ?? []) {
         const details = Array.isArray(item.products) ? item.products[0] : item.products;
         const product = sales.get(item.product_id) ?? {
-          id: item.product_id, name: details?.name ?? "Unknown product", units: 0,
+          id: item.product_id, name: storefrontName(details?.name ?? "Unknown product"), units: 0,
         };
         product.units += item.quantity;
         sales.set(item.product_id, product);

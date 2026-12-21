@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { storefrontName } from "@/lib/shop/productNames";
 import { requireServiceClient } from "@/lib/supabase/storage";
 
 const RECENT_ORDERS_TAG = "conversion:recent-orders";
@@ -67,7 +68,7 @@ function productName(row: OrderRow) {
   for (const item of row.order_items ?? []) {
     const product = Array.isArray(item.products) ? item.products[0] : item.products;
     const name = product?.name?.replace(/\s*\([^)]*\)\s*$/, "").trim();
-    if (name) return name;
+    if (name) return storefrontName(name);
   }
   return "";
 }

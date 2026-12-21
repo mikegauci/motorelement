@@ -1,4 +1,5 @@
 import { catalogSlug, storefrontSlug } from "@/lib/shop/productSlugs";
+import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { requireServiceClient } from "@/lib/supabase/storage";
@@ -30,7 +31,7 @@ export function toProduct(row: ProductRow): Product {
   return {
     id: row.id,
     slug: storefrontSlug(row.slug),
-    name: row.name,
+    name: storefrontName(row.name),
     type: row.type as ProductType,
     basePrice: row.base_price,
     printifyBlueprintId: row.printify_blueprint_id,
@@ -228,20 +229,7 @@ export async function setProductActive(
   return { data: toProduct(data), error: null };
 }
 
-// Keep supplier and admin names intact. An edited catalogue name takes precedence.
-const storefrontNames = new Map([
-  ["custom-car-t-shirt", ["Classic Tee", "Custom Car T-Shirt"]],
-  ["custom-car-hoodie", ["Heavyweight Hoodie", "Custom Car Hoodie"]],
-  ["custom-car-mug", ["Ceramic Mug", "Custom Car Mug"]],
-  ["custom-car-poster", ["Satin Poster", "Custom Car Poster"]],
-  ["custom-car-canvas-print", ["Matte Canvas", "Custom Car Canvas Print"]],
-]);
-
-function toStorefrontProduct(row: ProductRow): Product {
-  const product = toProduct(row);
-  const names = storefrontNames.get(product.slug);
-  return names && product.name === names[0] ? { ...product, name: names[1] } : product;
-}
+const toStorefrontProduct = toProduct;
 
 export async function getActiveProducts(): Promise<QueryResult<Product[]>> {
   const supabase = createPublicClient();
