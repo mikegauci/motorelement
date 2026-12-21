@@ -3,7 +3,6 @@ import { isSameOriginRequest } from "@/lib/api/rateLimit";
 import { audit, identity, staffSession } from "@/lib/auth/admin";
 import { IDLE_MS } from "@/lib/auth/staff";
 import { requireServiceClient } from "@/lib/supabase/storage";
-import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 
 export async function POST(request: Request) {
   const denied = () => new Response(null, { status: 403 });
@@ -18,9 +17,6 @@ export async function POST(request: Request) {
       device_name: request.headers.get("user-agent")?.slice(0,120) ?? "Unknown",
     });
     if (error || !data) return denied();
-    if (process.env.ADMIN_ALERT_EMAIL) {
-      await sendAdminAlert({ subject: "Staff verification completed", lines: [["Account", user.email], ["Time", new Date().toISOString()]] });
-    }
   } else if (action === "touch") {
     const now = Date.now();
     const { data } = await db.from("staff_sessions").update({ last_seen: new Date(now).toISOString() })
