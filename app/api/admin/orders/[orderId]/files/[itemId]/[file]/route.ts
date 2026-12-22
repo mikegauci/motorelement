@@ -2,12 +2,11 @@ import { NextResponse } from 'next/server'
 import { requireAdminApi } from '@/lib/auth/admin'
 import { isUuid } from '@/lib/admin/list'
 import { signDownload, storedDownloadObject } from '@/lib/downloads/privateDownloads'
-import { downloadFileSource, type DownloadFileKind } from '@/lib/shop/downloadArtwork'
+import { DOWNLOAD_FILE_KINDS, downloadFileSource, type DownloadFileKind } from '@/lib/shop/downloadArtwork'
 import { getOrderById } from '@/lib/supabase/queries/orders'
 
 export const runtime = 'nodejs'
 
-const FILE_KINDS: DownloadFileKind[] = ['full', 'car']
 
 export async function GET(
   _request: Request,
@@ -18,7 +17,7 @@ export async function GET(
   if (auth.response) return auth.response
 
   const kind = params.file as DownloadFileKind
-  if (!isUuid(params.orderId) || !isUuid(params.itemId) || !FILE_KINDS.includes(kind)) {
+  if (!isUuid(params.orderId) || !isUuid(params.itemId) || !DOWNLOAD_FILE_KINDS.includes(kind)) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 

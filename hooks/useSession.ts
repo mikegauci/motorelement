@@ -3,8 +3,9 @@
 import { useState, useEffect } from 'react'
 import type { PrintZoneCornerImage, TextLayer, Revision, SavedCustomBackground } from '@/components/shop/customizer/types'
 import type { ArtworkSide, TextPlacement, IllustrationMode } from '@/components/shop/customizer/CustomizerContext'
-import { SESSION_KEY, PENDING_GENERATION_KEY, PENDING_BACKGROUND_KEY } from '@/components/shop/customizer/constants'
+import { SESSION_KEY, PENDING_GENERATION_KEY, PENDING_SECOND_GENERATION_KEY, PENDING_BACKGROUND_KEY } from '@/components/shop/customizer/constants'
 import { normalizeTextLayer, normalizePrintZoneCornerImage, clampCompositeZoom, clampBgScale } from '@/components/shop/customizer/helpers'
+import type { SecondCarSnapshot } from './useSecondCar'
 import { readPending } from './useGenerationJob'
 
 interface SessionState {
@@ -36,6 +37,7 @@ interface SessionState {
   aiArtworkUrl: string | null
   designerIncludeSourceFiles: boolean
   designerPriority: boolean
+  secondCar: SecondCarSnapshot
 }
 
 interface SessionSetters {
@@ -67,8 +69,10 @@ interface SessionSetters {
   setAiArtworkUrl: (v: string | null) => void
   setDesignerIncludeSourceFiles: (v: boolean) => void
   setDesignerPriority: (v: boolean) => void
+  restoreSecondCar: (v: unknown) => void
   setStatus: (v: string) => void
   resumePendingGeneration: (pending: { requestId: string; endpointId: string; notesForPrompt?: string; wasLocked?: boolean; tweakNotes?: string }) => void
+  resumePendingSecondGeneration: SessionSetters['resumePendingGeneration']
   resumePendingBackgroundGeneration: (pending: { requestId: string; endpointId: string; kind: string; combinedValue?: string; baseLabel?: string; tweakText?: string; originalValue?: string }) => void
 }
 
@@ -157,6 +161,7 @@ export function useSession(state: SessionState, setters: SessionSetters) {
         if (typeof s.designerPriority === 'boolean') {
           setters.setDesignerPriority(s.designerPriority)
         }
+        setters.restoreSecondCar(s.secondCar)
         setters.setStatus('done')
       }
     } catch (e) {
@@ -169,6 +174,8 @@ export function useSession(state: SessionState, setters: SessionSetters) {
   useEffect(() => {
     const pending = readPending(PENDING_GENERATION_KEY)
     if (pending) setters.resumePendingGeneration(pending)
+    const pendingSecond = readPending(PENDING_SECOND_GENERATION_KEY)
+    if (pendingSecond) setters.resumePendingSecondGeneration(pendingSecond)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

@@ -95,6 +95,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
 
   const [mobileCompositePreviewSrc, setMobileCompositePreviewSrc] = useState('')
   const [showMobileResultDock, setShowMobileResultDock] = useState(false)
+  const [paintedCarUrl, setPaintedCarUrl] = useState<string | null>(null)
 
   const paintRafRef = useRef<number | null>(null)
   function schedulePaint() {
@@ -269,6 +270,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
           const dataUrl = canvas!.toDataURL('image/png')
           setMobileCompositePreviewSrc(dataUrl)
           setCompositeDataUrl(dataUrl)
+          setPaintedCarUrl(deps.transparentCarUrlForPreset)
         } catch (_) { /* ignore */ }
       }
 
@@ -356,6 +358,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   useEffect(() => {
     if (!deps.transparentCarUrlForPreset) {
       setMobileCompositePreviewSrc('')
+      setPaintedCarUrl(null)
       setCompositeDataUrl(null)
       setArtworkOnlyDataUrl(null)
       setTextOnlyDataUrl(null)
@@ -566,6 +569,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     resultCardRef,
     mobileCompositePreviewSrc,
     showMobileResultDock,
+    paintedCarUrl,
     renderHiddenCanvas,
     beginTextDragAt,
     getGestureGeometry,

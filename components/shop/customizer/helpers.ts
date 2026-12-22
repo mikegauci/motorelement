@@ -490,7 +490,7 @@ function cachedImageBounds(
 const carAlphaBoundsCache = new WeakMap<HTMLImageElement, { src: string; bounds: PixelBounds | null }>()
 const backgroundArtworkBoundsCache = new WeakMap<HTMLImageElement, { src: string; bounds: PixelBounds | null }>()
 
-function getCarAlphaBounds(img: HTMLImageElement) {
+export function getCarAlphaBounds(img: HTMLImageElement) {
   return cachedImageBounds(carAlphaBoundsCache, img, scanCarAlphaBounds)
 }
 
@@ -805,10 +805,17 @@ function withPrintExportMultiplier(
   return { ...placement, scale: placement.scale * m }
 }
 
-/**
- * Render the cart preview at twice the maximum dialog width for high-DPI screens.
- */
-export async function buildMockupThumbnail(
+export function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create image'))),
+      type,
+      quality,
+    )
+  })
+}
+
+export async function drawMockupCanvas(
   baseSrc: string,
   artworkSrc: string,
   placement: Placement,
@@ -817,7 +824,7 @@ export async function buildMockupThumbnail(
   cornersSrc?: string | null,
   sizeTitle?: string | null,
   size = 1600,
-): Promise<Blob> {
+): Promise<HTMLCanvasElement> {
   const { getMockupPrintZone } = await import('./constants')
   const { letterbox, printZoneRect, drawArtworkClipped } = await import('./canvas')
   const zone = getMockupPrintZone(productType, side, sizeTitle)
@@ -844,14 +851,14 @@ export async function buildMockupThumbnail(
   if (cornersImg) {
     drawArtworkClipped(ctx, cornersImg, pzr, { xPct: 0.5, yPct: 0.5, scale: 1 })
   }
+  return canvas
+}
 
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('Could not create thumbnail'))),
-      'image/jpeg',
-      0.93
-    )
-  })
+/**
+ * Render the cart preview at twice the maximum dialog width for high-DPI screens.
+ */
+export async function buildMockupThumbnail(...args: Parameters<typeof drawMockupCanvas>): Promise<Blob> {
+  return canvasToBlob(await drawMockupCanvas(...args), 'image/jpeg', 0.93)
 }
 
 export async function buildPrintAreaPng(

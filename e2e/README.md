@@ -8,6 +8,10 @@
 4. It checks that the order is `paid`, has a `printify_dry_run` event and no Printify order id.
 5. It signs in to `/admin` as a temporary admin user and opens the order.
 
+The paid flow runs twice: once with one car and once with a small front car and a large back car. The second run checks that the dry-run payload has both front and back print areas and that the second-side fee is saved. The payload is attached to the test result as `printify-line-items`.
+
+Four more tests mock every write, so they need no Stripe payment: one car, two cars on the T-shirt and the hoodie, and a two-car design after a reload, a swap and a return to one car. Run only those with `npx playwright test -g "mocked writes|survives"`.
+
 Then it deletes everything it created: the order, customer, marketing rows, Stripe event rows, uploaded print files and the temporary admin user.
 
 ## Before you run it

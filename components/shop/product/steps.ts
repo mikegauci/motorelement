@@ -1,4 +1,4 @@
-import type { IllustrationMode } from "@/components/shop/customizer/CustomizerContext";
+import type { IllustrationMode, SecondCarStatus } from "@/components/shop/customizer/CustomizerContext";
 
 export const PRODUCT_STEPS = [
   { id: "step-options", label: "Colour & size" },
@@ -17,6 +17,7 @@ interface ProductStepInput {
   illustrationMode: IllustrationMode;
   hasArtwork: boolean;
   generationRunning: boolean;
+  secondCarStatus: SecondCarStatus;
 }
 
 interface ProductStepStatus {
@@ -30,7 +31,13 @@ export function productStepStatus(input: ProductStepInput): ProductStepStatus {
   const illustrationDone =
     input.illustrationMode === "designer" ||
     (input.illustrationMode === "ai" && input.hasArtwork && !input.generationRunning);
-  const done = [input.hasVariant, input.hasPhoto, illustrationDone, illustrationDone];
+  const secondCarPending = input.secondCarStatus === "needed" || input.secondCarStatus === "running";
+  const done = [
+    input.hasVariant,
+    input.hasPhoto,
+    illustrationDone,
+    illustrationDone && !secondCarPending,
+  ];
   const firstOpen = done.findIndex((value) => !value);
   const current = firstOpen === -1 ? READY_STEP : firstOpen;
 
@@ -43,6 +50,9 @@ export function productStepStatus(input: ProductStepInput): ProductStepStatus {
       : input.illustrationMode === "ai"
         ? "Create your illustration to continue"
         : "Choose AI or designer to continue";
+  } else if (current === 3) {
+    missingLabel =
+      input.secondCarStatus === "running" ? "Creating your second illustration…" : "Add your second photo";
   }
 
   return {

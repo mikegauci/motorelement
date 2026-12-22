@@ -8,6 +8,7 @@ import PhotoTips from '@/components/shop/product/PhotoTips'
 import type { IllustrationMode } from './CustomizerContext'
 
 interface VehicleInputFormProps {
+  notesId?: string
   customerNotes: string
   setCustomerNotes: (v: string) => void
   carImagePreview: string | null
@@ -21,6 +22,7 @@ interface VehicleInputFormProps {
 }
 
 export default function VehicleInputForm({
+  notesId = 'customer-notes',
   customerNotes,
   setCustomerNotes,
   carImagePreview,
@@ -108,9 +110,9 @@ export default function VehicleInputForm({
 
       <div className={styles.vehicleFields}>
         <div className={styles.setupBlock}>
-          <label htmlFor="customer-notes" className={styles.label}>Notes for your illustration (optional)</label>
+          <label htmlFor={notesId} className={styles.label}>Notes for your illustration (optional)</label>
           <textarea
-            id="customer-notes"
+            id={notesId}
             className={styles.textarea}
             rows={4}
             placeholder="e.g. lower the car, remove the plate, bronze wheels"

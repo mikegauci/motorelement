@@ -1,4 +1,5 @@
 import { buildPrintAreaPng } from './helpers'
+import { buildChestPrintPng, type ChestLayer } from './chestLayer'
 import type { PrintExportMultiplierOverrides } from './constants'
 import type { MockupPlacement } from './types'
 import type { ArtworkSide, TextPlacement } from './CustomizerContext'
@@ -16,6 +17,7 @@ export interface PrintFileSources {
   productType: string
   sizeTitle?: string | null
   printMultiplierOverrides: PrintExportMultiplierOverrides | null
+  chestLayer: ChestLayer | null
 }
 
 interface PrintFileBlobs {
@@ -60,8 +62,9 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
       sources.sizeTitle,
     ),
     artworkSide: sources.artworkSide,
-    text:
-      opposite && sources.textOnlyDataUrl
+    text: sources.chestLayer
+      ? buildChestPrintPng(sources.chestLayer, sources.productType)
+      : opposite && sources.textOnlyDataUrl
         ? buildPrintAreaPng(
             sources.textOnlyDataUrl,
             { xPct: 0.5, yPct: 0.5, scale: 1 },

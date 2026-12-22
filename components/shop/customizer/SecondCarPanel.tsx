@@ -1,0 +1,263 @@
+'use client'
+/* eslint-disable @next/next/no-img-element */
+
+import { useRef, useState } from 'react'
+import { ArrowLeftRight } from 'lucide-react'
+import styles from './styles'
+import VehicleInputForm from './VehicleInputForm'
+import CollapsibleTweak from './parts/CollapsibleTweak'
+import CornerIcon from './parts/CornerIcon'
+import SliderRow from './parts/SliderRow'
+import { CHEST_SIZE_RANGE, type ChestCorner } from './chestLayer'
+import { compressImageDataUrl, fetchUrlAsDataUrl, readFileAsDataUrl } from './helpers'
+import type { SecondCar } from '@/hooks/useSecondCar'
+
+interface SecondCarPanelProps {
+  second: SecondCar
+  firstCarUrl: string | null
+  studio: boolean
+  onSwap: () => void
+  onContinueWithOne: () => void
+  onShowFront: () => void
+}
+
+const CHEST_CORNERS: Array<{ value: ChestCorner; label: string }> = [
+  { value: 'top-left', label: 'Top left' },
+  { value: 'top-right', label: 'Top right' },
+]
+
+const LINK = 'text-left text-xs text-muted underline underline-offset-2 transition-colors hover:text-white disabled:opacity-50'
+
+function CarSlot({ label, url }: { label: string; url: string | null }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-3 border border-border bg-carbon p-2">
+      {url ? (
+        <img src={url} alt="" className="h-14 w-14 shrink-0 bg-obsidian object-contain" />
+      ) : (
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center border border-dashed border-border text-lg text-muted" aria-hidden>
+          +
+        </span>
+      )}
+      <span className="min-w-0">
+        <span className="block font-sub text-[11px] font-bold uppercase tracking-widest text-white">{label}</span>
+        <span className="block text-xs text-muted">{url ? 'Ready' : 'Needs a car'}</span>
+      </span>
+    </div>
+  )
+}
+
+export default function SecondCarPanel({
+  second,
+  firstCarUrl,
+  studio,
+  onSwap,
+  onContinueWithOne,
+  onShowFront,
+}: SecondCarPanelProps) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [tweakOpen, setTweakOpen] = useState(false)
+  const { gen, firstOnChest, carUrl } = second
+  const error = gen.status.startsWith('error:') ? gen.status.slice('error:'.length) : null
+  const cutoutFailed = !carUrl && !gen.running && gen.revisions.length > 0
+  const ready = !!carUrl
+  const chestUrl = firstOnChest ? firstCarUrl : carUrl
+  const backUrl = firstOnChest ? carUrl : firstCarUrl
+
+  async function acceptPhoto(dataUrl: string) {
+    second.setPhoto(await compressImageDataUrl(dataUrl).catch(() => dataUrl))
+  }
+
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (file) readFileAsDataUrl(file, acceptPhoto)
+  }
+
+  function replacePhoto() {
+    second.clearCar()
+    setTweakOpen(false)
+  }
+
+  return (
+    <section className="mb-6 border border-border bg-obsidian p-4" aria-label="Second car">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <CarSlot label="Front corner" url={chestUrl} />
+        <button
+          type="button"
+          onClick={onSwap}
+          disabled={!ready || gen.running || second.sameAsFirst}
+          className="flex h-10 shrink-0 items-center justify-center gap-2 border border-border bg-carbon px-3 font-sub text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
+        >
+          <ArrowLeftRight size={14} aria-hidden />
+          Swap
+        </button>
+        <CarSlot label="Large back" url={backUrl} />
+      </div>
+
+      {!ready && (
+        <div className="mt-5">
+          <h3 className="font-heading text-lg text-white">Add your second photo</h3>
+          <p className="mb-4 mt-1 text-sm text-muted">
+            {firstOnChest
+              ? 'Your first car moves to the front corner. This one prints large on the back.'
+              : 'Your first car stays large on the back. This one goes on the front corner.'}{' '}
+            Try a rear shot, another angle, or a different car.
+          </p>
+          <VehicleInputForm
+            notesId="second-car-notes"
+            customerNotes={second.notes}
+            setCustomerNotes={second.setNotes}
+            carImagePreview={second.photo}
+            vehicleLocked={second.locked}
+            running={gen.running}
+            illustrationMode="ai"
+            studio={studio}
+            onUploadClick={() => fileRef.current?.click()}
+            onRemoveCarImage={() => second.setPhoto(null)}
+            onLoadImageUrl={async (url) => acceptPhoto(await fetchUrlAsDataUrl(url))}
+          />
+          {(error || cutoutFailed) && (
+            <p className="mb-3 text-sm text-redline" role="alert">
+              {error ?? 'We could not cut this car out of its background. Try another photo.'}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {cutoutFailed ? (
+              <button type="button" className={styles.btnPrimary} onClick={replacePhoto}>
+                Try another photo
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={gen.runGeneration}
+                disabled={!second.photo || gen.running}
+              >
+                {gen.running ? 'Creating…' : 'Create second illustration'}
+              </button>
+            )}
+            {gen.running && (
+              <button type="button" className={styles.btn} onClick={gen.cancelCarGeneration}>
+                Cancel request
+              </button>
+            )}
+          </div>
+          {!gen.running && (
+            <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+              <button type="button" className={LINK} onClick={() => second.setSameAsFirst(true)}>
+                Use the same car on both sides
+              </button>
+              <button type="button" className={LINK} onClick={onContinueWithOne}>
+                Continue with one car
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {ready && (
+        <>
+          <div className="mt-5" onPointerDown={onShowFront}>
+            <p className={styles.compositeLabel}>Front corner car</p>
+            <div className="mb-3 grid grid-cols-2 gap-1.5">
+              {CHEST_CORNERS.map((corner) => (
+                <button
+                  key={corner.value}
+                  type="button"
+                  aria-pressed={second.chestCorner === corner.value}
+                  onClick={() => {
+                    onShowFront()
+                    second.setChestCorner(corner.value)
+                  }}
+                  className={`${styles.printZoneCornerBtn} gap-2 text-xs ${second.chestCorner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
+                >
+                  <CornerIcon corner={corner.value} />
+                  {corner.label}
+                </button>
+              ))}
+            </div>
+            <SliderRow
+              label="Front car size"
+              displayValue={`${Math.round(second.chestSizePct * 100)}%`}
+              min={CHEST_SIZE_RANGE.min * 100}
+              max={CHEST_SIZE_RANGE.max * 100}
+              value={Math.round(second.chestSizePct * 100)}
+              onNudgeDown={() => second.setChestSizePct(second.chestSizePct - 0.01)}
+              onNudgeUp={() => second.setChestSizePct(second.chestSizePct + 0.01)}
+              onChange={(value) => second.setChestSizePct(value / 100)}
+            />
+          </div>
+
+          {second.sameAsFirst ? (
+            <button type="button" className={`${LINK} mt-4`} onClick={() => second.setSameAsFirst(false)}>
+              Add a different photo instead
+            </button>
+          ) : (
+            <div className="mt-5">
+              {gen.revisions.length > 1 && (
+                <div className={styles.tweakHistoryRow}>
+                  {gen.revisions.map((rev, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`${styles.tweakHistoryItem} ${gen.viewIndex === idx ? styles.tweakHistoryItemActive : ''}`}
+                      onClick={() => gen.setViewIndex(idx)}
+                      disabled={gen.running}
+                      title={rev.label}
+                    >
+                      <img src={rev.url} alt={rev.label} className={styles.tweakHistoryThumb} />
+                      <span className={styles.tweakHistoryLabel}>{rev.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <CollapsibleTweak
+                label="Refine or fix the second car"
+                isOpen={tweakOpen}
+                onToggle={() => setTweakOpen((open) => !open)}
+              >
+                <textarea
+                  className={`${styles.textarea} mt-2`}
+                  rows={3}
+                  aria-label="What to change on the second car"
+                  placeholder="Add more detail, or fix any issues with the illustration."
+                  value={second.tweakNotes}
+                  onChange={(e) => second.setTweakNotes(e.target.value)}
+                />
+                <div className={`${styles.tweakPanelActions} mt-2`}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={gen.runGeneration}
+                    disabled={!second.photo || !second.tweakNotes.trim() || gen.running}
+                  >
+                    {gen.running ? 'Generating…' : 'Tweak'}
+                  </button>
+                  {gen.running && (
+                    <button type="button" className={styles.btn} onClick={gen.cancelCarGeneration}>
+                      Cancel request
+                    </button>
+                  )}
+                </div>
+                {error && (
+                  <p className="mt-2 text-sm text-redline" role="alert">{error}</p>
+                )}
+              </CollapsibleTweak>
+              <button type="button" className={`${LINK} mt-3`} onClick={replacePhoto} disabled={gen.running}>
+                Use a different photo
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        aria-label="Upload your second photo"
+        className="hidden"
+        onChange={handleFile}
+      />
+    </section>
+  )
+}

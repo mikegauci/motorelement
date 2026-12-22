@@ -2,9 +2,11 @@ import type { CartItem } from '@/hooks/useCart'
 import {
   PENDING_BACKGROUND_KEY,
   PENDING_GENERATION_KEY,
+  PENDING_SECOND_GENERATION_KEY,
   SESSION_KEY,
 } from './constants'
 import { fetchUrlAsDataUrl } from './helpers'
+import type { SecondCarSnapshot } from '@/hooks/useSecondCar'
 
 const DESIGNS_KEY = 'motorelement-cart-designs'
 const HANDOFF_KEY = 'motorelement-design-handoff'
@@ -59,6 +61,33 @@ function writeDesigns(designs: StoredDesign[]) {
   return false
 }
 
+function secondCarOf(snapshot: Record<string, unknown>) {
+  const second = snapshot.secondCar
+  return second && typeof second === 'object' ? (second as Partial<SecondCarSnapshot>) : null
+}
+
+function withoutPhotos(snapshot: Record<string, unknown>) {
+  const second = secondCarOf(snapshot)
+  return {
+    ...without(snapshot, HEAVY_KEYS),
+    ...(second ? { secondCar: { ...second, photo: null } } : {}),
+  }
+}
+
+function largeCarOnly(snapshot: Record<string, unknown>) {
+  const second = secondCarOf(snapshot)
+  const single = without(snapshot, ['secondCar'])
+  if (!second?.enabled || !second.firstOnChest || second.sameAsFirst || !second.revisions?.length) return single
+  return {
+    ...single,
+    carImageDataUrl: second.photo ?? null,
+    customerNotes: second.notes ?? '',
+    composedPromptNotes: second.composedNotes ?? '',
+    revisions: second.revisions,
+    viewIndex: second.viewIndex ?? second.revisions.length - 1,
+  }
+}
+
 function without(snapshot: Record<string, unknown>, keys: string[]) {
   const copy = { ...snapshot }
   for (const key of keys) delete copy[key]
@@ -86,7 +115,7 @@ export function rememberDesign(ref: string) {
     localStorage.setItem(DESIGNS_KEY, JSON.stringify([...others, { ref, snapshot }].slice(-MAX_DESIGNS)))
   } catch {
     if (!writeDesigns([...others, { ref, snapshot }])) {
-      writeDesigns([...others, { ref, snapshot: without(snapshot, HEAVY_KEYS) }])
+      writeDesigns([...others, { ref, snapshot: withoutPhotos(snapshot) }])
     }
   }
 }
@@ -117,6 +146,7 @@ function openSnapshot(snapshot: Record<string, unknown>, handoff: DesignHandoff)
   }
   try {
     sessionStorage.removeItem(PENDING_GENERATION_KEY)
+    sessionStorage.removeItem(PENDING_SECOND_GENERATION_KEY)
     sessionStorage.removeItem(PENDING_BACKGROUND_KEY)
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot))
     sessionStorage.setItem(HANDOFF_KEY, JSON.stringify(handoff))
@@ -127,8 +157,9 @@ function openSnapshot(snapshot: Record<string, unknown>, handoff: DesignHandoff)
 }
 
 export function startBundleCustomize(handoff: Pick<DesignHandoff, 'ref' | 'slug' | 'color' | 'size'>): string | null {
-  const snapshot = findSnapshot([handoff.ref])
-  if (!snapshot) return null
+  const stored = findSnapshot([handoff.ref])
+  if (!stored) return null
+  const snapshot: Record<string, unknown> = largeCarOnly(stored)
   const id = Math.random().toString(36).slice(2, 10)
   const opened = openSnapshot(snapshot, {
     ...handoff,

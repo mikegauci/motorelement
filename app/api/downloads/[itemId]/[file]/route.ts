@@ -1,6 +1,7 @@
 import { enforceRateLimits, ipRule } from '@/lib/api/rateLimit'
 import { signDownload, storedDownloadObject } from '@/lib/downloads/privateDownloads'
 import {
+  DOWNLOAD_FILE_KINDS,
   downloadFileSource,
   PAID_ORDER_STATUSES,
   type DownloadFileKind,
@@ -12,7 +13,6 @@ export const dynamic = 'force-dynamic'
 
 const SESSION_ID_PATTERN = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const FILE_KINDS: DownloadFileKind[] = ['full', 'car']
 
 const NO_STORE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
 
@@ -33,7 +33,7 @@ export async function GET(
   if (
     !SESSION_ID_PATTERN.test(sessionId) ||
     !UUID_PATTERN.test(params.itemId) ||
-    !FILE_KINDS.includes(kind)
+    !DOWNLOAD_FILE_KINDS.includes(kind)
   ) {
     return unavailable(404, 'Download not found.')
   }

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import type { TextLayer, FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
 import styles from './styles'
 import SliderRow from './parts/SliderRow'
+import CornerIcon from './parts/CornerIcon'
 import CornerLogoPresetPicker from './parts/CornerLogoPresetPicker'
 import ImageLightbox from './parts/ImageLightbox'
 import { getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
@@ -30,6 +31,7 @@ interface TextLayerEditorProps {
   garmentColorTitle: string | null
   onApplyCornerPreset: (presetId: string) => void
   designerMode?: boolean
+  takenLogoCorner?: PrintZoneCorner | null
 }
 
 const CORNER_OPTIONS: Array<{ value: PrintZoneCorner; label: string }> = [
@@ -38,26 +40,6 @@ const CORNER_OPTIONS: Array<{ value: PrintZoneCorner; label: string }> = [
   { value: 'bottom-left', label: 'Bottom left' },
   { value: 'bottom-right', label: 'Bottom right' },
 ]
-
-function CornerIcon({ corner }: { corner: PrintZoneCorner }) {
-  const left = corner.endsWith('left')
-  const top = corner.startsWith('top')
-  const x = left ? 4 : 12
-  const y = top ? 4 : 12
-  const hLine = left
-    ? { x1: 4, y1: y, x2: 10, y2: y }
-    : { x1: 6, y1: y, x2: 12, y2: y }
-  const vLine = top
-    ? { x1: x, y1: 4, x2: x, y2: 10 }
-    : { x1: x, y1: 6, x2: x, y2: 12 }
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-      <line {...hLine} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      <line {...vLine} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      <circle cx={x} cy={y} r="1.75" fill="currentColor" />
-    </svg>
-  )
-}
 
 export default function TextLayerEditor({
   textLayers,
@@ -79,8 +61,9 @@ export default function TextLayerEditor({
   onApplyCornerPreset,
   setSelectedTextLayerId,
   designerMode = false,
+  takenLogoCorner = null,
 }: TextLayerEditorProps) {
-  const { artworkSide, textPlacement, setMockupViewSide, selectedColorHex } = useCustomizer()
+  const { artworkSide, textPlacement, setMockupViewSide, selectedColorHex, twoCar } = useCustomizer()
   const [presetPreviewOpen, setPresetPreviewOpen] = useState(false)
   const presetTileColor = resolveCornerPresetTileColor(garmentColorTitle, selectedColorHex)
   const cornerPresetLabel = printZoneCornerImage.presetId
@@ -140,7 +123,13 @@ export default function TextLayerEditor({
 
   function cornerImageSection() {
     return (
-          <div className={styles.setupBlock}>
+          <div
+            className={styles.setupBlock}
+            onPointerDown={twoCar ? (e) => {
+              e.stopPropagation()
+              setMockupViewSide('front')
+            } : undefined}
+          >
             <button
               type="button"
               className={`${styles.printZoneCheckboxLabel} ${printZoneCornerImage.enabled ? styles.printZoneCheckboxLabelActive : ''}`}
@@ -154,7 +143,7 @@ export default function TextLayerEditor({
                 readOnly
                 tabIndex={-1}
               />
-              <span>Add image in corner?</span>
+              <span>{twoCar ? 'Add logo on the front?' : 'Add image in corner?'}</span>
             </button>
             {printZoneCornerImage.enabled && (
               <>
@@ -240,7 +229,7 @@ export default function TextLayerEditor({
                 {printZoneCornerImage.src && (
                   <>
                     <div className={styles.printZoneCornerGrid}>
-                      {CORNER_OPTIONS.map((corner) => (
+                      {CORNER_OPTIONS.filter((corner) => corner.value !== takenLogoCorner).map((corner) => (
                         <button
                           key={corner.value}
                           type="button"

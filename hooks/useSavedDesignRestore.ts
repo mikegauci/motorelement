@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   SESSION_KEY,
   PENDING_GENERATION_KEY,
+  PENDING_SECOND_GENERATION_KEY,
   PENDING_BACKGROUND_KEY,
 } from '@/components/shop/customizer/constants'
 import { fetchUrlAsDataUrl } from '@/components/shop/customizer/helpers'
@@ -24,14 +25,25 @@ function clearDesignParam() {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
+async function photoDataUrl(photo: unknown) {
+  if (typeof photo !== 'string') return null
+  if (photo.startsWith('data:')) return photo
+  return fetchUrlAsDataUrl(photo).catch(() => null)
+}
+
 async function withPhotoDataUrl(snapshot: Record<string, unknown>) {
-  const photo = snapshot.carImageDataUrl
-  if (typeof photo !== 'string' || photo.startsWith('data:')) return snapshot
-  try {
-    const dataUrl = await fetchUrlAsDataUrl(photo)
-    return { ...snapshot, carImageDataUrl: dataUrl, carImagePreview: dataUrl }
-  } catch {
-    return { ...snapshot, carImageDataUrl: null, carImagePreview: null }
+  const secondCar = snapshot.secondCar && typeof snapshot.secondCar === 'object'
+    ? (snapshot.secondCar as Record<string, unknown>)
+    : null
+  const [photo, secondPhoto] = await Promise.all([
+    photoDataUrl(snapshot.carImageDataUrl),
+    photoDataUrl(secondCar?.photo),
+  ])
+  return {
+    ...snapshot,
+    carImageDataUrl: photo,
+    carImagePreview: photo,
+    ...(secondCar ? { secondCar: { ...secondCar, photo: secondPhoto } } : {}),
   }
 }
 
@@ -68,6 +80,7 @@ export function useSavedDesignRestore({
         const snapshot = await withPhotoDataUrl(design.snapshot)
         if (cancelled) return
         sessionStorage.removeItem(PENDING_GENERATION_KEY)
+        sessionStorage.removeItem(PENDING_SECOND_GENERATION_KEY)
         sessionStorage.removeItem(PENDING_BACKGROUND_KEY)
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(snapshot))
         onOptionsRef.current([design.colorTitle, design.sizeTitle].filter((t): t is string => !!t))

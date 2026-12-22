@@ -1,11 +1,10 @@
 'use client'
 
 import { checkedFetch } from '@/lib/api/checkedFetch'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import type { Revision } from '@/components/shop/customizer/types'
 import { PENDING_GENERATION_KEY } from '@/components/shop/customizer/constants'
 import { removeWhiteBackground, joinNotes, flattenToWhite } from '@/components/shop/customizer/helpers'
-import { useCustomizer } from '@/components/shop/customizer/CustomizerContext'
 import { trackEvent } from '@/lib/analytics/ga'
 import { reportGenerationSubmit } from '@/lib/generation/quotaEvents'
 import { useGenerationJob, writePending, clearPending, type GenerationResult } from './useGenerationJob'
@@ -21,29 +20,18 @@ interface CarGenerationDeps {
   setTweakNotes: (v: string) => void
 }
 
-export function useCarGeneration(deps: CarGenerationDeps) {
-  const { setArtworkUrl, setGenerationStatus, setMockupThumbnailUrl, setCarGenerationId, illustrationMode } = useCustomizer()
-  const job = useGenerationJob(PENDING_GENERATION_KEY, 'car')
+export function transparentRevision(revisions: Revision[], viewIndex: number): Revision | null {
+  const viewed = revisions[viewIndex]
+  if (viewed?.transparent) return viewed
+  return revisions.filter((rev) => rev.transparent).pop() ?? null
+}
+
+export function useCarGeneration(deps: CarGenerationDeps, pendingKey = PENDING_GENERATION_KEY) {
+  const job = useGenerationJob(pendingKey, 'car')
 
   const [status, setStatus] = useState('')
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [viewIndex, setViewIndex] = useState(0)
-
-  useEffect(() => {
-    if (illustrationMode === 'designer') return
-    const transparentRev = revisions.find((r) => r.transparent)
-    const activeRev = transparentRev ?? revisions[revisions.length - 1]
-    if (activeRev) {
-      setArtworkUrl(activeRev.url)
-      setCarGenerationId(activeRev.generationId ?? null)
-      setGenerationStatus('done')
-    } else {
-      setArtworkUrl(null)
-      setCarGenerationId(null)
-      setMockupThumbnailUrl(null)
-      setGenerationStatus(status === 'running' ? 'running' : 'idle')
-    }
-  }, [revisions, status, illustrationMode, setArtworkUrl, setCarGenerationId, setGenerationStatus, setMockupThumbnailUrl])
 
   async function finalizeGenerationFromUrl({ url, generationId }: GenerationResult, notesSnapshot: string, wasLocked: boolean, tweakSnapshot: string) {
     let finalUrl = url
@@ -84,13 +72,13 @@ export function useCarGeneration(deps: CarGenerationDeps) {
       const generated = await job.pollGeneration(pending.requestId, pending.endpointId, runId)
       if (!job.isRunActive(runId)) return
       job.stopTimer()
-      clearPending(PENDING_GENERATION_KEY)
+      clearPending(pendingKey)
       await finalizeGenerationFromUrl(generated, pending.notesForPrompt || '', !!pending.wasLocked, pending.tweakNotes || '')
     } catch (err: unknown) {
       if (!job.isRunActive(runId)) return
       job.stopTimer()
       setStatus('error:' + ((err as Error).message || 'Generation failed'))
-      clearPending(PENDING_GENERATION_KEY)
+      clearPending(pendingKey)
     } finally {
       job.endRun(runId)
     }
@@ -128,20 +116,20 @@ export function useCarGeneration(deps: CarGenerationDeps) {
       reportGenerationSubmit(res.status, data)
       if (!data.requestId || !data.endpointId) throw new Error(data.error || 'Failed to start generation')
       job.setActiveRequest({ requestId: data.requestId, endpointId: data.endpointId })
-      writePending(PENDING_GENERATION_KEY, {
+      writePending(pendingKey, {
         requestId: data.requestId, endpointId: data.endpointId,
         wasLocked: deps.vehicleLocked, notesForPrompt, tweakNotes: deps.tweakNotes,
       })
       const generated = await job.pollGeneration(data.requestId, data.endpointId, runId)
       if (!job.isRunActive(runId)) return
       job.stopTimer()
-      clearPending(PENDING_GENERATION_KEY)
+      clearPending(pendingKey)
       await finalizeGenerationFromUrl(generated, notesForPrompt, deps.vehicleLocked, deps.tweakNotes)
       trackEvent('generate_artwork', { tweak: isTweak })
     } catch (err: unknown) {
       if (job.isRunActive(runId)) {
         job.stopTimer()
-        clearPending(PENDING_GENERATION_KEY)
+        clearPending(pendingKey)
         setStatus('error:' + (err as Error).message)
       }
     } finally {

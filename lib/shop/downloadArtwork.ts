@@ -14,7 +14,9 @@ export const PAID_ORDER_STATUSES: OrderStatus[] = [
   'fulfillment_failed',
 ]
 
-export type DownloadFileKind = 'full' | 'car'
+export type DownloadFileKind = 'full' | 'car' | 'second-car'
+
+export const DOWNLOAD_FILE_KINDS: DownloadFileKind[] = ['full', 'car', 'second-car']
 
 const PRIVATE_DOWNLOAD_REF =
   /^downloads\/pending\/\d{4}-\d{2}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/
@@ -41,7 +43,8 @@ export function downloadFileSource(
   kind: DownloadFileKind
 ): string | undefined {
   const c = item.customization ?? {}
-  return kind === 'full' ? c.downloadFullUrl : c.downloadCarOnlyUrl
+  if (kind === 'full') return c.downloadFullUrl
+  return kind === 'second-car' ? c.downloadSecondCarUrl : c.downloadCarOnlyUrl
 }
 
 export function orderItemDownloadLinks(
@@ -53,7 +56,8 @@ export function orderItemDownloadLinks(
   const query = `?session_id=${encodeURIComponent(sessionId)}`
   const files: Array<{ kind: DownloadFileKind; label: string }> = [
     { kind: 'full', label: 'Full design' },
-    { kind: 'car', label: 'Car only' },
+    { kind: 'car', label: item.customization?.downloadSecondCarUrl ? 'Back car only' : 'Car only' },
+    { kind: 'second-car', label: 'Front car only' },
   ]
   return files
     .filter((file) => downloadFileSource(item, file.kind))
