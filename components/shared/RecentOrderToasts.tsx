@@ -101,7 +101,7 @@ export function RecentOrderToasts({ toasts }: { toasts: RecentOrderToast[] }) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[55] sm:inset-x-auto sm:bottom-4 sm:left-4 sm:w-80"
+      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[55] sm:inset-x-auto sm:left-4 sm:w-80 lg:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
     >
       <div className="relative flex items-start gap-3 border border-border bg-obsidian/95 p-3 pr-9 shadow-lg backdrop-blur-sm">
         <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center bg-ignition/15 text-ignition">
