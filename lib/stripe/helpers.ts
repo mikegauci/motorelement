@@ -93,7 +93,7 @@ function toStripeLineItems(lines: PricedLine[]): LineItem[] {
       label,
       order.illustrationMode === "designer" ? "Designer illustration" : null,
       order.customization.oppositeSide
-        ? oppositeSideLabel(order.customization.oppositeSide)
+        ? oppositeSideLabel(order.customization.oppositeSide, order.customization.oppositeSideFee)
         : null,
       lineKind === "bundle" ? bundleLabel(order.customization.bundleDiscountPercent ?? 0) : null,
     ]

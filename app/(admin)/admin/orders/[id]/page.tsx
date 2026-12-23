@@ -131,7 +131,7 @@ function ItemCard({
     });
   }
   const extras = [
-    c.oppositeSide && oppositeSideLabel(c.oppositeSide),
+    c.oppositeSide && oppositeSideLabel(c.oppositeSide, c.oppositeSideFee),
     item.downloadArtwork && "Digital download",
     item.includeSourceFiles && "Source files",
     item.designerPriority && "Priority",

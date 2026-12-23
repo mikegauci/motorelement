@@ -1,4 +1,4 @@
-export const OPPOSITE_SIDE_PRICE_CENTS = 500
+export const OPPOSITE_SIDE_PRICE_CENTS = 800
 
 const OPPOSITE_SIDE_PRODUCT_TYPES = ['t-shirt', 'hoodie']
 
@@ -8,12 +8,12 @@ export function oppositeSideEligible(productType: string | null | undefined) {
   return !!productType && OPPOSITE_SIDE_PRODUCT_TYPES.includes(productType)
 }
 
-export function formatOppositeSideFee() {
-  return `+$${(OPPOSITE_SIDE_PRICE_CENTS / 100).toFixed(0)}`
+export function formatOppositeSideFee(feeCents = OPPOSITE_SIDE_PRICE_CENTS) {
+  return `+$${(feeCents / 100).toFixed(0)}`
 }
 
-export function oppositeSideLabel(side: PrintSide) {
-  return `${side === 'back' ? 'Back' : 'Front'} print ${formatOppositeSideFee()}`
+export function oppositeSideLabel(side: PrintSide, feeCents?: number) {
+  return `${side === 'back' ? 'Back' : 'Front'} print ${formatOppositeSideFee(feeCents)}`
 }
 
 export function otherSide(side: PrintSide): PrintSide {
