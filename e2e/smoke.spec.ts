@@ -292,8 +292,8 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
         .eq("order_id", orderId!);
       const lineItems = (dryRuns ?? []).flatMap(
         (event) =>
-          (event.data as { payload?: { line_items?: { print_areas?: Record<string, unknown> }[] } } | null)?.payload
-            ?.line_items ?? []
+          (event.data as { payload?: { lineItems?: { print_areas?: Record<string, unknown> }[] } } | null)?.payload
+            ?.lineItems ?? []
       );
       await test.info().attach("printify-line-items", {
         body: JSON.stringify(lineItems, null, 2),
