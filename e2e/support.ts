@@ -29,6 +29,16 @@ export function smokeRunId(): string {
   return `${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
 }
 
+export function authenticatorCode(secret: string) {
+  const bits = Array.from(secret.replace(/=+$/, ""), c =>
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map(b => parseInt(b,2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+  const hash = createHmac("sha1", key).update(counter).digest();
+  return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1000000).padStart(6,"0");
+}
+
 export async function createTempAdmin(supabase: SupabaseClient, runId: string) {
   const email = `smoke-admin-${runId}@example.com`;
   const password = `${randomBytes(24).toString("base64url")}Aa1!`;

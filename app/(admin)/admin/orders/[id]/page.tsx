@@ -440,7 +440,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 <Row label="Printify products">−{formatCents(profit.productCost)}</Row>
                 <Row label="Printify shipping">−{formatCents(profit.shippingCost)}</Row>
                 <Row label="Profit">
-                  <strong>{formatCents(profit.profit)}</strong>
+                  <strong>{profit.known ? formatCents(profit.profit) : "Not known yet"}</strong>
                 </Row>
                 {!profit.complete && (
                   <span className="text-xs text-muted">

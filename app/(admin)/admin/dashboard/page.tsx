@@ -213,7 +213,7 @@ export default async function AdminDashboardPage({
               value={formatCents(metrics.profit)}
               note={
                 metrics.ordersMissingCosts > 0
-                  ? `${metrics.ordersMissingCosts} order(s) still waiting for exact costs`
+                  ? `${metrics.ordersMissingCosts} order(s) still waiting for exact costs. Etsy orders count once their sale price is in`
                   : "Web and Etsy, after fees, Printify and AI"
               }
               tone={metrics.profit < 0 ? "danger" : "default"}

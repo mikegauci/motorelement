@@ -25,7 +25,7 @@ grant select on public.order_items to authenticated,service_role;
 grant select on public.saved_designs, storage.objects to service_role;
 \ir ../supabase/migrations/20261218120000_security.sql
 \ir ../supabase/migrations/20261202125445_pr3_rate_limits.sql
-\ir ../supabase/migrations/20261223180000_admin_improvements.sql
+\ir ../supabase/migrations/20261223094631_admin_improvements.sql
 grant select,insert,update,delete on public.rate_limits to service_role;
 insert into auth.users values ('11111111-1111-1111-1111-111111111111','{"role":"admin"}');
 insert into auth.sessions values ('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111');

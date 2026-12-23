@@ -36,7 +36,7 @@ export function ReplyForm({
     setBody(
       reply.body
         .replace(/\{name\}/g, () => firstName)
-        .replace(/\{order\}/g, () => orderNumber || "your order")
+        .replace(/(\border )?\{order\}/g, (_match, word = "") => (orderNumber ? `${word}${orderNumber}` : "your order"))
     );
   };
 

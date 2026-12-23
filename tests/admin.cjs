@@ -49,6 +49,11 @@ test("a cancelled Etsy order is not counted again when it is re-entered", () => 
   const result = orderProfit(order({ channel: "etsy", status: "cancelled", channel_revenue: 5766, channel_fees: 658 }));
   assert.deepEqual([result.revenue, result.fees, result.profit, result.complete], [0, 0, 0, true]);
 });
+test("an Etsy order counts no profit until its sale price is known", () => {
+  const result = orderProfit(order({ channel: "etsy", channel_revenue: null }));
+  assert.deepEqual([result.profit, result.known, result.complete], [0, false, false]);
+  assert.ok(result.products.every((row) => row.profit === 0));
+});
 test("etsy revenue excludes sales tax and counts every fee once", () => {
   const money = (amount) => ({ amount, divisor: 100 });
   const sold = 1796923153;

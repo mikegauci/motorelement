@@ -17,7 +17,7 @@ export const ORDER_STATUS_TONES: Record<OrderStatus, BadgeTone> = {
 export const ORDER_STATUSES = Object.keys(ORDER_STATUS_TONES) as OrderStatus[];
 
 export function formatCents(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+  return `${cents < 0 ? "−" : ""}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
 export function humanize(value: string) {
