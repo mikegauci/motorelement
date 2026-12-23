@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import Image from "next/image";
 import { Star } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -6,6 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Container } from "@/components/ui/Container";
 import { SectionWrapper } from "./SectionWrapper";
 import { SectionHeading } from "./SectionHeading";
+import { SwipeableMarquee } from "./SwipeableMarquee";
 import { getPublishedReviews, type PublicReview } from "@/lib/content/queries";
 import { getStoreRatingTotal, type RatingTotal } from "@/lib/seo/productReviews";
 
@@ -88,16 +88,11 @@ function MarqueeRow({ reviews, index, compact }: { reviews: PublicReview[]; inde
   const cards = fillRow(reviews);
   const duration = cards.length * SECONDS_PER_CARD * ROW_SPEEDS[index % ROW_SPEEDS.length];
   return (
-    <div className="marquee-fade overflow-hidden motion-reduce:overflow-x-auto">
-      <div
-        className={`${index % 2 === 0 ? "animate-scroll-left" : "animate-scroll-right"} flex w-max gap-4 pr-4 md:gap-6 md:pr-6`}
-        style={{ "--marquee-duration": `${duration}s` } as CSSProperties}
-      >
-        {[...cards, ...cards].map((review, i) => (
-          <ReviewCard key={`${review.id}-${i}`} review={review} compact={compact} />
-        ))}
-      </div>
-    </div>
+    <SwipeableMarquee direction={index % 2 === 0 ? "left" : "right"} durationSeconds={duration}>
+      {[...cards, ...cards].map((review, i) => (
+        <ReviewCard key={`${review.id}-${i}`} review={review} compact={compact} />
+      ))}
+    </SwipeableMarquee>
   );
 }
 
