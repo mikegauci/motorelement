@@ -48,7 +48,8 @@ export function FirstOrderPopup({ percentOff, days }: { percentOff: number; days
 
   const trigger = useCallback(() => {
     if (triggeredRef.current || readFlag()) return;
-    if (isExcluded(pathnameRef.current) || !readConsent()) {
+    const helpOpen = document.body.dataset.meOverlay === "product-help";
+    if (helpOpen || isExcluded(pathnameRef.current) || !readConsent()) {
       pendingRef.current = true;
       return;
     }

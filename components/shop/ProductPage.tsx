@@ -59,6 +59,7 @@ import {
 } from "@/lib/shop/oppositeSide";
 import StepSection from "./product/StepSection";
 import TrustBlock from "./product/TrustBlock";
+import ProductHelpLink from "./product/ProductHelpLink";
 import ProductRating, { type ProductRatingSummary } from "./product/ProductRating";
 import StickyCartBar from "./product/StickyCartBar";
 import { AnalyticsEvent } from "@/components/shared/AnalyticsEvent";
@@ -1312,6 +1313,10 @@ export default function ProductPage({
               )}
 
               <TrustBlock />
+              <p className="mt-4 text-center font-body text-sm text-muted">
+                Question before you order?{" "}
+                <ProductHelpLink>Need help?</ProductHelpLink>
+              </p>
             </div>
           )}
         </div>

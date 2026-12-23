@@ -7,6 +7,7 @@ import {
 } from "@/lib/shop/productContent";
 import ProductInfoPhoto from "./ProductInfoPhoto";
 import ProductDimensions from "./ProductDimensions";
+import ProductHelpLink from "./ProductHelpLink";
 
 const CM_PER_INCH = 2.54;
 
@@ -32,11 +33,11 @@ function Item({
   );
 }
 
-function Bullets({ items }: { items: string[] }) {
+function Bullets({ items }: { items: React.ReactNode[] }) {
   return (
     <ul className="list-disc space-y-1.5 pl-5 marker:text-ignition">
-      {items.map((item) => (
-        <li key={item}>{item}</li>
+      {items.map((item, index) => (
+        <li key={index}>{item}</li>
       ))}
     </ul>
   );
@@ -59,7 +60,10 @@ export default function ProductInfoAccordion({ type }: { type: ProductType }) {
         <Item id="size-guide" title="Sizing & size guide">
           <ProductInfoPhoto type={type} shot="sizing" />
           <ProductDimensions type={type} sizes={guide?.rows} />
-          <p>{copy.sizingNote}</p>
+          <p>
+            {copy.sizingNote}{" "}
+            <ProductHelpLink topic="sizing">Ask us about sizing</ProductHelpLink>
+          </p>
           {guide && (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
@@ -98,7 +102,11 @@ export default function ProductInfoAccordion({ type }: { type: ProductType }) {
             items={[
               `Every order is printed for you, which takes ${PRODUCTION_DAYS}.`,
               `Shipping then takes ${SHIPPING_DAYS} depending on where you are. You'll get a tracking link by email.`,
-              "If there's a print defect, shipping damage, or the product doesn't match what you designed, contact us and we'll arrange a free reprint or a full refund."
+              <>
+                If there&apos;s a print defect, shipping damage, or the product doesn&apos;t match what you designed,{" "}
+                <ProductHelpLink topic="delivery">contact us</ProductHelpLink> and we&apos;ll arrange a free
+                reprint or a full refund.
+              </>,
             ]}
           />
         </Item>

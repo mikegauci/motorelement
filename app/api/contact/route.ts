@@ -3,10 +3,15 @@ import { NextResponse } from 'next/server'
 import { enforceRateLimits, ipRule, isSameOriginRequest } from '@/lib/api/rateLimit'
 import { readJsonBody } from '@/lib/api/imageInput'
 import { getServiceClient } from '@/lib/supabase/storage'
+import { getProductBySlug } from '@/lib/supabase/queries/products'
+import { HELP_TOPICS, isHelpTopic } from '@/lib/shop/productHelp'
+import { siteUrl } from '@/lib/email/layout'
 import { sendContactMessage, type ContactMessage } from '@/lib/contact/sendContactMessage'
 
 export const runtime = 'nodejs'
 
+const MAX_MESSAGE_LENGTH = 5000
+const PRODUCT_VISITOR_NAME = 'Product page visitor'
 const MAX_BODY_BYTES = 16 * 1024
 const EMAIL_PATTERN = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/
 
@@ -17,6 +22,8 @@ type ContactBody = {
   subject?: unknown
   message?: unknown
   website?: unknown
+  productSlug?: unknown
+  topic?: unknown
 }
 
 function clean(value: unknown, max: number, multiline = false): string {
@@ -55,12 +62,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
 
+  const productSlug = clean(body.productSlug, 120)
   const contact: ContactMessage = {
-    name: clean(body.name, 120),
+    name: clean(body.name, 120) || (productSlug ? PRODUCT_VISITOR_NAME : ''),
     email: clean(body.email, 254).toLowerCase(),
     orderNumber: clean(body.orderNumber, 64) || null,
     subject: clean(body.subject, 160) || null,
-    message: clean(body.message, 5000, true),
+    message: clean(body.message, MAX_MESSAGE_LENGTH, true),
   }
 
   const fieldErrors: Record<string, string> = {}
@@ -69,6 +77,16 @@ export async function POST(request: Request) {
   if (contact.message.length < 10) fieldErrors.message = 'Please write a little more (at least 10 characters).'
   if (Object.keys(fieldErrors).length > 0) {
     return NextResponse.json({ error: 'Please check the highlighted fields.', fieldErrors }, { status: 400 })
+  }
+
+  if (productSlug) {
+    const { data: product } = await getProductBySlug(productSlug)
+    if (product) {
+      const topic = isHelpTopic(body.topic) ? ` (${HELP_TOPICS[body.topic]})` : ''
+      const source = `\n\nSent from: ${siteUrl()}/product/${product.slug}`
+      contact.subject = `Question about ${product.name}${topic}`.slice(0, 160)
+      contact.message = contact.message.slice(0, MAX_MESSAGE_LENGTH - source.length) + source
+    }
   }
 
   const supabase = getServiceClient()

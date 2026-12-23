@@ -46,6 +46,7 @@ import DesignerYesNoSection from './DesignerYesNoSection'
 import MockupPreviewModal from './MockupPreviewModal'
 import GestureGuide from './GestureGuide'
 import CollapsibleTweak from './parts/CollapsibleTweak'
+import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 
 import { useCustomizer, type SecondCarStatus } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
@@ -1111,6 +1112,11 @@ export default function ProductCustomizer() {
             onCustomersCornerOptInChange={setCustomersCornerOptIn}
           />
           {!isDesignerMode && <GenerationAllowance />}
+          {!studio && !isDesignerMode && carGen.status.startsWith('error') && (
+            <p className="mt-3 text-sm text-muted">
+              Having trouble with your artwork? <ProductHelpLink topic="artwork">Need help?</ProductHelpLink>
+            </p>
+          )}
           {showResults && (
             <div className="mt-5">
               {carGen.revisions.length > 1 && (
@@ -1184,6 +1190,11 @@ export default function ProductCustomizer() {
                     </div>
                   )}
                 </div>
+                {!studio && !carGen.running && !carGen.status.startsWith('error') && (
+                  <p className="mt-3 text-xs text-muted">
+                    Artwork not quite right? <ProductHelpLink topic="artwork">Need help?</ProductHelpLink>
+                  </p>
+                )}
                 <div className={styles.nextHint}>
                   <span className="font-bold text-lg">{lockedPreset ? 'Place your car on the drop background below' : 'Choose a background below'}</span>
                   <span aria-hidden className={styles.nextHintArrow}>↓</span>

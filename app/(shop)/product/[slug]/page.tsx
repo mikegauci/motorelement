@@ -5,7 +5,7 @@ import { getActiveProducts, getProductBySlug } from "@/lib/supabase/queries/prod
 import { getDropProductIds, getStorefrontDrop } from "@/lib/supabase/queries/drops";
 import { getStorefrontImages, getStorefrontVariants } from "@/lib/supabase/queries/catalog";
 import { buildProductOptions } from "@/lib/products/options";
-import { productMetaDescription } from "@/lib/shop/productContent";
+import { productCopy, productMetaDescription } from "@/lib/shop/productContent";
 import { examples } from "@/lib/shop/catalogExamples";
 import { dropPhase } from "@/lib/drops/phase";
 import { pageMetadata } from "@/lib/seo/metadata";
@@ -28,6 +28,7 @@ import {
 import ProductPage from "@/components/shop/ProductPage";
 import ProductCustomizer from "@/components/shop/customizer/ProductCustomizer";
 import ProductInfoAccordion from "@/components/shop/product/ProductInfoAccordion";
+import ProductHelpPanel from "@/components/shop/product/ProductHelpPanel";
 import ShopTheRest from "@/components/shop/product/ShopTheRest";
 import { ReviewsSection } from "@/components/shop/ReviewsSection";
 import { getPublishedReviews } from "@/lib/content/queries";
@@ -254,6 +255,10 @@ export default async function ProductDetailPage({
           }
         />
         <ShopTheRest products={otherProducts} />
+        <ProductHelpPanel
+          productSlug={product.slug}
+          sizingNote={productCopy(product.type).sizingNote}
+        />
       </div>
     </CustomizerProvider>
   );
