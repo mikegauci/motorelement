@@ -1,7 +1,7 @@
 'use client'
 
 import styles from './styles'
-import type { TextPlacement } from './CustomizerContext'
+import { useCustomizer, type TextPlacement } from './CustomizerContext'
 
 interface TextPlacementSelectorProps {
   placement: TextPlacement
@@ -16,20 +16,21 @@ export default function TextPlacementSelector({
   disabled = false,
   oppositeFeeLabel,
 }: TextPlacementSelectorProps) {
+  const { artworkSide } = useCustomizer()
+  const otherSide = artworkSide === 'front' ? 'back' : 'front'
   const options: { value: TextPlacement; label: string }[] = [
-    { value: 'same', label: 'Same Side' },
-    { value: 'opposite', label: 'Opposite' },
+    { value: 'same', label: `${artworkSide}, with your car` },
+    { value: 'opposite', label: `${otherSide} of the garment` },
   ]
 
   return (
     <section className={styles.presetSection} aria-label="Text placement">
       <h2 className={styles.presetSectionTitle}>Text Placement</h2>
       <p className={styles.presetSectionIntro}>
-        Would you like to keep the text on the same side as the artwork, or on
-        the opposite side?
-        {oppositeFeeLabel && ` Opposite-side printing is ${oppositeFeeLabel} per item.`}
+        Your car is on the {artworkSide}. Where should the text go?
+        {oppositeFeeLabel && ` Printing on the ${otherSide} too is ${oppositeFeeLabel} per item.`}
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {options.map((opt) => {
           const isActive = placement === opt.value
           return (

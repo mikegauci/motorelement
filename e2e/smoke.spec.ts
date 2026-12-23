@@ -97,7 +97,9 @@ async function addSecondCar(page: Page) {
   await page.getByRole("button", { name: /^Small front \+ large back/ }).click();
   await expect(page.getByRole("button", { name: /^Add your second photo/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Add to cart · / })).toHaveCount(0);
-  await page.getByLabel("Upload your second photo").setInputFiles(SECOND_CAR_PHOTO);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /^Upload the (front corner|large back) photo$/ }).click();
+  await (await chooser).setFiles(SECOND_CAR_PHOTO);
   await page.getByRole("button", { name: "Create second illustration" }).click();
   await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 90_000 });
 }
@@ -192,9 +194,53 @@ test("two-car design survives a reload, a swap and going back to one car", async
   await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Back only/ }).click();
+  await page.getByRole("button", { name: /^Car on back/ }).click();
   await expect(page.getByText("Front corner car")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("swiping the mockup scrolls the page until something is selected", async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem("me_gesture_guide_seen", "1"));
+    await mockWrites(page);
+    await reachCheckout(page, { stopBeforeCart: true });
+    const mockup = page.getByLabel("Product mockup preview").first();
+    const chip = page.getByRole("group", { name: "Choose what to move or resize" }).getByRole("button").first();
+    await expect(chip).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async () => {
+      await mockup.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(500);
+      const box = (await mockup.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height * 0.45;
+      const before = await page.evaluate(() => window.scrollY);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 12; step += 1) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 10 }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(500);
+      return (await page.evaluate(() => window.scrollY)) - before;
+    };
+
+    expect(await swipe()).toBeGreaterThan(50);
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(Math.abs(await swipe())).toBeLessThan(5);
+    await chip.click();
+    expect(await swipe()).toBeGreaterThan(50);
+
+    if (process.env.LAYOUT_SHOTS) {
+      await page.getByLabel("Choose your layout").screenshot({ path: `${process.env.LAYOUT_SHOTS}/layout.png` });
+      await page.getByRole("button", { name: /^Small front/ }).click();
+      await page.getByRole("region", { name: "Second car" }).screenshot({ path: `${process.env.LAYOUT_SHOTS}/second.png` });
+    }
+  });
 });
 
 for (const twoCars of [false, true]) {

@@ -60,7 +60,7 @@ export default function MockupGestureBar({
       <div className="flex items-center gap-1.5">
         <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted" role="status" aria-live="polite">
           {selectedTarget
-            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)}`
+            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)} Tap outside it to finish.`
             : 'Tap the design or a chip to choose what to edit.'}
         </p>
         {selectedTarget && (

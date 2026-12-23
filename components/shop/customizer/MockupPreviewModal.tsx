@@ -322,7 +322,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
           <canvas
             ref={canvasRef}
             {...(gestures.handlers ?? {})}
-            style={gestures.enabled ? { touchAction: 'none' } : undefined}
+            style={gestures.enabled ? { touchAction: gestures.selectedTarget ? 'none' : 'pan-y' } : undefined}
             className="block rounded border border-border/50"
             aria-label="Mockup preview"
           />

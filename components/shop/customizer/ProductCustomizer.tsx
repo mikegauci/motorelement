@@ -1313,7 +1313,7 @@ export default function ProductCustomizer() {
                   layout={twoCar ? 'both' : artworkSide}
                   onChange={chooseLayout}
                   allowBoth={twoCarAllowed}
-                  feeLabel={formatOppositeSideFee()}
+                  feeLabel={oppositeSideEligible(productType) ? formatOppositeSideFee() : undefined}
                   disabled={backgroundControlsLocked}
                 />
               )}

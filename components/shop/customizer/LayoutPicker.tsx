@@ -9,7 +9,7 @@ interface LayoutPickerProps {
   layout: DesignLayout
   onChange: (layout: DesignLayout) => void
   allowBoth: boolean
-  feeLabel: string
+  feeLabel?: string
   disabled?: boolean
 }
 
@@ -39,14 +39,14 @@ function LayoutIcon({ layout }: { layout: DesignLayout }) {
 
 export default function LayoutPicker({ layout, onChange, allowBoth, feeLabel, disabled = false }: LayoutPickerProps) {
   const options: Array<{ value: DesignLayout; label: string; detail: string; fee?: string }> = [
-    { value: 'front', label: 'Front only', detail: 'Large car on the front' },
-    { value: 'back', label: 'Back only', detail: 'Large car on the back' },
+    { value: 'front', label: 'Car on front', detail: 'Text on the front or back' },
+    { value: 'back', label: 'Car on back', detail: 'Text on the back or front' },
     ...(allowBoth
       ? [
           {
             value: 'both' as const,
             label: 'Small front + large back',
-            detail: 'Two cars or two angles',
+            detail: 'Two cars or angles. Text on the back',
             fee: feeLabel,
           },
         ]
@@ -84,6 +84,10 @@ export default function LayoutPicker({ layout, onChange, allowBoth, feeLabel, di
           )
         })}
       </div>
+      <p className={`${styles.hint} mt-3`}>
+        This sets where your car goes. You can add text and a logo further down with any layout.
+        {layout !== 'both' && feeLabel && ` Printing on both sides: ${feeLabel}.`}
+      </p>
     </section>
   )
 }
