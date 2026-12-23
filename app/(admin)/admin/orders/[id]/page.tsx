@@ -130,6 +130,12 @@ function ItemCard({
       href: `/api/admin/orders/${order.id}/files/${item.id}/car`,
     });
   }
+  if (downloadFileSource(item, "second-car")) {
+    files.push({
+      label: "HQ download: front car only",
+      href: `/api/admin/orders/${order.id}/files/${item.id}/second-car`,
+    });
+  }
   const extras = [
     c.oppositeSide && oppositeSideLabel(c.oppositeSide, c.oppositeSideFee),
     item.downloadArtwork && "Digital download",

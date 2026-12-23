@@ -1,37 +1,26 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState, useMemo } from 'react'
+import { useRef, useEffect, useCallback, useState } from 'react'
 import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
-import { getMockupPrintZone } from './constants'
 import { clampDpr, letterbox, printZoneRect, drawArtworkClipped, sourceAspect } from './canvas'
 import { getArtworkRect } from './placement'
 import type { GestureFrames } from './gestures'
-import type { LiveCompositeLayers } from './liveComposite'
 import MockupGestureBar, { GestureOutlineBox } from './MockupGestureBar'
+import { useMockupOverlay } from '@/hooks/useMockupOverlay'
 import { hasSeenGestureGuide, useMockupGestures } from '@/hooks/useMockupGestures'
-
-type OverlayLayerKey = keyof LiveCompositeLayers
 
 export default function MockupPreview() {
   const {
-    artworkUrl,
-    compositeDataUrl,
-    artworkOnlyDataUrl,
-    textOnlyDataUrl,
-    cornersOnlyDataUrl,
     mockupPlacement,
     tshirtBaseImage,
     productType,
     selectedColorHex,
-    selectedSizeTitle,
     setMockupThumbnailUrl,
     artworkSide,
-    textPlacement,
     mockupViewSide,
     setMockupViewSide,
     setMockupBaseNaturalSize,
-    illustrationMode,
     carGenerating,
     mockupTextDragStart,
     mockupGestures,
@@ -39,44 +28,14 @@ export default function MockupPreview() {
     liveComposite,
   } = useCustomizer()
 
-  const hasBothSides = textPlacement === 'opposite' && !!textOnlyDataUrl
-  const isDesignerMode = illustrationMode === 'designer'
+  const { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, pz } =
+    useMockupOverlay()
 
   useEffect(() => {
     if (!hasBothSides && mockupViewSide !== artworkSide) {
       setMockupViewSide(artworkSide)
     }
   }, [hasBothSides, mockupViewSide, artworkSide, setMockupViewSide])
-
-  const textSide: 'front' | 'back' =
-    textPlacement === 'opposite'
-      ? (artworkSide === 'front' ? 'back' : 'front')
-      : artworkSide
-
-  let overlayUrl: string | null = null
-  let overlayLayerKey: OverlayLayerKey | null = null
-  if (isDesignerMode) {
-    overlayUrl = mockupViewSide === artworkSide ? artworkUrl : null
-  } else if (mockupViewSide === artworkSide) {
-    overlayUrl = textPlacement === 'opposite'
-      ? (artworkOnlyDataUrl ?? compositeDataUrl ?? artworkUrl)
-      : (compositeDataUrl ?? artworkUrl)
-    overlayLayerKey = textPlacement === 'opposite' ? 'artworkOnly' : 'composite'
-  } else if (textPlacement === 'opposite') {
-    overlayUrl = textOnlyDataUrl
-    overlayLayerKey = 'textOnly'
-  }
-
-  const cornersUrl = isDesignerMode
-    ? null
-    : mockupViewSide === textSide
-      ? cornersOnlyDataUrl
-      : null
-
-  const pz = useMemo(
-    () => getMockupPrintZone(productType, mockupViewSide, selectedSizeTitle),
-    [productType, mockupViewSide, selectedSizeTitle],
-  )
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -102,7 +61,7 @@ export default function MockupPreview() {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: !isDesignerMode && !carGenerating && !!overlayUrl,
+    available: !isDesignerMode && !carGenerating && !showsChest && !!overlayUrl,
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline

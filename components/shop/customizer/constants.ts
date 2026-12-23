@@ -3,6 +3,7 @@ import { isWallArt, wallArtBlankMockup, wallArtMockupZone, wallArtPrintSize } fr
 
 export const SESSION_KEY = 'car-vector-session-v1'
 export const PENDING_GENERATION_KEY = 'car-vector-pending-generation-v1'
+export const PENDING_SECOND_GENERATION_KEY = 'car-vector-pending-second-generation-v1'
 export const PENDING_BACKGROUND_KEY = 'car-vector-pending-background-v1'
 const DESIGNER_PLACEHOLDER_BLACK_URL = '/placeholders/your-custom-designed-artwork-black.svg'
 const DESIGNER_PLACEHOLDER_WHITE_URL = '/placeholders/your-custom-designed-artwork-white.svg'
@@ -264,7 +265,7 @@ const PRODUCT_PROFILES: Record<string, ProductProfile> = {
   hoodie: {
     mockupZone: {
       front: { xPct: 0.37, yPct: 0.33, widthPct: 0.24 },
-      back:  { xPct: 0.39, yPct: 0.30, widthPct: 0.25 },
+      back:  { xPct: 0.35, yPct: 0.30, widthPct: 0.323 },
     },
     printArea: {
       front: { width: 2609, height: 2872 },
@@ -289,6 +290,29 @@ const DEFAULT_PRODUCT_PROFILE = PRODUCT_PROFILES['t-shirt']
 
 function getProductProfile(productType?: string): ProductProfile {
   return PRODUCT_PROFILES[productType ?? ''] ?? DEFAULT_PRODUCT_PROFILE
+}
+
+const CHEST_PRINT_PROFILES: Record<string, { mockupZone: SideBox; printArea: SideSize }> = {
+  't-shirt': {
+    mockupZone: PRODUCT_PROFILES['t-shirt'].mockupZone.front,
+    printArea: PRODUCT_PROFILES['t-shirt'].printArea.front,
+  },
+  hoodie: {
+    mockupZone: { xPct: 0.312, yPct: 0.326, widthPct: 0.363 },
+    printArea: { width: 4500, height: 3000 },
+  },
+}
+
+export function getChestPrintZone(productType?: string) {
+  const { mockupZone, printArea } =
+    CHEST_PRINT_PROFILES[productType ?? ''] ?? CHEST_PRINT_PROFILES['t-shirt']
+  return {
+    ...mockupZone,
+    heightPct: mockupZone.widthPct * (printArea.height / printArea.width),
+    printWidth: printArea.width,
+    printHeight: printArea.height,
+    artUnitPct: getProductProfile(productType).mockupZone.front.widthPct / mockupZone.widthPct,
+  }
 }
 
 export type PrintExportMultiplierOverrides = Partial<

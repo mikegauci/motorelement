@@ -60,7 +60,7 @@ interface CheckoutItemInput {
     includeSourceFiles?: boolean;
     designerPriority?: boolean;
   };
-  downloads?: { full?: string; carOnly?: string };
+  downloads?: { full?: string; carOnly?: string; secondCar?: string };
   thumbnailUrl?: string;
   customersCornerOptIn?: boolean;
   generatedCarImageId?: string;
@@ -320,6 +320,7 @@ export async function priceCheckoutItems(
           const downloads = {
             downloadFullUrl: optionalOwnUrl(item.downloads?.full, "download"),
             downloadCarOnlyUrl: optionalDownloadRef(item.downloads?.carOnly),
+            downloadSecondCarUrl: optionalDownloadRef(item.downloads?.secondCar),
           };
           if (!downloads.downloadFullUrl && !downloads.downloadCarOnlyUrl) {
             fail("Digital download files are missing. Re-add the item to your cart.");

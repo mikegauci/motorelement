@@ -7,4 +7,5 @@ export const SMOKE = {
   printifyStubUrl: `http://127.0.0.1:${stubPort}`,
   webhookSecret: "whsec_smoke_local_only",
   productSlug: "custom-car-t-shirt",
+  hoodieSlug: "custom-car-hoodie",
 };

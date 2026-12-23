@@ -129,6 +129,9 @@ function sanitizeSnapshotShape(raw: unknown): Record<string, unknown> {
 async function persistSnapshot(raw: unknown) {
   const snapshot = (await persistUrls(sanitizeSnapshotShape(raw))) as Record<string, unknown>
   trimRevisions(snapshot)
+  if (snapshot.secondCar && typeof snapshot.secondCar === 'object') {
+    trimRevisions(snapshot.secondCar as Record<string, unknown>)
+  }
   const hasArtwork = Array.isArray(snapshot.revisions) && snapshot.revisions.length > 0
   const designer = snapshot.illustrationMode === 'designer'
   if (!hasArtwork && !designer) throw new SavedDesignError('Generate your illustration first')

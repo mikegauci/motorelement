@@ -25,6 +25,7 @@ function authenticatorCode(secret: string) {
 
 const FAL_ENDPOINT = "openai/gpt-image-2/edit";
 const CAR_PHOTO = "public/images/gallery/builds/supra-before-1.jpg";
+const SECOND_CAR_PHOTO = "public/images/gallery/builds/nsx-before.jpg";
 const ILLUSTRATION = "public/images/gallery/builds/supra-after.jpg";
 
 async function mockFal(page: Page) {
@@ -92,14 +93,30 @@ async function payOnStripe(page: Page, email: string) {
   await form.getByRole("button", { name: "Pay", exact: true }).click();
 }
 
-async function reachCheckout(page: Page) {
+async function addSecondCar(page: Page) {
+  await page.getByRole("button", { name: /^Small front \+ large back/ }).click();
+  await expect(page.getByRole("button", { name: /^Add your second photo/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Add to cart · / })).toHaveCount(0);
+  await page.getByLabel("Upload your second photo").setInputFiles(SECOND_CAR_PHOTO);
+  await page.getByRole("button", { name: "Create second illustration" }).click();
+  await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 90_000 });
+}
+
+async function reachCheckout(
+  page: Page,
+  {
+    slug = SMOKE.productSlug,
+    twoCars = false,
+    stopBeforeCart = false,
+  }: { slug?: string; twoCars?: boolean; stopBeforeCart?: boolean } = {}
+) {
     await page.addInitScript(() => {
       window.localStorage.setItem("me_first_order", "dismissed");
     });
     await mockFal(page);
 
     await test.step("generate an illustration with fal mocked", async () => {
-      await page.goto(`/product/${SMOKE.productSlug}`);
+      await page.goto(`/product/${slug}`);
       const reject = page.getByRole("button", { name: "Reject" });
       if (await reject.isVisible().catch(() => false)) await reject.click();
 
@@ -109,6 +126,15 @@ async function reachCheckout(page: Page) {
       await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 90_000 });
     });
 
+    if (twoCars) {
+      await test.step("add a second car", async () => {
+        await addSecondCar(page);
+        await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 90_000 });
+      });
+    }
+
+    if (stopBeforeCart) return;
+
     await test.step("add to cart and open checkout", async () => {
       await page.getByRole("button", { name: /^Add to cart · / }).first().click();
       await page.getByRole("button", { name: "Proceed to Checkout" }).click();
@@ -116,7 +142,7 @@ async function reachCheckout(page: Page) {
     });
 }
 
-test("customiser through checkout with mocked writes", async ({ page }) => {
+async function mockWrites(page: Page) {
   const uploads: string[] = [];
   await page.route("**/api/uploads", async route => {
     const {kind} = route.request().postDataJSON();
@@ -129,6 +155,11 @@ test("customiser through checkout with mocked writes", async ({ page }) => {
   await page.route("**/api/approve-transparent", route => route.fulfill({path:ILLUSTRATION}));
   await page.route("**/api/recommendations", route => route.fulfill({json:{tags:null}}));
   await page.route("**/api/checkout", route => route.fulfill({status:400,json:{error:"Test checkout stopped"}}));
+  return uploads;
+}
+
+test("customiser through checkout with mocked writes", async ({ page }) => {
+  const uploads = await mockWrites(page);
   await reachCheckout(page);
   await page.getByRole("radio", {name:/Express shipping/}).check();
   const request = page.waitForRequest("**/api/checkout");
@@ -139,7 +170,35 @@ test("customiser through checkout with mocked writes", async ({ page }) => {
   expect(body.shippingMethod).toBe("express");
 });
 
-test("generate → cart → Stripe test checkout → webhook → admin", async ({ page }) => {
+for (const slug of [SMOKE.productSlug, SMOKE.hoodieSlug]) {
+  test(`two cars on ${slug} with mocked writes`, async ({ page }) => {
+    const uploads = await mockWrites(page);
+    await reachCheckout(page, { slug, twoCars: true });
+    const request = page.waitForRequest("**/api/checkout");
+    await page.getByRole("button", { name: "PAY SECURELY" }).click();
+    const [item] = (await request).postDataJSON().items;
+    expect(uploads).toEqual(expect.arrayContaining(["print", "text", "thumbnail"]));
+    expect(item.artworkSide).toBe("back");
+    expect(item.artwork.back).toContain("path=print");
+    expect(item.artwork.front).toContain("path=text");
+  });
+}
+
+test("two-car design survives a reload, a swap and going back to one car", async ({ page }) => {
+  await mockWrites(page);
+  await reachCheckout(page, { twoCars: true, stopBeforeCart: true });
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Swap", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Back only/ }).click();
+  await expect(page.getByText("Front corner car")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+});
+
+for (const twoCars of [false, true]) {
+test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → webhook → admin`, async ({ page }) => {
   const supabase = serviceClient();
   const runId = smokeRunId();
   const customerEmail = `delivered+smoke-${runId}@resend.dev`;
@@ -161,7 +220,7 @@ test("generate → cart → Stripe test checkout → webhook → admin", async (
   if (preflight.error || !preflight.data) throw new Error("Run the security migration in a test project before the payment smoke test.");
 
   try {
-    await reachCheckout(page);
+    await reachCheckout(page, { twoCars });
     await test.step("start checkout", async () => {
       let checkoutBody: { orderId?: string; url?: string; error?: string } = {};
       await page.route("**/api/checkout", async (route) => {
@@ -227,6 +286,22 @@ test("generate → cart → Stripe test checkout → webhook → admin", async (
       );
       expect(shippingMethods).toContain(3);
 
+      const { data: items } = await supabase
+        .from("order_items")
+        .select("front_artwork_url, back_artwork_url, customization")
+        .eq("order_id", orderId!);
+      const lineItems = (dryRuns ?? []).flatMap(
+        (event) =>
+          (event.data as { payload?: { lineItems?: { print_areas?: Record<string, unknown> }[] } } | null)?.payload
+            ?.lineItems ?? []
+      );
+      await test.info().attach("printify-line-items", {
+        body: JSON.stringify(lineItems, null, 2),
+        contentType: "application/json",
+      });
+      expect(Object.keys(lineItems[0]?.print_areas ?? {}).sort()).toEqual(twoCars ? ["back", "front"] : ["front"]);
+      expect(items?.[0]?.customization?.oppositeSideFee ?? null).toBe(twoCars ? 800 : null);
+
       const printifyCalls = await printifyStubRequests();
       expect(printifyCalls.filter((call) => call.method !== "GET")).toEqual([]);
     });
@@ -254,3 +329,4 @@ test("generate → cart → Stripe test checkout → webhook → admin", async (
     await cleanUp(supabase, { orderId, customerEmail, adminId, eventIds, uploads });
   }
 });
+}

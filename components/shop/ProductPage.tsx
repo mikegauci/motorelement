@@ -13,6 +13,7 @@ import DropBadge, { dropBadgeText } from "./drops/DropBadge";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
 import { useCustomizer } from "./customizer/CustomizerContext";
+import { buildCutoutPng, buildTwoSidedThumbnail } from "./customizer/chestLayer";
 import { buildMockupThumbnail, encodeJpeg } from "./customizer/helpers";
 import {
   buildCarOnlyPrintBlob,
@@ -128,6 +129,7 @@ export default function ProductPage({
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
     customersCornerOptIn, carGenerating, carGenerationId,
     setDownloadArtworkEnabled, setCustomersCornerOptIn,
+    twoCar, secondCarStatus, chestLayer,
   } = useCustomizer();
   const data = options;
   const isStudio = !!renderActions;
@@ -268,7 +270,8 @@ export default function ProductPage({
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }, []);
   const displayPrice = selectedVariant?.price ?? product.basePrice;
-  const hasGeneratedImage = Boolean(artworkUrl);
+  const hasGeneratedImage = Boolean(artworkUrl) || twoCar;
+  const secondCarReady = secondCarStatus === "off" || secondCarStatus === "ready";
   const generationRunning = generationStatus === "running";
   const isDesignerMode = illustrationMode === "designer";
   const showingGallery = galleryIndex != null && galleryImages[galleryIndex] != null;
@@ -277,9 +280,10 @@ export default function ProductPage({
     : !!selectedVariant &&
       !!artworkUrl &&
       !uploading &&
-      !generationRunning;
+      !generationRunning &&
+      secondCarReady;
   const canEmailDesign =
-    !isStudio && !isDesignerMode && hasGeneratedImage && !generationRunning && !carGenerating;
+    !isStudio && !isDesignerMode && hasGeneratedImage && !generationRunning && !carGenerating && secondCarReady;
   const fromPrice = data?.variants.length
     ? Math.min(...data.variants.map((v) => v.price))
     : product.basePrice;
@@ -300,9 +304,11 @@ export default function ProductPage({
           textCorner: designerTextCorner ?? undefined,
           cornerImageUrl: designerCornerImageUrl ?? undefined,
         })
-      : textPlacement === "opposite" && oppositeSideHasContent
-        ? otherSide(artworkSide)
-        : null;
+      : twoCar
+        ? "front"
+        : textPlacement === "opposite" && oppositeSideHasContent
+          ? otherSide(artworkSide)
+          : null;
   const oppositeSideCents = oppositeSide ? OPPOSITE_SIDE_PRICE_CENTS : 0;
   const samePhoto =
     !!designHandoff && photoSignature(customerPhotoDataUrl) === designHandoff.photoSignature;
@@ -326,8 +332,9 @@ export default function ProductPage({
     hasVariant: !!selectedVariant,
     hasPhoto: !!customerPhotoDataUrl,
     illustrationMode,
-    hasArtwork: !!artworkUrl,
+    hasArtwork: !!artworkUrl || twoCar,
     generationRunning,
+    secondCarStatus,
   });
   const copy = productCopy(product.type);
 
@@ -426,12 +433,34 @@ export default function ProductPage({
       productType: product.type,
       sizeTitle: selectedSizeObj?.title ?? null,
       printMultiplierOverrides,
+      chestLayer: twoCar && !isDesignerMode ? chestLayer : null,
     };
   }
 
   function buildThumbnail(size?: number): Promise<Blob> | null {
     const sources = currentPrintSources();
     const thumbSource = printSourceFor(sources);
+    if (sources.chestLayer) {
+      const [frontBase, backBase] = (["front", "back"] as const).map((side) =>
+        getBlankMockupImage(product.type, selectedColorObj?.title, side, selectedSizeObj?.title),
+      );
+      if (!frontBase || !backBase || !thumbSource) return null;
+      return buildTwoSidedThumbnail({
+        frontBase,
+        chestLayer: sources.chestLayer,
+        back: [
+          backBase,
+          thumbSource,
+          mockupPlacement,
+          product.type,
+          "back",
+          cornersOnlyDataUrl,
+          selectedSizeObj?.title,
+        ],
+        productType: product.type,
+        size,
+      });
+    }
     const thumbBlank = isOppositeText(sources)
       ? (getBlankMockupImage(
           product.type,
@@ -667,7 +696,7 @@ export default function ProductPage({
       return;
     }
 
-    if (!artworkUrl || generationStatus === "running") return;
+    if (!artworkUrl || generationStatus === "running" || !secondCarReady) return;
 
     const printSources = currentPrintSources();
     let persistedArtworkUrl: string | undefined;
@@ -675,6 +704,7 @@ export default function ProductPage({
     let persistedTextArtworkUrl: string | undefined;
     let persistedDownloadFullUrl: string | undefined;
     let persistedDownloadCarOnlyUrl: string | undefined;
+    let persistedDownloadSecondCarUrl: string | undefined;
     setDownloadExportError(null);
 
     let cornerAssets: Awaited<ReturnType<typeof uploadCornerAssets>> = {};
@@ -726,6 +756,12 @@ export default function ProductPage({
           } else {
             persistedDownloadCarOnlyUrl = printResult;
           }
+          if (printSources.chestLayer) {
+            persistedDownloadSecondCarUrl = await uploadDirect(
+              "download",
+              await buildCutoutPng(printSources.chestLayer.carUrl),
+            );
+          }
         }
       } catch (err) {
         console.error("Failed to build artwork:", err);
@@ -739,11 +775,11 @@ export default function ProductPage({
       return;
     }
 
-    const downloadExportsReady = downloadArtworkEnabled
-      ? artworkHasExtras
-        ? !!(persistedDownloadFullUrl && persistedDownloadCarOnlyUrl)
-        : !!persistedDownloadCarOnlyUrl
-      : false;
+    const downloadExportsReady =
+      downloadArtworkEnabled &&
+      !!persistedDownloadCarOnlyUrl &&
+      (!artworkHasExtras || !!persistedDownloadFullUrl) &&
+      (!printSources.chestLayer || !!persistedDownloadSecondCarUrl);
 
     if (downloadArtworkEnabled && !downloadExportsReady) {
       setDownloadExportError(
@@ -771,6 +807,9 @@ export default function ProductPage({
         : {}),
       ...(downloadExportsReady && persistedDownloadCarOnlyUrl
         ? { downloadCarOnlyUrl: persistedDownloadCarOnlyUrl }
+        : {}),
+      ...(downloadExportsReady && persistedDownloadSecondCarUrl
+        ? { downloadSecondCarUrl: persistedDownloadSecondCarUrl }
         : {}),
       ...(customersCornerOptIn ? { customersCornerOptIn: true, ...cornerAssets } : {}),
       ...(carGenerationId ? { generatedCarImageId: carGenerationId } : {}),
@@ -1224,7 +1263,7 @@ export default function ProductPage({
                 variantPrice: selectedVariant?.price ?? null,
                 colorTitle: selectedColorObj?.title ?? (isFrontOnly ? "White" : null),
                 sizeTitle: selectedSizeObj?.title ?? null,
-                ready: !!selectedVariant && !!artworkUrl && !generationRunning && !isDesignerMode,
+                ready: !!selectedVariant && !!artworkUrl && !generationRunning && !isDesignerMode && secondCarReady,
                 printSources: currentPrintSources(),
                 buildThumbnail,
                 selectOptionsByTitle,

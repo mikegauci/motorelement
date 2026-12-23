@@ -96,6 +96,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           downloadArtwork: !!item.downloadArtwork,
           downloadFullUrl: item.downloadFullUrl,
           downloadCarOnlyUrl: item.downloadCarOnlyUrl,
+          downloadSecondCarUrl: item.downloadSecondCarUrl,
           illustrationMode: item.illustrationMode ?? existing.illustrationMode,
           customerPhotoUrl: item.customerPhotoUrl ?? existing.customerPhotoUrl,
           customerNotes: item.customerNotes ?? existing.customerNotes,

@@ -103,6 +103,7 @@ function toCheckoutItem(item: CartItem) {
             ? {
                 full: item.downloadFullUrl,
                 carOnly: item.downloadCarOnlyUrl,
+                secondCar: item.downloadSecondCarUrl,
               }
             : undefined,
         }),

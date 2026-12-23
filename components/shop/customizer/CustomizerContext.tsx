@@ -3,11 +3,13 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import type { MockupPlacement } from './types'
 import type { MockupGestureController } from './gestures'
+import type { ChestLayer } from './chestLayer'
 import { createLiveCompositeHub, type LiveCompositeHub } from './liveComposite'
 
 export type ArtworkSide = 'front' | 'back'
 export type TextPlacement = 'same' | 'opposite'
 export type IllustrationMode = 'ai' | 'designer' | null
+export type SecondCarStatus = 'off' | 'needed' | 'running' | 'preparing' | 'ready'
 
 interface CustomizerContextValue {
   artworkUrl: string | null
@@ -88,6 +90,14 @@ interface CustomizerContextValue {
   gestureGuideOpen: boolean
   setGestureGuideOpen: (open: boolean) => void
   liveComposite: LiveCompositeHub
+  twoCar: boolean
+  setTwoCar: (enabled: boolean) => void
+  secondCarStatus: SecondCarStatus
+  setSecondCarStatus: (status: SecondCarStatus) => void
+  chestLayer: ChestLayer | null
+  setChestLayer: (layer: ChestLayer | null) => void
+  chestDataUrl: string | null
+  setChestDataUrl: (url: string | null) => void
   studio: boolean
   lockedBackground: LockedBackground | null
 }
@@ -157,6 +167,10 @@ export function CustomizerProvider({
   const [gestureTargetId, setGestureTargetId] = useState<string | null>(null)
   const [gestureGuideOpen, setGestureGuideOpen] = useState(false)
   const [liveComposite] = useState(createLiveCompositeHub)
+  const [twoCar, setTwoCar] = useState(false)
+  const [secondCarStatus, setSecondCarStatus] = useState<SecondCarStatus>('off')
+  const [chestLayer, setChestLayer] = useState<ChestLayer | null>(null)
+  const [chestDataUrl, setChestDataUrl] = useState<string | null>(null)
 
   useEffect(() => {
     setMockupPlacementRaw((prev) =>
@@ -272,6 +286,14 @@ export function CustomizerProvider({
         gestureGuideOpen,
         setGestureGuideOpen,
         liveComposite,
+        twoCar,
+        setTwoCar,
+        secondCarStatus,
+        setSecondCarStatus,
+        chestLayer,
+        setChestLayer,
+        chestDataUrl,
+        setChestDataUrl,
         studio,
         lockedBackground,
       }}
