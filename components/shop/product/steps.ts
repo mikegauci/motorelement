@@ -51,7 +51,7 @@ export function productStepStatus(input: ProductStepInput): ProductStepStatus {
       ? "Creating your illustration…"
       : input.illustrationMode === "ai"
         ? "Create your illustration to continue"
-        : "Choose AI or designer to continue";
+        : "Choose Instant or designer to continue";
   } else if (current === 3) {
     missingLabel =
       input.secondCarStatus === "running" ? "Creating your second illustration…" : "Add your second photo";
