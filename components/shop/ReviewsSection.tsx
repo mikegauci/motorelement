@@ -67,7 +67,7 @@ function ReviewCard({ review, compact = false }: { review: PublicReview; compact
 }
 
 const SECONDS_PER_CARD = 6;
-const MIN_CARDS_PER_ROW = 4;
+const MIN_CARDS_PER_ROW = 8;
 const MIN_REVIEWS_PER_ROW = 3;
 const ROW_SPEEDS = [1, 1.18, 0.9];
 
@@ -89,7 +89,7 @@ function MarqueeRow({ reviews, index, compact }: { reviews: PublicReview[]; inde
   const duration = cards.length * SECONDS_PER_CARD * ROW_SPEEDS[index % ROW_SPEEDS.length];
   return (
     <SwipeableMarquee direction={index % 2 === 0 ? "left" : "right"} durationSeconds={duration}>
-      {[...cards, ...cards].map((review, i) => (
+      {cards.map((review, i) => (
         <ReviewCard key={`${review.id}-${i}`} review={review} compact={compact} />
       ))}
     </SwipeableMarquee>

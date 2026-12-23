@@ -36,7 +36,7 @@ export default function StickyCartBar({
   return (
     <div
       aria-hidden={ctaVisible}
-      className={`fixed inset-x-0 bottom-0 z-[70] border-t border-border bg-obsidian/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur transition-transform duration-300 lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-[58] border-t border-border bg-obsidian/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur transition-transform duration-300 lg:hidden ${
         ctaVisible ? "pointer-events-none translate-y-full" : "translate-y-0"
       }`}
     >

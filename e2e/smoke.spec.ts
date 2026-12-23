@@ -202,7 +202,22 @@ test("two-car design survives a reload, a swap and going back to one car", async
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  test.beforeEach(async ({ context }) => {
+    await context.addCookies([{ name: "me_consent", value: "rejected", url: SMOKE.baseUrl }]);
+  });
+
+  test("cookie choices can be tapped on a product page", async ({ page, context }) => {
+    await context.clearCookies();
+    await page.goto(`/product/${SMOKE.productSlug}`);
+    const banner = page.getByRole("dialog", { name: "Cookie preferences" });
+    await expect(banner).toBeVisible();
+    await banner.getByRole("button", { name: "Reject" }).tap({ timeout: 5_000 });
+    await expect(banner).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Continue/i }).last()).toBeVisible();
+  });
+
   test("review rows follow a swipe both ways and still let the page scroll", async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem("me_first_order", "dismissed"));
     await page.goto("/");
     const reject = page.getByRole("button", { name: "Reject" });
     if (await reject.isVisible().catch(() => false)) await reject.click();
@@ -212,7 +227,7 @@ test.describe("phone", () => {
 
     for (const index of [0, 1]) {
       const row = rows.nth(index);
-      const cards = row.locator(":scope > div");
+      const cards = row.locator("[data-review-track]");
       const swipe = async (dx: number, dy: number) => {
         await row.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
         await page.waitForTimeout(400);
@@ -235,12 +250,31 @@ test.describe("phone", () => {
         await page.waitForTimeout(300);
         return { moved, scrolled: (await scroll()) - from.scroll };
       };
-      const loop = await cards.evaluate((element) => (element as HTMLElement).offsetWidth / 2);
+      const loop = await cards.evaluate((element) => (element as HTMLElement).offsetWidth / 3);
       const wrapped = (value: number) => ((((value + loop / 2) % loop) + loop) % loop) - loop / 2;
+
+      const flick = async () => {
+        const box = (await row.boundingBox())!;
+        const x = box.x + box.width * 0.75;
+        const y = box.y + box.height / 2;
+        const from = await cards.evaluate((element) => element.getBoundingClientRect().left);
+        await cdp.send("Input.synthesizeScrollGesture", {
+          x,
+          y,
+          xDistance: -150,
+          speed: 1500,
+          preventFling: false,
+          gestureSourceType: "touch",
+        });
+        await page.waitForTimeout(100);
+        return wrapped((await cards.evaluate((element) => element.getBoundingClientRect().left)) - from);
+      };
 
       const left = await swipe(-120, 0);
       expect(wrapped(left.moved)).toBeLessThan(-80);
+      expect(await flick()).toBeLessThan(-200);
       expect(Math.abs(left.scrolled)).toBeLessThan(5);
+      expect(wrapped((await swipe(-120, 40)).moved)).toBeLessThan(-80);
       expect(wrapped((await swipe(120, 0)).moved)).toBeGreaterThan(80);
       expect((await swipe(0, -120)).scrolled).toBeGreaterThan(50);
 

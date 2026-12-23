@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 
+const COPIES = 3;
 const DRAG_SLOP_PX = 6;
 const GLIDE_DECAY_MS = 325;
 const GLIDE_STOP_SPEED = 0.03;
-const MAX_SPEED = 3;
 const STALE_MOVE_MS = 80;
+const SETTLE_MS = 160;
 
-interface Drag {
+interface MouseDrag {
   pointerId: number;
   startX: number;
   lastX: number;
@@ -26,20 +27,76 @@ export function SwipeableMarquee({
   durationSeconds: number;
   children: ReactNode;
 }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<Drag | null>(null);
+  const dragRef = useRef<MouseDrag | null>(null);
   const glideRef = useRef<number | null>(null);
+  const positionRef = useRef(0);
   const suppressClickRef = useRef(false);
 
-  useEffect(
-    () => () => {
-      if (glideRef.current !== null) cancelAnimationFrame(glideRef.current);
-    },
-    []
-  );
+  function loopWidth() {
+    return (trackRef.current?.offsetWidth ?? 0) / COPIES;
+  }
+
+  function centred(position: number) {
+    const loop = loopWidth();
+    return loop > 0 ? loop + (((position % loop) + loop) % loop) : position;
+  }
 
   function setHeld(held: boolean) {
     if (trackRef.current) trackRef.current.style.animationPlayState = held ? "paused" : "";
+  }
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    let touching = false;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const recentre = () => {
+      const target = centred(scroller.scrollLeft);
+      if (Math.abs(target - scroller.scrollLeft) > 1) scroller.scrollLeft = target;
+    };
+    const settle = () => {
+      if (touching || dragRef.current || glideRef.current !== null) return;
+      recentre();
+      setHeld(false);
+    };
+    const settleSoon = () => {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(settle, SETTLE_MS);
+    };
+    const onTouchStart = () => {
+      touching = true;
+      clearTimeout(settleTimer);
+      setHeld(true);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      touching = e.touches.length > 0;
+      settleSoon();
+    };
+
+    recentre();
+    const resize = new ResizeObserver(settleSoon);
+    resize.observe(scroller);
+    scroller.addEventListener("scroll", settleSoon, { passive: true });
+    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+    scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+    scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      clearTimeout(settleTimer);
+      if (glideRef.current !== null) cancelAnimationFrame(glideRef.current);
+      resize.disconnect();
+      scroller.removeEventListener("scroll", settleSoon);
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchend", onTouchEnd);
+      scroller.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, []);
+
+  function shift(dx: number) {
+    positionRef.current = centred(positionRef.current - dx);
+    if (scrollerRef.current) scrollerRef.current.scrollLeft = positionRef.current;
   }
 
   function stopGlide() {
@@ -47,20 +104,8 @@ export function SwipeableMarquee({
     glideRef.current = null;
   }
 
-  function shift(dx: number) {
-    const track = trackRef.current;
-    const animation = track?.getAnimations()[0];
-    if (!track || !animation) return;
-    const loopWidth = track.offsetWidth / 2;
-    const loopMs = durationSeconds * 1000;
-    if (loopWidth <= 0 || loopMs <= 0) return;
-    const change = (dx / loopWidth) * loopMs * (direction === "left" ? -1 : 1);
-    const time = (Number(animation.currentTime ?? 0) + change) % loopMs;
-    animation.currentTime = time < 0 ? time + loopMs : time;
-  }
-
   function glide(initialSpeed: number) {
-    let speed = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, initialSpeed));
+    let speed = initialSpeed;
     let last = performance.now();
     const step = (now: number) => {
       const elapsed = Math.max(0, now - last);
@@ -78,11 +123,11 @@ export function SwipeableMarquee({
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (dragRef.current || !e.isPrimary || e.button !== 0) return;
-    if (!trackRef.current?.getAnimations().length) return;
+    suppressClickRef.current = false;
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
     stopGlide();
     setHeld(true);
-    suppressClickRef.current = false;
+    positionRef.current = e.currentTarget.scrollLeft;
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -127,24 +172,35 @@ export function SwipeableMarquee({
     e.stopPropagation();
   }
 
+  const copy = <div className="flex shrink-0 gap-4 pr-4 md:gap-6 md:pr-6">{children}</div>;
+
   return (
-    <div
-      data-review-row
-      className="marquee-fade overflow-hidden motion-safe:cursor-grab motion-safe:select-none motion-safe:[touch-action:pan-y_pinch-zoom] motion-safe:active:cursor-grabbing motion-reduce:overflow-x-auto"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-      onPointerLeave={onPointerEnd}
-      onClickCapture={onClickCapture}
-      onDragStart={(e) => e.preventDefault()}
-    >
+    <div className="marquee-fade">
       <div
-        ref={trackRef}
-        className={`${direction === "left" ? "animate-scroll-left" : "animate-scroll-right"} flex w-max gap-4 pr-4 md:gap-6 md:pr-6`}
-        style={{ "--marquee-duration": `${durationSeconds}s` } as CSSProperties}
+        ref={scrollerRef}
+        data-review-row
+        className="cursor-grab select-none overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] active:cursor-grabbing [&::-webkit-scrollbar]:hidden"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onPointerLeave={onPointerEnd}
+        onClickCapture={onClickCapture}
+        onDragStart={(e) => e.preventDefault()}
       >
-        {children}
+        <div className="w-max overflow-hidden">
+          <div
+            ref={trackRef}
+            data-review-track
+            className={`${direction === "left" ? "animate-scroll-left" : "animate-scroll-right"} relative flex w-max`}
+            style={{ "--marquee-duration": `${durationSeconds}s` } as CSSProperties}
+          >
+            {copy}
+            {copy}
+            {copy}
+            <div className="absolute inset-y-0 left-full flex">{copy}</div>
+          </div>
+        </div>
       </div>
     </div>
   );
