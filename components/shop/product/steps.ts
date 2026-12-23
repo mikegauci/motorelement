@@ -7,6 +7,8 @@ export const PRODUCT_STEPS = [
   { id: "step-style", label: "Style" },
 ] as const;
 
+export const CAR_PHOTO_INPUT_ID = "car-photo-input";
+
 export const MOCKUP_ANCHOR_ID = "product-mockup";
 
 export const READY_STEP = PRODUCT_STEPS.length;

@@ -30,7 +30,7 @@ import type { FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
 import VehicleInputForm from './VehicleInputForm'
 import IllustrationChoice from './IllustrationChoice'
 import StepSection, { type StepState } from '@/components/shop/product/StepSection'
-import { MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
+import { CAR_PHOTO_INPUT_ID, MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
 import BackgroundPresets from './BackgroundPresets'
 import LockedBackgroundNote from './LockedBackgroundNote'
 import CompositeEditor from './CompositeEditor'
@@ -1082,7 +1082,7 @@ export default function ProductCustomizer() {
           onLoadImageUrl={handleCarImageUrl}
         />
       </StepSection>
-      <input ref={carFileRef} type="file" accept="image/*" aria-label="Upload a photo of your car" style={{ display: 'none' }} onChange={handleCarFile} />
+      <input ref={carFileRef} id={CAR_PHOTO_INPUT_ID} type="file" accept="image/*" aria-label="Upload a photo of your car" style={{ display: 'none' }} onChange={handleCarFile} />
       <input ref={illustrationFileRef} type="file" accept="image/*" aria-label="Upload your own illustration" style={{ display: 'none' }} onChange={handleIllustrationFile} />
 
       <div ref={showResults ? composite.resultCardRef : undefined}>

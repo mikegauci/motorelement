@@ -61,6 +61,7 @@ export default function VehicleInputForm({
           altText="Car preview"
           locked={vehicleLocked}
           processing={running}
+          highlight
           onUploadClick={onUploadClick}
           onViewImage={setLightboxSrc}
           onReplaceImage={onUploadClick}
