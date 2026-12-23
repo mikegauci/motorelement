@@ -6,10 +6,8 @@ import { Download, Loader2, Pencil, Trash2 } from "lucide-react";
 import type { FormState } from "@/lib/admin/action";
 import {
   CAR_PHOTO_ANGLES,
-  CAR_PHOTO_PERMISSIONS,
   type CarPhoto,
   type CarPhotoAngle,
-  type CarPhotoPermission,
 } from "@/lib/carLibrary/options";
 import {
   deleteCarPhotoAction,
@@ -68,9 +66,7 @@ function EditForm({
         year: text("year"),
         color: text("color"),
         angle: text("angle") as CarPhotoAngle | "",
-        permission: text("permission") as CarPhotoPermission,
         hasWatermark: form.has("hasWatermark"),
-        hasVisiblePlate: form.has("hasVisiblePlate"),
         notes: text("notes"),
       })
     );
@@ -98,15 +94,7 @@ function EditForm({
           defaultValue={photo.angle ?? ""}
           options={[{ value: "", label: "Not set" }, ...CAR_PHOTO_ANGLES]}
         />
-        <SelectField
-          label="Permission"
-          name="permission"
-          state={state}
-          defaultValue={photo.permission}
-          options={CAR_PHOTO_PERMISSIONS}
-        />
       </div>
-      <CheckboxField label="Number plate visible" name="hasVisiblePlate" defaultChecked={photo.hasVisiblePlate} />
       <CheckboxField label="Watermark or credit visible" name="hasWatermark" defaultChecked={photo.hasWatermark} />
       <TextareaField label="Notes" name="notes" state={state} defaultValue={photo.notes ?? ""} maxLength={1000} />
       <FormMessage state={state} />

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminAction, fail, ok } from "@/lib/admin/action";
-import { CAR_PHOTO_ANGLES, CAR_PHOTO_PERMISSIONS } from "@/lib/carLibrary/options";
+import { CAR_PHOTO_ANGLES } from "@/lib/carLibrary/options";
 import {
   carThumbPath,
   createCarUpload,
@@ -86,16 +86,13 @@ export const updateCarPhotoAction = adminAction(
     angle: z
       .enum(["", ...CAR_PHOTO_ANGLES.map((angle) => angle.value)])
       .transform((value) => value || null),
-    permission: z.enum(CAR_PHOTO_PERMISSIONS.map((permission) => permission.value)),
     hasWatermark: z.boolean(),
-    hasVisiblePlate: z.boolean(),
     notes: optionalText(1000),
   }),
-  async ({ id, hasWatermark, hasVisiblePlate, ...details }) => {
+  async ({ id, hasWatermark, ...details }) => {
     const error = await updateCarPhoto(id, {
       ...details,
       has_watermark: hasWatermark,
-      has_visible_plate: hasVisiblePlate,
     });
     if (error) return fail(error);
     revalidatePath(PATHNAME);
