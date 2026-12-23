@@ -1,11 +1,7 @@
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { orIlike, type ListParams, type ListResult } from "@/lib/admin/list";
 import { CAR_LIBRARY_BUCKET, carThumbPath } from "@/lib/carLibrary/storage";
-import type {
-  CarPhoto,
-  CarPhotoAngle,
-  CarPhotoPermission,
-} from "@/lib/carLibrary/options";
+import type { CarPhoto, CarPhotoAngle } from "@/lib/carLibrary/options";
 
 const URL_SECONDS = 3600;
 const TABLE = "car_library_photos";
@@ -19,9 +15,7 @@ interface CarPhotoRow {
   year: string | null;
   color: string | null;
   angle: CarPhotoAngle | null;
-  permission: CarPhotoPermission;
   has_watermark: boolean;
-  has_visible_plate: boolean;
   notes: string | null;
   width: number;
   height: number;
@@ -35,9 +29,7 @@ interface CarPhotoDetails {
   year: string | null;
   color: string | null;
   angle: CarPhotoAngle | null;
-  permission: CarPhotoPermission;
   has_watermark: boolean;
-  has_visible_plate: boolean;
   notes: string | null;
 }
 
@@ -73,21 +65,19 @@ export async function listCarMakes(): Promise<string[]> {
 }
 
 export async function listCarPhotos(
-  params: ListParams<"make" | "permission" | "flag">
+  params: ListParams<"make" | "flag">
 ): Promise<{ data: ListResult<CarPhoto>; error: null } | { data: null; error: string }> {
   let query = requireServiceClient()
     .from(TABLE)
     .select(
-      "id, storage_path, title, make, model, year, color, angle, permission, has_watermark, has_visible_plate, notes, width, height, bytes",
+      "id, storage_path, title, make, model, year, color, angle, has_watermark, notes, width, height, bytes",
       { count: "exact" }
     );
 
-  const { make, permission, flag } = params.filters;
+  const { make, flag } = params.filters;
   if (make) query = query.eq("make", make);
-  if (permission) query = query.eq("permission", permission);
-  if (flag === "plate") query = query.eq("has_visible_plate", true);
   if (flag === "watermark") query = query.eq("has_watermark", true);
-  if (flag === "clean") query = query.eq("has_visible_plate", false).eq("has_watermark", false);
+  if (flag === "clean") query = query.eq("has_watermark", false);
   for (const word of params.q.split(/\s+/)) {
     const search = orIlike(["title", "make", "model", "year", "color", "notes"], word);
     if (search) query = query.or(search);
@@ -114,9 +104,7 @@ export async function listCarPhotos(
           year: row.year,
           color: row.color,
           angle: row.angle,
-          permission: row.permission,
           hasWatermark: row.has_watermark,
-          hasVisiblePlate: row.has_visible_plate,
           notes: row.notes,
           width: row.width,
           height: row.height,

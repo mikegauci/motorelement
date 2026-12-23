@@ -1,30 +1,18 @@
 import Image from "next/image";
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
-import {
-  CAR_PHOTO_FLAGS,
-  CAR_PHOTO_PERMISSIONS,
-  type CarPhoto,
-  type CarPhotoPermission,
-} from "@/lib/carLibrary/options";
+import { CAR_PHOTO_FLAGS, type CarPhoto } from "@/lib/carLibrary/options";
 import { listCarMakes, listCarPhotos } from "@/lib/supabase/queries/carLibrary";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
-import { StatusBadge, type BadgeTone } from "@/components/admin/ui/StatusBadge";
+import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { CarPhotoActions } from "@/components/admin/carLibrary/CarPhotoActions";
 import { CarPhotoUpload } from "@/components/admin/carLibrary/CarPhotoUpload";
 
 const PATHNAME = "/admin/car-library";
 
-const PERMISSION_TONES: Record<CarPhotoPermission, BadgeTone> = {
-  needs_permission: "warning",
-  approved: "success",
-  do_not_use: "danger",
-};
-
 function CarPhotoTile({ photo }: { photo: CarPhoto }) {
-  const permission = CAR_PHOTO_PERMISSIONS.find(({ value }) => value === photo.permission);
   return (
     <li className="flex flex-col border border-border bg-obsidian">
       <a
@@ -52,11 +40,11 @@ function CarPhotoTile({ photo }: { photo: CarPhoto }) {
         <p className="font-mono text-[11px] text-muted">
           {photo.width} × {photo.height}
         </p>
-        <div className="flex flex-wrap gap-1.5">
-          <StatusBadge tone={PERMISSION_TONES[photo.permission]}>{permission?.label}</StatusBadge>
-          {photo.hasVisiblePlate && <StatusBadge tone="attention">Plate</StatusBadge>}
-          {photo.hasWatermark && <StatusBadge tone="attention">Watermark</StatusBadge>}
-        </div>
+        {photo.hasWatermark && (
+          <div className="flex">
+            <StatusBadge tone="attention">Watermark</StatusBadge>
+          </div>
+        )}
         {photo.notes && <p className="font-body text-xs text-muted">{photo.notes}</p>}
         <CarPhotoActions photo={photo} />
       </div>
@@ -78,7 +66,6 @@ export default async function AdminCarLibraryPage({
     defaultSort: { column: "created_at", ascending: false },
     filters: {
       make: makes,
-      permission: CAR_PHOTO_PERMISSIONS.map(({ value }) => value),
       flag: CAR_PHOTO_FLAGS.map(({ value }) => value),
     },
   });
@@ -87,14 +74,13 @@ export default async function AdminCarLibraryPage({
   return (
     <AdminPage
       title="Car library"
-      description="Private source photos for mockups and illustrations. Check permission, plates and watermarks before publishing anything made from them."
+      description="Private source photos for mockups and illustrations."
       actions={<CarPhotoUpload />}
     >
       <ListToolbar
         searchPlaceholder="Search car, colour or notes"
         filters={[
           { key: "make", label: "Makes", options: makes.map((make) => ({ value: make, label: make })) },
-          { key: "permission", label: "Permissions", options: [...CAR_PHOTO_PERMISSIONS] },
           { key: "flag", label: "Flags", options: [...CAR_PHOTO_FLAGS] },
         ]}
       />

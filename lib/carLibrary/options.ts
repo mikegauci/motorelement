@@ -7,20 +7,12 @@ export const CAR_PHOTO_ANGLES = [
   { value: "detail", label: "Detail" },
 ] as const;
 
-export const CAR_PHOTO_PERMISSIONS = [
-  { value: "needs_permission", label: "Needs permission" },
-  { value: "approved", label: "Approved to use" },
-  { value: "do_not_use", label: "Do not use" },
-] as const;
-
 export const CAR_PHOTO_FLAGS = [
-  { value: "plate", label: "Plate visible" },
   { value: "watermark", label: "Watermarked" },
-  { value: "clean", label: "No plate or watermark" },
+  { value: "clean", label: "No watermark" },
 ] as const;
 
 export type CarPhotoAngle = (typeof CAR_PHOTO_ANGLES)[number]["value"];
-export type CarPhotoPermission = (typeof CAR_PHOTO_PERMISSIONS)[number]["value"];
 
 export const CAR_PHOTO_EXTENSIONS: Record<string, "jpg" | "png" | "webp"> = {
   "image/jpeg": "jpg",
@@ -38,9 +30,7 @@ export interface CarPhoto {
   year: string | null;
   color: string | null;
   angle: CarPhotoAngle | null;
-  permission: CarPhotoPermission;
   hasWatermark: boolean;
-  hasVisiblePlate: boolean;
   notes: string | null;
   width: number;
   height: number;
