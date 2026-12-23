@@ -202,6 +202,55 @@ test("two-car design survives a reload, a swap and going back to one car", async
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  test("review rows follow a swipe both ways and still let the page scroll", async ({ page }) => {
+    await page.goto("/");
+    const reject = page.getByRole("button", { name: "Reject" });
+    if (await reject.isVisible().catch(() => false)) await reject.click();
+    const cdp = await page.context().newCDPSession(page);
+    const rows = page.locator("[data-review-row]:visible");
+    await expect(rows).toHaveCount(2);
+
+    for (const index of [0, 1]) {
+      const row = rows.nth(index);
+      const cards = row.locator(":scope > div");
+      const swipe = async (dx: number, dy: number) => {
+        await row.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.waitForTimeout(400);
+        const box = (await row.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        const position = () => cards.evaluate((element) => element.getBoundingClientRect().left);
+        const scroll = () => page.evaluate(() => window.scrollY);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        const from = { left: await position(), scroll: await scroll() };
+        for (let step = 1; step <= 10; step += 1) {
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: x + (dx * step) / 10, y: y + (dy * step) / 10 }],
+          });
+          await page.waitForTimeout(16);
+        }
+        const moved = (await position()) - from.left;
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForTimeout(300);
+        return { moved, scrolled: (await scroll()) - from.scroll };
+      };
+      const loop = await cards.evaluate((element) => (element as HTMLElement).offsetWidth / 2);
+      const wrapped = (value: number) => ((((value + loop / 2) % loop) + loop) % loop) - loop / 2;
+
+      const left = await swipe(-120, 0);
+      expect(wrapped(left.moved)).toBeLessThan(-80);
+      expect(Math.abs(left.scrolled)).toBeLessThan(5);
+      expect(wrapped((await swipe(120, 0)).moved)).toBeGreaterThan(80);
+      expect((await swipe(0, -120)).scrolled).toBeGreaterThan(50);
+
+      await page.waitForTimeout(2500);
+      const before = await cards.evaluate((element) => element.getBoundingClientRect().left);
+      await page.waitForTimeout(500);
+      expect(await cards.evaluate((element) => element.getBoundingClientRect().left)).not.toBe(before);
+    }
+  });
+
   test("swiping the mockup scrolls the page until something is selected", async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem("me_gesture_guide_seen", "1"));
     await mockWrites(page);
