@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { audit, requireAdminApi } from "@/lib/auth/admin";
 import { isUuid } from "@/lib/admin/list";
+import { listContactReplies } from "@/lib/supabase/queries/contactReplies";
 import { getContactMessagesByEmail } from "@/lib/supabase/queries/contactMessages";
 import {
   addCustomerEvent,
@@ -17,11 +18,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params: pendingParams }: { params: Promise<{ customerId: string }> }
 ) {
   const params = await pendingParams;
-  const auth = await requireAdminApi(true);
+  const auth = await requireAdminApi(true, {
+    request,
+    next: isUuid(params.customerId) ? `/admin/customers/${params.customerId}` : "/admin/customers",
+  });
   if (auth.response) return auth.response;
   await audit(auth.user.id, "Requested customer export", isUuid(params.customerId) ? params.customerId : undefined);
   if (!isUuid(params.customerId)) {
@@ -39,7 +43,8 @@ export async function GET(
       ? Promise.resolve({ data: [], error: null })
       : getContactMessagesByEmail(customer.email),
   ]);
-  const firstError = events.error ?? orders.error ?? messages.error;
+  const replies = await listContactReplies((messages.data ?? []).map((message) => message.id));
+  const firstError = events.error ?? orders.error ?? messages.error ?? replies.error;
   if (firstError) return NextResponse.json({ error: firstError }, { status: 500 });
 
   const orderDetails = await Promise.all(
@@ -68,6 +73,7 @@ export async function GET(
       customerEvents: events.data,
       orders: orderDetails,
       contactMessages: messages.data,
+      contactReplies: replies.data,
     },
     null,
     2

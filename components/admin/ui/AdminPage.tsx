@@ -22,7 +22,7 @@ export function AdminPage({
             <p className="mt-2 font-body text-sm text-muted">{description}</p>
           )}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="me-page-actions flex flex-wrap gap-2">{actions}</div>}
       </div>
       <div className="mt-6">{children}</div>
     </div>

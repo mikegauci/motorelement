@@ -1,9 +1,9 @@
-import { createHmac } from "node:crypto";
 import { expect, test, type Frame, type Page } from "@playwright/test";
 import { SMOKE } from "./smokeConfig";
 import {
   assertRemoteWebhooksAreSafe,
   cleanUp,
+  authenticatorCode,
   createTempAdmin,
   fixtureDataUrl,
   postSignedCheckoutCompleted,
@@ -12,16 +12,6 @@ import {
   smokeRunId,
   type UploadedObject,
 } from "./support";
-
-function authenticatorCode(secret: string) {
-  const bits = Array.from(secret.replace(/=+$/, ""), c =>
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map(b => parseInt(b,2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
-  const hash = createHmac("sha1", key).update(counter).digest();
-  return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1000000).padStart(6,"0");
-}
 
 const FAL_ENDPOINT = "openai/gpt-image-2/edit";
 const CAR_PHOTO = "public/images/gallery/builds/supra-before-1.jpg";
@@ -444,11 +434,10 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
       await page.locator('input[type="email"]').last().fill(admin.email);
       await page.locator('input[type="password"]').fill(admin.password);
       await page.locator('input[type="password"]').press("Enter");
-      await page.getByRole("button", {name:"Continue with authenticator"}).click();
+      await page.getByRole("button", {name:"Set up authenticator"}).click();
       const secret = await page.locator("form code").innerText();
       if (Date.now() % 30000 > 26000) await page.waitForTimeout(4200);
       await page.getByLabel("Six-digit code").fill(authenticatorCode(secret));
-      await page.getByRole("button", {name:"Verify", exact:true}).click();
       await page.waitForURL(`**/admin/orders/${orderId}`, { timeout: 30_000 });
       await expect(page.getByText(orderId!.slice(0, 8), { exact: false }).first()).toBeVisible();
       await expect(page.getByText(/paid/i).first()).toBeVisible();

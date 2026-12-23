@@ -38,6 +38,23 @@ export type AnalyticsResult<T> =
   | { status: "not_configured" }
   | { status: "error"; message: string };
 
+export type ConversionRow = {
+  label: string;
+  visitors: number;
+  designs: number;
+  carts: number;
+  orders: number;
+  revenue: number;
+};
+
+type ConversionAnalytics = {
+  sources: ConversionRow[];
+  campaigns: ConversionRow[];
+  devices: ConversionRow[];
+  countries: ConversionRow[];
+  loyalty: { fresh: number; returning: number };
+};
+
 type Range = { from: string | null; to: string | null };
 
 function config() {
@@ -216,6 +233,123 @@ function referrerRows(rows: CountRow[]) {
   return Array.from(merged, ([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count)
     .slice(0, BREAKDOWN_LIMIT);
+}
+
+const SOURCE_EXPRESSION =
+  "coalesce(nullIf(toString(properties.utm_source), ''), nullIf(toString(properties.$referring_domain), ''), '')";
+const CAMPAIGN_EXPRESSION = `if(coalesce(toString(properties.utm_campaign), '') = '', '', concat(${SOURCE_EXPRESSION}, ' / ', toString(properties.utm_campaign)))`;
+
+async function conversion(expression: string, range: Range, limit = BREAKDOWN_LIMIT): Promise<ConversionRow[]> {
+  const values: QueryValues = {};
+  const where = `${rangeCondition(range, values)} AND (event = 'order_paid' OR ${hostCondition(values)})`;
+  const rows = await hogql(
+    `SELECT label,
+       countIf(seen) AS visitors,
+       countIf(designed) AS designs,
+       countIf(carted) AS carts,
+       sum(paid) AS orders,
+       sum(value) AS revenue
+     FROM (
+       SELECT
+         distinct_id,
+         argMinIf(${expression}, timestamp, event = '$pageview') AS label,
+         max(event = '$pageview') AS seen,
+         max(event = 'generate_artwork') AS designed,
+         max(event = 'add_to_cart') AS carted,
+         countIf(event = 'order_paid') AS paid,
+         sumIf(coalesce(toFloat(properties.value), 0), event = 'order_paid') AS value
+       FROM events
+       WHERE event IN ('$pageview', 'generate_artwork', 'add_to_cart', 'order_paid')
+         AND ${where}
+       GROUP BY distinct_id
+     )
+     GROUP BY label
+     ORDER BY visitors DESC, revenue DESC
+     LIMIT ${limit}`,
+    values
+  );
+  return rows.map((row) => ({
+    label: text(row.label, ""),
+    visitors: num(row.visitors),
+    designs: num(row.designs),
+    carts: num(row.carts),
+    orders: num(row.orders),
+    revenue: Math.round(num(row.revenue) * 100),
+  }));
+}
+
+export function mergeSources(rows: ConversionRow[], host: string): ConversionRow[] {
+  const merged = new Map<string, ConversionRow>();
+  for (const row of rows) {
+    const domain = row.label.toLowerCase().replace(/^www\./, "");
+    const unknown = !domain || domain === host || domain === "stripe.com" || domain.endsWith(".stripe.com");
+    const label = unknown ? "Unknown" : domain === "$direct" ? "Direct" : domain;
+    const entry = merged.get(label) ?? { label, visitors: 0, designs: 0, carts: 0, orders: 0, revenue: 0 };
+    entry.visitors += row.visitors;
+    entry.designs += row.designs;
+    entry.carts += row.carts;
+    entry.orders += row.orders;
+    entry.revenue += row.revenue;
+    merged.set(label, entry);
+  }
+  return Array.from(merged.values())
+    .sort((a, b) => b.visitors - a.visitors || b.revenue - a.revenue)
+    .slice(0, BREAKDOWN_LIMIT);
+}
+
+async function loyalty(range: Range): Promise<ConversionAnalytics["loyalty"]> {
+  const values: QueryValues = {};
+  const inRange = rangeCondition(range, values);
+  const until = range.to ? "timestamp <= toDateTime({to}, 'UTC')" : "1 = 1";
+  const [row] = await hogql(
+    `SELECT countIf(visits = 1) AS fresh, countIf(visits > 1) AS returning_count
+     FROM (
+       SELECT distinct_id, count(DISTINCT properties.$session_id) AS visits, countIf(${inRange}) AS recent
+       FROM events
+       WHERE event = '$pageview' AND properties.remembered = true AND ${until} AND ${hostCondition(values)}
+       GROUP BY distinct_id
+     )
+     WHERE recent > 0`,
+    values
+  );
+  return { fresh: num(row?.fresh), returning: num(row?.returning_count) };
+}
+
+export function getConversionAnalytics(range: Range): Promise<AnalyticsResult<ConversionAnalytics>> {
+  return run(async () => {
+    const [sources, campaigns, devices, countries, visitors] = await Promise.all([
+      conversion(SOURCE_EXPRESSION, range, 200),
+      conversion(CAMPAIGN_EXPRESSION, range, BREAKDOWN_LIMIT + 1),
+      conversion("coalesce(toString(properties.$device_type), '')", range),
+      conversion("coalesce(toString(properties.$geoip_country_name), '')", range),
+      loyalty(range),
+    ]);
+    const named = (rows: ConversionRow[]) => rows.map((row) => ({ ...row, label: row.label || "Unknown" }));
+    return {
+      sources: mergeSources(sources, siteHost()),
+      campaigns: campaigns.filter((row) => row.label).slice(0, BREAKDOWN_LIMIT),
+      devices: named(devices),
+      countries: named(countries),
+      loyalty: visitors,
+    };
+  });
+}
+
+export function getVisitorSummary(
+  range: Range
+): Promise<AnalyticsResult<{ visitors: number; sources: ConversionRow[] }>> {
+  return run(async () => {
+    const values: QueryValues = {};
+    const where = `${rangeCondition(range, values)} AND ${hostCondition(values)}`;
+    const [totals, sources] = await Promise.all([
+      hogql(
+        `SELECT count(DISTINCT distinct_id) AS visitors FROM events WHERE event = '$pageview' AND ${where}`,
+        values
+      ),
+      conversion(SOURCE_EXPRESSION, range, 200),
+    ]);
+    return { visitors: num(totals[0]?.visitors), sources: mergeSources(sources, siteHost()) };
+  });
 }
 
 async function funnel(range: Range): Promise<FunnelStep[]> {

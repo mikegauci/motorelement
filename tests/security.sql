@@ -13,6 +13,8 @@ create function auth.uid() returns uuid language sql as $$select (auth.jwt()->>'
 grant usage on schema auth,storage to authenticated, service_role;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(bucket_id text,name text,created_at timestamptz);
+create table public.orders(id uuid primary key);
+create table public.contact_messages(id uuid primary key, email text);
 create table public.saved_designs(snapshot jsonb, expires_at timestamptz);
 create table public.order_items(front_artwork_url text);
 alter table public.order_items enable row level security;
@@ -23,6 +25,7 @@ grant select on public.order_items to authenticated,service_role;
 grant select on public.saved_designs, storage.objects to service_role;
 \ir ../supabase/migrations/20261218120000_security.sql
 \ir ../supabase/migrations/20261202125445_pr3_rate_limits.sql
+\ir ../supabase/migrations/20261223094631_admin_improvements.sql
 grant select,insert,update,delete on public.rate_limits to service_role;
 insert into auth.users values ('11111111-1111-1111-1111-111111111111','{"role":"admin"}');
 insert into auth.sessions values ('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111');
@@ -50,7 +53,7 @@ end$$;
 set local request.jwt.claims='{"sub":"11111111-1111-1111-1111-111111111111","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","app_metadata":{"role":"admin"}}';
 do $$begin assert exists(select from public.order_items); end$$;
 reset role;
-update public.staff_sessions set last_seen=now()-interval '31 minutes';
+update public.staff_sessions set last_seen=now()-interval '12 hours 1 minute';
 set local role authenticated;
 do $$begin assert not exists(select from public.order_items); end$$;
 reset role;
@@ -59,4 +62,15 @@ update auth.users set raw_app_meta_data='{}';
 do $$begin assert exists(select from public.staff_sessions where revoked_at is not null); end$$;
 set local role authenticated;
 do $$begin assert not exists(select from public.order_items); end$$;
+reset role;
+insert into public.contact_messages values ('44444444-4444-4444-4444-444444444444','buyer@example.com');
+insert into public.contact_replies(message_id,body,sent_by) values ('44444444-4444-4444-4444-444444444444','Hi','admin');
+do $$ begin
+  if has_table_privilege('authenticated','public.contact_replies','select') or has_table_privilege('anon','public.saved_replies','select')
+    then raise exception 'replies are readable by customers'; end if;
+end $$;
+update public.contact_messages set email='redacted@invalid';
+do $$ begin
+  if exists(select 1 from public.contact_replies) then raise exception 'reply kept after anonymising'; end if;
+end $$;
 rollback;

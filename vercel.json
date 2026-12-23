@@ -11,6 +11,16 @@
       "path": "/api/cron/marketing-emails",
       "requestMethod": "GET",
       "jitter": 15
+    },
+    "order-costs": {
+      "schedule": "20 */6 * * *",
+      "path": "/api/cron/order-costs",
+      "requestMethod": "GET"
+    },
+    "weekly-summary": {
+      "schedule": "0 7 * * 1",
+      "path": "/api/cron/weekly-summary",
+      "requestMethod": "GET"
     }
   }
 }

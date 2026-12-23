@@ -24,7 +24,7 @@ export async function sendAdminAlert({
     .filter(([, value]) => value !== null && value !== undefined && value !== '')
     .map(([label, value]) => [label, String(value)] as [string, string])
 
-  const adminUrl = `${siteUrl()}/admin/orders`
+  const adminUrl = `${siteUrl()}/admin/orders${orderId ? `/${orderId}` : ''}`
   const html = renderLayout({
     preheader: subject,
     eyebrow: 'Admin alert',
@@ -36,7 +36,7 @@ export async function sendAdminAlert({
           `<span style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(value)}</span>`,
         ])
       ),
-      orderId ? `<div style="margin-top:20px;">${button('Open admin orders', adminUrl)}</div>` : '',
+      orderId ? `<div style="margin-top:20px;">${button('Open order', adminUrl)}</div>` : '',
     ].join(''),
     footerText: `Sent automatically by Motor Element at ${new Date().toISOString()}.`,
   })

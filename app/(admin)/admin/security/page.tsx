@@ -13,7 +13,7 @@ export default async function SecurityPage() {
       .is("revoked_at", null).gt("last_seen", new Date(Date.now()-IDLE_MS).toISOString()).order("last_seen", {ascending:false}),
     db.from("security_events").select("*").order("created_at", {ascending:false}).limit(100),
   ]);
-  return <AdminPage title="Security" description="Authenticator required · Sessions expire after 30 minutes of inactivity"
+  return <AdminPage title="Security" description="Authenticator required · Sessions end after 12 hours without activity"
     actions={<a className="rounded bg-ignition px-3 py-2" href="/auth/staff?next=/admin/security">Verify again</a>}>
     {sessions.error || events.error ? <AdminError message="Security records unavailable." /> :
       <div className="space-y-8 text-sm">

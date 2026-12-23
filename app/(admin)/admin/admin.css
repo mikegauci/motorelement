@@ -72,3 +72,17 @@ body:has(.me-drawer[open]) { overflow: hidden; }
 .me-admin .me-table :is(td,th):first-child { padding-left: 18px; }
 .me-admin .me-table :is(td,th):last-child { padding-right: 18px; }
 .me-admin .me-stat { font-size: clamp(19px, 2.1vw, 32px); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) {
+  .me-admin .me-table { overflow: visible; border: 0; background: none; }
+  .me-admin .me-table table { display: block; min-width: 0; }
+  .me-admin .me-table thead { display: none; }
+  .me-admin .me-table tbody { display: grid; gap: 12px; }
+  .me-admin .me-table tbody tr { display: block; padding: 6px 0; border: 1px solid #2b2b30; border-radius: 12px; background: #131315; }
+  .me-admin .me-table tbody tr:last-child { border-bottom: 1px solid #2b2b30; }
+  .me-admin .me-table tbody td { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 8px 16px; text-align: right; }
+  .me-admin .me-table tbody td::before { content: attr(data-label); flex: none; color: #aaaab3; font-size: 12px; line-height: 20px; }
+  .me-admin .me-table tbody td > * { min-width: 0; }
+  .me-admin .me-page-actions { width: 100%; }
+  .me-admin .me-page-actions > :is(a, button) { flex: 1 1 auto; min-height: 44px; padding-inline: 14px; }
+  .me-admin :is(input, select, textarea) { font-size: 16px; }
+}

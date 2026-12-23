@@ -9,6 +9,12 @@ import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { isPrintifyDryRun } from "@/lib/printify/client";
 import { cancelPrintifyOrder, isPrintifyCancellable } from "@/lib/printify/helpers";
 import { createOrderRefund, getPaymentRefundState } from "@/lib/stripe/refunds";
+import { EXPRESS_SHIPPING_COUNTRY } from "@/lib/shop/shipping";
+import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
+import { isWallArt, wallArtBlockedCountries } from "@/lib/shop/wallArt";
+import { canEditOrder, editableVariants } from "@/lib/orders/edits";
+import { getAdminVariants } from "@/lib/supabase/queries/catalog";
+import { getProductsByIds } from "@/lib/supabase/queries/products";
 import {
   addOrderEvent,
   approveOrderItemsArtwork,
@@ -17,8 +23,10 @@ import {
   setOrderItemArtwork,
   transitionOrderStatus,
   updateOrderFulfillment,
+  updateOrderItemVariant,
+  updateOrderShippingAddress,
 } from "@/lib/supabase/queries/orders";
-import type { Order, OrderStatus } from "@/types/order";
+import type { Order, OrderShippingAddress, OrderStatus } from "@/types/order";
 
 const REFUNDABLE_STATUSES: OrderStatus[] = [
   "paid",
@@ -129,6 +137,87 @@ export async function addOrderNote(
   });
   if (error) return fail(error);
   return ok(null, "Note added");
+}
+
+const NOT_EDITABLE = "This order can't be changed here any more. If it's at Printify, change it there.";
+
+async function productTypes(order: Order): Promise<string[]> {
+  const ids = Array.from(new Set((order.items ?? []).map((item) => item.productId)));
+  const { data, error } = await getProductsByIds(ids);
+  if (error) throw new Error(`Product lookup failed: ${error}`);
+  return (data ?? []).map((product) => product.type);
+}
+
+export async function editShippingAddress(
+  orderId: string,
+  address: OrderShippingAddress,
+  admin: Admin
+): Promise<ActionResult<null>> {
+  const order = await loadOrder(orderId);
+  if (!order) return fail("Order not found.");
+  if (!canEditOrder(order)) return fail(NOT_EDITABLE);
+
+  if (address.country !== order.shippingAddress?.country) {
+    const problem = (message: string) => fail(message, { country: [message] });
+    if (!SHIPPING_COUNTRIES.some(({ code }) => code === address.country)) {
+      return problem("We don't ship to that country.");
+    }
+    if (order.shippingMethod === "express" && address.country !== EXPRESS_SHIPPING_COUNTRY) {
+      return problem("Express shipping is only for the US.");
+    }
+    if (wallArtBlockedCountries(await productTypes(order)).includes(address.country)) {
+      return problem("A product in this order can't ship there.");
+    }
+  }
+
+  const { updated, error } = await updateOrderShippingAddress(order.id, address);
+  if (error) return fail(error);
+  if (!updated) return fail(NOT_EDITABLE);
+  await addOrderEvent({
+    orderId: order.id,
+    type: "address_changed",
+    message: "Shipping address changed from admin",
+    data: { admin: admin.email },
+  });
+  return ok(null, "Address saved");
+}
+
+export async function editOrderItem(
+  input: { orderId: string; itemId: string; variantId: number },
+  admin: Admin
+): Promise<ActionResult<null>> {
+  const order = await loadOrder(input.orderId);
+  if (!order) return fail("Order not found.");
+  if (!canEditOrder(order)) return fail(NOT_EDITABLE);
+  const item = order.items?.find((entry) => entry.id === input.itemId);
+  if (!item) return fail("Item not found.");
+  if (item.printifyVariantId === input.variantId) return ok(null, "Nothing changed");
+
+  const { data: products, error: productError } = await getProductsByIds([item.productId]);
+  if (productError) return fail(productError);
+  if (isWallArt(products?.[0]?.type)) return fail("Wall art is made for one size, so it can't be changed here.");
+
+  const { data: variants, error: variantError } = await getAdminVariants(item.productId);
+  if (variantError || !variants) return fail(variantError ?? "Sizes could not be loaded.");
+  const variant = editableVariants(item, variants).find(
+    (entry) => entry.printifyVariantId === input.variantId
+  );
+  if (!variant) return fail("That option is unavailable or costs more than the customer paid.");
+
+  const fresh = await loadOrder(order.id);
+  if (!fresh || !canEditOrder(fresh)) return fail(NOT_EDITABLE);
+  const { updated, error } = await updateOrderItemVariant(order.id, item.id, variant);
+  if (error) return fail(error);
+  if (!updated) return fail("Item not found.");
+
+  const describe = (size: string, color: string | null) => [size, color].filter(Boolean).join(" · ");
+  await addOrderEvent({
+    orderId: order.id,
+    type: "item_changed",
+    message: `Item changed from ${describe(item.size, item.color)} to ${describe(variant.size, variant.color)}`,
+    data: { admin: admin.email, itemId: item.id, from: item.printifyVariantId, to: variant.printifyVariantId },
+  });
+  return ok(null, "Item saved");
 }
 
 export async function retryFulfillment(

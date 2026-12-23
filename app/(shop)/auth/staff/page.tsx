@@ -7,5 +7,6 @@ import { Authenticator } from "./Authenticator";
 export default async function StaffPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { user } = await identity();
   if (!isAdminUser(user)) redirect("/login?next=/admin");
-  return <Authenticator next={staffDestination((await searchParams).next ?? null)} />;
+  const enrolled = user?.factors?.find(factor => factor.factor_type === "totp" && factor.status === "verified");
+  return <Authenticator factorId={enrolled?.id ?? ""} next={staffDestination((await searchParams).next ?? null)} />;
 }

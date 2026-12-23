@@ -1,31 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Reply, User } from "lucide-react";
+import { ArrowLeft, User } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/admin";
 import { isUuid } from "@/lib/admin/list";
 import { getContactMessage } from "@/lib/supabase/queries/contactMessages";
 import { getCustomerIdByEmail } from "@/lib/supabase/queries/customers";
-import type { ContactMessage } from "@/types/customer";
+import { listContactReplies, listSavedReplies } from "@/lib/supabase/queries/contactReplies";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { Panel, Row } from "@/components/admin/ui/Detail";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { MarkReadOnOpen } from "@/components/admin/messages/MarkReadOnOpen";
+import { ReplyForm } from "@/components/admin/messages/ReplyForm";
 import { MessageStatusActions } from "@/components/admin/messages/MessageStatusActions";
 import { MESSAGE_STATUS_TONES } from "@/components/admin/customers/format";
 import { formatDateTime } from "@/components/admin/orders/format";
 
 export const dynamic = "force-dynamic";
-
-function replyHref(message: ContactMessage) {
-  const subject = `Re: ${message.subject || "Your message to Motor Element"}`;
-  const quoted = message.message
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n");
-  const body = `Hi ${message.name.split(" ")[0]},\n\n\n\n${quoted}`;
-  return `mailto:${message.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
 
 export default async function AdminMessagePage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
   const params = await pendingParams;
@@ -46,6 +37,8 @@ export default async function AdminMessagePage({ params: pendingParams }: { para
   const redacted = message.email === "redacted@invalid";
   const customerId = redacted ? null : await getCustomerIdByEmail(message.email);
 
+  const [replies, saved] = await Promise.all([listContactReplies([message.id]), listSavedReplies()]);
+
   return (
     <AdminPage
       title={message.subject || "No subject"}
@@ -61,20 +54,34 @@ export default async function AdminMessagePage({ params: pendingParams }: { para
             <ArrowLeft className="h-4 w-4" aria-hidden />
             Messages
           </Link>
-          {!redacted && (
-            <a href={replyHref(message)} className={buttonClass.primary}>
-              <Reply className="h-4 w-4" aria-hidden />
-              Reply
-            </a>
-          )}
           <MessageStatusActions id={message.id} status={message.status} />
         </>
       }
     >
       {message.status === "new" && <MarkReadOnOpen id={message.id} />}
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="whitespace-pre-wrap break-words border border-border p-5 font-body text-sm leading-relaxed text-white">
-          {message.message}
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="whitespace-pre-wrap break-words border border-border p-5 font-body text-sm leading-relaxed text-white">
+            {message.message}
+          </div>
+          {(replies.data ?? []).map((reply) => (
+            <div key={reply.id} className="border border-border bg-obsidian p-5">
+              <p className="mb-3 flex flex-wrap items-center gap-2 font-body text-xs text-muted">
+                <StatusBadge tone={reply.status === "sent" ? "success" : reply.status === "failed" ? "danger" : "warning"}>
+                  {reply.status === "sent" ? "Reply sent" : reply.status === "failed" ? "Reply not sent" : "Sending"}
+                </StatusBadge>
+                {formatDateTime(reply.createdAt)} · {reply.sentBy}
+              </p>
+              <div className="whitespace-pre-wrap break-words font-body text-sm leading-relaxed text-white">
+                {reply.body}
+              </div>
+              {reply.error && <p className="mt-3 font-body text-xs text-redline">{reply.error}</p>}
+            </div>
+          ))}
+          {replies.error && <AdminError message={replies.error} />}
+          {!redacted && (
+            <ReplyForm id={message.id} name={message.name} orderNumber={message.orderNumber} saved={saved.data ?? []} />
+          )}
         </div>
         <div className="flex flex-col gap-4">
           <Panel title="From">
@@ -103,8 +110,7 @@ export default async function AdminMessagePage({ params: pendingParams }: { para
             )}
           </Panel>
           <p className="font-body text-xs text-muted">
-            Reply opens your mail app. Send from info@ so the thread stays in the shared inbox,
-            then mark it replied.
+            Replies go out from the shop&apos;s address. If the customer answers, their email goes to the info@ inbox.
           </p>
         </div>
       </div>

@@ -58,3 +58,14 @@ export function stripeDashboardUrl(paymentIntentId: string): string {
   const testMode = !/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
   return `https://dashboard.stripe.com/${testMode ? "test/" : ""}payments/${paymentIntentId}`;
 }
+
+export async function getPaymentFee(paymentIntentId: string): Promise<number | null> {
+  const intent = await getStripe().paymentIntents.retrieve(paymentIntentId, {
+    expand: ["latest_charge.balance_transaction"],
+  });
+  const charge = typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+  const balance = typeof charge?.balance_transaction === "object" ? charge.balance_transaction : null;
+  if (!balance) return null;
+  if (balance.currency === "usd") return balance.fee;
+  return balance.exchange_rate ? Math.round(balance.fee / balance.exchange_rate) : null;
+}

@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isAdminUser } from "@/lib/auth/roles";
+import { ADMIN_PATH_HEADER } from "@/lib/auth/staff";
 import { captureEdgeError } from "@/lib/observability/edge";
 import {
   SAVED_CODE_COOKIE,
@@ -74,6 +75,7 @@ async function guardRequest(request: NextRequest) {
   const markdownResponse = negotiateMarkdown(request);
   if (markdownResponse) return markdownResponse;
 
+  request.headers.set(ADMIN_PATH_HEADER, request.nextUrl.pathname);
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(

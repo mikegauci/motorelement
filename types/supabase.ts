@@ -87,6 +87,44 @@ export type Database = {
         }
         Relationships: []
       }
+      contact_replies: {
+        Row: {
+          body: string
+          created_at: string
+          error: string | null
+          id: string
+          message_id: string
+          sent_by: string
+          status: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          message_id: string
+          sent_by: string
+          status?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          message_id?: string
+          sent_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_replies_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "contact_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_events: {
         Row: {
           created_at: string
@@ -698,6 +736,12 @@ export type Database = {
       }
       orders: {
         Row: {
+          channel_fees: number | null
+          channel_revenue: number | null
+          costs_synced_at: string | null
+          payment_fee: number | null
+          printify_cost: number | null
+          printify_shipping: number | null
           amount_discount: number
           amount_shipping: number
           amount_refunded: number
@@ -733,6 +777,12 @@ export type Database = {
           tracking_url: string | null
         }
         Insert: {
+          channel_fees?: number | null
+          channel_revenue?: number | null
+          costs_synced_at?: string | null
+          payment_fee?: number | null
+          printify_cost?: number | null
+          printify_shipping?: number | null
           amount_discount?: number
           amount_shipping?: number
           amount_refunded?: number
@@ -768,6 +818,12 @@ export type Database = {
           tracking_url?: string | null
         }
         Update: {
+          channel_fees?: number | null
+          channel_revenue?: number | null
+          costs_synced_at?: string | null
+          payment_fee?: number | null
+          printify_cost?: number | null
+          printify_shipping?: number | null
           amount_discount?: number
           amount_shipping?: number
           amount_refunded?: number
@@ -1306,6 +1362,27 @@ export type Database = {
           size_title?: string | null
           snapshot?: Json
           token?: string
+        }
+        Relationships: []
+      }
+      saved_replies: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          title: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          title: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          title?: string
         }
         Relationships: []
       }

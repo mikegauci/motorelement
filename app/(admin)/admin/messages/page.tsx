@@ -14,6 +14,7 @@ import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { buttonClass } from "@/components/admin/ui/classes";
 import { MESSAGE_STATUS_TONES } from "@/components/admin/customers/format";
 import { formatDateTime } from "@/components/admin/orders/format";
 
@@ -85,6 +86,11 @@ export default async function AdminMessagesPage({
 
   return (
     <AdminPage
+      actions={
+        <Link href="/admin/messages/replies" className={buttonClass.secondary}>
+          Saved replies
+        </Link>
+      }
       title="Messages"
       description={
         data
