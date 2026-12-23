@@ -57,7 +57,7 @@ const STEPS = [
   },
   {
     title: 'Drag to move',
-    body: 'Slide one finger up or down. Everything stays centred.',
+    body: 'With an item selected, slide one finger up or down. With nothing selected, the page scrolls.',
     demo: (
       <DemoTile>
         <span className="me-guide-drag absolute inset-0 flex items-center justify-center">

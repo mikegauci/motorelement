@@ -395,7 +395,7 @@ export default function MockupPreview() {
             onPointerUp: handlePointerEnd,
             onPointerCancel: handlePointerEnd,
           })}
-          style={gestures.enabled ? { touchAction: 'none' } : undefined}
+          style={gestures.enabled ? { touchAction: gestures.selectedTarget ? 'none' : 'pan-y' } : undefined}
           className={`absolute inset-0 w-full h-full ${textDragAvailable ? (textDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
           aria-label={productType === 'mug' ? 'Mug mockup preview' : 'Product mockup preview'}
         />

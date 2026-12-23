@@ -28,19 +28,46 @@ const CHEST_CORNERS: Array<{ value: ChestCorner; label: string }> = [
 
 const LINK = 'text-left text-xs text-muted underline underline-offset-2 transition-colors hover:text-white disabled:opacity-50'
 
-function CarSlot({ label, url }: { label: string; url: string | null }) {
+interface CarSlotProps {
+  label: string
+  url: string | null
+  photo: string | null
+  running: boolean
+  onUpload: () => void
+}
+
+function CarSlot({ label, url, photo, running, onUpload }: CarSlotProps) {
+  if (!url) {
+    return (
+      <button
+        type="button"
+        onClick={onUpload}
+        disabled={running}
+        aria-label={`${photo ? 'Change' : 'Upload'} the ${label.toLowerCase()} photo`}
+        className="flex min-w-0 flex-1 items-center gap-3 border border-dashed border-ignition/60 bg-carbon p-2 text-left transition-colors hover:border-ignition hover:bg-white/5 disabled:cursor-wait"
+      >
+        {photo ? (
+          <img src={photo} alt="" className="h-14 w-14 shrink-0 object-cover" />
+        ) : (
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center bg-ignition/10 text-2xl text-ignition" aria-hidden>
+            +
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="block font-sub text-[11px] font-bold uppercase tracking-widest text-white">{label}</span>
+          <span className="block text-xs text-muted">
+            {running ? 'Creating…' : photo ? 'Photo added. Tap to change' : 'Tap to upload a photo'}
+          </span>
+        </span>
+      </button>
+    )
+  }
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3 border border-border bg-carbon p-2">
-      {url ? (
-        <img src={url} alt="" className="h-14 w-14 shrink-0 bg-obsidian object-contain" />
-      ) : (
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center border border-dashed border-border text-lg text-muted" aria-hidden>
-          +
-        </span>
-      )}
+      <img src={url} alt="" className="h-14 w-14 shrink-0 bg-obsidian object-contain" />
       <span className="min-w-0">
         <span className="block font-sub text-[11px] font-bold uppercase tracking-widest text-white">{label}</span>
-        <span className="block text-xs text-muted">{url ? 'Ready' : 'Needs a car'}</span>
+        <span className="block text-xs text-muted">Ready</span>
       </span>
     </div>
   )
@@ -55,6 +82,7 @@ export default function SecondCarPanel({
   onShowFront,
 }: SecondCarPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const createRef = useRef<HTMLDivElement>(null)
   const [tweakOpen, setTweakOpen] = useState(false)
   const { gen, firstOnChest, carUrl } = second
   const error = gen.status.startsWith('error:') ? gen.status.slice('error:'.length) : null
@@ -70,7 +98,12 @@ export default function SecondCarPanel({
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (file) readFileAsDataUrl(file, acceptPhoto)
+    if (!file) return
+    if (cutoutFailed) replacePhoto()
+    readFileAsDataUrl(file, async (dataUrl) => {
+      await acceptPhoto(dataUrl)
+      requestAnimationFrame(() => createRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    })
   }
 
   function replacePhoto() {
@@ -78,10 +111,16 @@ export default function SecondCarPanel({
     setTweakOpen(false)
   }
 
+  const slotUpload = {
+    photo: second.photo,
+    running: gen.running,
+    onUpload: () => fileRef.current?.click(),
+  }
+
   return (
     <section className="mb-6 border border-border bg-obsidian p-4" aria-label="Second car">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <CarSlot label="Front corner" url={chestUrl} />
+        <CarSlot label="Front corner" url={chestUrl} {...slotUpload} />
         <button
           type="button"
           onClick={onSwap}
@@ -91,7 +130,7 @@ export default function SecondCarPanel({
           <ArrowLeftRight size={14} aria-hidden />
           Swap
         </button>
-        <CarSlot label="Large back" url={backUrl} />
+        <CarSlot label="Large back" url={backUrl} {...slotUpload} />
       </div>
 
       {!ready && (
@@ -121,7 +160,7 @@ export default function SecondCarPanel({
               {error ?? 'We could not cut this car out of its background. Try another photo.'}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div ref={createRef} className="flex flex-wrap items-center gap-2.5">
             {cutoutFailed ? (
               <button type="button" className={styles.btnPrimary} onClick={replacePhoto}>
                 Try another photo

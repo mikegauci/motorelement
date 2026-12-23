@@ -277,13 +277,11 @@ export function useMockupGestures({
       const dy = e.clientY - state.start.y
       if (Math.hypot(dx, dy) < TAP_SLOP_PX) return
       const controller = latest.current.mockupGestures
-      const id = latest.current.selectedTarget?.id ?? state.startHit
-      const target = targetFor(id)
+      const target = targetFor(latest.current.selectedTarget?.id ?? null)
       if (!controller || !target || !target.canDrag) {
         state.mode = 'ignored'
         return
       }
-      if (id !== latest.current.gestureTargetId) controller.select(target.id)
       if (!startSession(target.id)) {
         state.mode = 'ignored'
         return
