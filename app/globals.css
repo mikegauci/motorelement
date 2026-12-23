@@ -84,6 +84,23 @@
   }
 }
 
+@keyframes upload-pulse {
+  0%,
+  100% {
+    border-color: rgba(220, 38, 38, 0.45);
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+  50% {
+    border-color: rgb(220, 38, 38);
+    box-shadow: 0 0 18px 2px rgba(220, 38, 38, 0.35);
+  }
+}
+
+.animate-upload-pulse {
+  border-color: rgb(220, 38, 38);
+  animation: upload-pulse 2s ease-in-out infinite;
+}
+
 .animate-gen-shimmer-diagonal {
   animation: gen-shimmer-diagonal 3s ease-in-out infinite;
 }
@@ -130,6 +147,7 @@
   .animate-gen-shimmer-diagonal,
   .animate-gen-aurora-pulse,
   .animate-gen-label-fade,
+  .animate-upload-pulse,
   .animate-about-fade-up,
   .animate-about-hero-image {
     animation: none !important;

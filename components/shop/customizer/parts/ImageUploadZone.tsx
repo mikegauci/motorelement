@@ -20,6 +20,7 @@ interface ImageUploadZoneProps {
   altText: string
   locked?: boolean
   processing?: boolean
+  highlight?: boolean
   onUploadClick: () => void
   onViewImage?: (src: string) => void
   onReplaceImage: () => void
@@ -32,6 +33,7 @@ export default function ImageUploadZone({
   altText,
   locked,
   processing,
+  highlight,
   onUploadClick,
   onViewImage,
   onReplaceImage,
@@ -39,7 +41,7 @@ export default function ImageUploadZone({
 }: ImageUploadZoneProps) {
   return (
     <div
-      className={`${styles.uploadZone} ${imagePreview ? styles.hasImage : ''} relative`}
+      className={`${styles.uploadZone} ${imagePreview ? styles.hasImage : ''} ${highlight && !imagePreview && !locked ? 'animate-upload-pulse' : ''} relative`}
       onClick={() => { if (!imagePreview && !locked) onUploadClick() }}
     >
       {imagePreview ? (

@@ -68,6 +68,7 @@ import {
   PRODUCT_STEPS,
   READY_STEP,
   productStepStatus,
+  CAR_PHOTO_INPUT_ID,
   scrollToStep,
 } from "./product/steps";
 
@@ -828,6 +829,8 @@ export default function ProductPage({
     if (uploading || dropBlocked) return;
     if (steps.missingTarget) {
       scrollToStep(steps.missingTarget);
+      // Must stay synchronous: iOS only opens the picker from the tap itself.
+      if (steps.missingTarget === PRODUCT_STEPS[1].id) document.getElementById(CAR_PHOTO_INPUT_ID)?.click();
       return;
     }
     if (canFinalizeCart) void handleAddToCart(mode);
@@ -1337,7 +1340,9 @@ export default function ProductPage({
                   : added
                     ? "Added"
                     : steps.missingLabel
-                      ? "Continue"
+                      ? steps.missingTarget === PRODUCT_STEPS[1].id
+                        ? "Upload your photo"
+                        : "Continue"
                       : editLineId
                         ? "Update item"
                         : "Add to cart"
