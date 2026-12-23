@@ -124,7 +124,7 @@ async function reachCheckout(
 
       await page.getByRole("button", { name: "M", exact: true }).click();
       await page.locator('input[type="file"]').first().setInputFiles(CAR_PHOTO);
-      await page.getByRole("button", { name: /AI illustration/i }).click();
+      await page.getByRole("button", { name: /Instant illustration/i }).click();
       await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 90_000 });
     });
 

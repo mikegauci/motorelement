@@ -40,6 +40,7 @@ function OptionCard({
   icon,
   selected,
   disabled,
+  highlight,
   onClick,
 }: {
   title: string
@@ -50,6 +51,7 @@ function OptionCard({
   icon: React.ReactNode
   selected: boolean
   disabled: boolean
+  highlight?: boolean
   onClick: () => void
 }) {
   return (
@@ -62,7 +64,7 @@ function OptionCard({
         selected
           ? 'border-ignition bg-ignition/10'
           : 'border-border bg-carbon enabled:hover:border-white/40'
-      } ${disabled && !selected ? 'opacity-60' : ''}`}
+      } ${disabled && !selected ? 'opacity-60' : ''} ${highlight ? 'animate-upload-pulse' : ''}`}
     >
       {art && (
         <span className="block aspect-[16/9] w-full overflow-hidden border-b border-border bg-obsidian transition group-enabled:group-hover:brightness-110">
@@ -116,8 +118,8 @@ export default function IllustrationChoice({
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <OptionCard
-              title="AI illustration"
-              meta="Instant"
+              title="Instant illustration"
+              meta="45 to 90 seconds"
               price="Included"
               description="Your illustration in about a minute. Refine it with quick tweaks, then style it."
               art={<InstantArt />}
@@ -125,6 +127,7 @@ export default function IllustrationChoice({
               selected={false}
               disabled={!canRun}
               onClick={onGenerate}
+              highlight={hasPhoto && canRun}
             />
             {studio ? (
               <OptionCard
@@ -199,7 +202,7 @@ export default function IllustrationChoice({
             onClick={onSwitchToAi}
             disabled={running}
           >
-            Switch to instant AI
+            Switch to Instant
           </button>
         </div>
       )}
