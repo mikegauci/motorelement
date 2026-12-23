@@ -2,6 +2,7 @@ import type { Stripe } from "@/lib/stripe/client";
 import { claimStripeEvent, completeStripeEvent, releaseStripeEvent } from "@/lib/stripe/webhookEvents";
 import { addOrderEvent, getOrderById, markOrderPaid } from "@/lib/supabase/queries/orders";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
+import { sendNewOrderAlert } from "@/lib/email/sendNewOrderAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import { stopMarketingAfterPurchase } from "@/lib/marketing/queue";
 
@@ -19,6 +20,7 @@ export async function finishOffer(id: string) {
     data: { orderId: child.id, stage: child.offerStage, total: child.total },
   });
   await sendOrderEmail(id, "order_confirmation");
+  await sendNewOrderAlert(id);
 }
 
 export async function settleCard(intent: Stripe.PaymentIntent) {

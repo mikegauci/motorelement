@@ -113,3 +113,12 @@ export async function createPrintifyOrder({
     }),
   });
 }
+
+export async function getPrintifyOrderCosts(
+  printifyOrderId: string
+): Promise<{ products: number; shipping: number }> {
+  const order = await printifyFetch<{ total_price: number; total_shipping: number; total_tax?: number }>(
+    shopPath(`/orders/${encodeURIComponent(printifyOrderId)}.json`)
+  );
+  return { products: order.total_price + (order.total_tax ?? 0), shipping: order.total_shipping };
+}

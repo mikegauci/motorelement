@@ -5,19 +5,23 @@ import { IDLE_MS } from "@/lib/auth/staff";
 
 export function SessionClock() {
   useEffect(() => {
-    let last = 0;
+    let last = Date.now();
+    let touched = 0;
     let closing = false;
     async function exit() {
       if (closing) return;
       closing = true;
       try { await supabase.auth.signOut({ scope: "local" }); }
-      finally { window.location.replace("/login?next=/admin"); }
+      finally { window.location.replace("/login?next=" + encodeURIComponent(window.location.pathname)); }
     }
     const channel = new BroadcastChannel("staff-activity");
-    channel.onmessage = () => { last = Date.now(); };
+    channel.onmessage = () => { last = touched = Date.now(); };
     async function touch() {
-      if (Date.now() - last < 60_000 || document.hidden) return;
+      if (closing || document.hidden) return;
+      if (Date.now() - last >= IDLE_MS) return exit();
       last = Date.now();
+      if (last - touched < 60_000) return;
+      touched = last;
       try {
         const res = await fetch("/api/admin/session", { method: "POST", body: "touch" });
         if (res.status === 403) return exit();

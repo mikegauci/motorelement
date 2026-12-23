@@ -6,7 +6,7 @@ export type FieldErrors = Record<string, string[] | undefined>;
 
 export type ActionResult<T = undefined> =
   | { ok: true; data: T; message?: string }
-  | { ok: false; error: string; fieldErrors?: FieldErrors };
+  | { ok: false; error: string; fieldErrors?: FieldErrors; reverify?: true };
 
 export type FormState = ActionResult<unknown> | null;
 
@@ -28,7 +28,7 @@ async function run<S extends z.ZodType, T>(
 
   const { user } = session;
   if (["refundOrder", "cancelOrder", "anonymiseCustomer"].includes(name) && !session.recent) {
-    return { ok: false, error: "Verify again under Security before continuing." };
+    return { ok: false, error: "Enter a new authenticator code to continue.", reverify: true };
   }
   const parsed = await schema.safeParseAsync(raw);
   if (!parsed.success) {

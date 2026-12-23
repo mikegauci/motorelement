@@ -11,6 +11,10 @@ import {
   canRefundOrder,
   canRetryFulfillment,
 } from "@/lib/orders/adminOperations";
+import { canEditOrder, editableVariants } from "@/lib/orders/edits";
+import { orderProfit } from "@/lib/orders/profit";
+import { getOrderCosts } from "@/lib/supabase/queries/orderCosts";
+import { awaitsPrintifyApproval, PRINTIFY_ORDERS_URL } from "@/lib/orders/approval";
 import { isPrintifyCancellable } from "@/lib/printify/helpers";
 import { isPrintifyDryRun } from "@/lib/printify/client";
 import { downloadFileSource } from "@/lib/shop/downloadArtwork";
@@ -26,6 +30,9 @@ import {
   getOrderEvents,
   getOrderForAdmin,
 } from "@/lib/supabase/queries/orders";
+import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
+import { isWallArt } from "@/lib/shop/wallArt";
+import { getAdminVariants } from "@/lib/supabase/queries/catalog";
 import { getProductsByIds } from "@/lib/supabase/queries/products";
 import { ORDER_EMAIL_TYPES, type OrderEmailType } from "@/lib/email/templates/orderEmails";
 import { renderOrderEmailPreview } from "@/lib/email/sendOrderEmail";
@@ -36,6 +43,7 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { Panel, Row, Section } from "@/components/admin/ui/Detail";
 import { OrderActions } from "@/components/admin/orders/OrderActions";
+import { EditAddressButton, EditItemButton, type ItemOption } from "@/components/admin/orders/OrderEdits";
 import { OrderNoteForm } from "@/components/admin/orders/OrderNoteForm";
 import { ResendEmailButton } from "@/components/admin/orders/ResendEmailButton";
 import { EmailPreviewThumbnail } from "@/components/admin/orders/EmailPreviewThumbnail";
@@ -109,10 +117,12 @@ function ItemCard({
   order,
   item,
   product,
+  options,
 }: {
   order: Order;
   item: OrderItem;
   product: Product | undefined;
+  options: ItemOption[];
 }) {
   const c = item.customization ?? {};
   const files: Array<{ label: string; href: string }> = [];
@@ -229,6 +239,14 @@ function ItemCard({
         <p className="font-mono text-xs text-muted">
           Printify {item.printifyProductId ?? "?"} / variant {item.printifyVariantId ?? "?"}
         </p>
+        {options.length > 1 && (
+          <EditItemButton
+            orderId={order.id}
+            itemId={item.id}
+            current={item.printifyVariantId}
+            options={options}
+          />
+        )}
       </div>
     </div>
   );
@@ -249,12 +267,14 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
   if (!order) notFound();
 
   const items = order.items ?? [];
-  const [events, emails, products, refundState] = await Promise.all([
+  const [events, emails, products, refundState, costs] = await Promise.all([
     getOrderEvents(order.id),
     getOrderEmails(order.id),
     getProductsByIds(Array.from(new Set(items.map((item) => item.productId)))),
     loadRefundState(order),
+    getOrderCosts(order.id),
   ]);
+  const profit = costs?.paid_at ? orderProfit(costs) : null;
   const emailPreviews = await loadEmailPreviews(order, emails.data ?? []);
   const productsById = new Map((products.data ?? []).map((product) => [product.id, product]));
   const address = order.shippingAddress;
@@ -276,6 +296,23 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
         approvedBy: item.artworkApprovedBy,
       };
     });
+  const editable = canEditOrder(order);
+  const itemOptions = new Map(
+    editable
+      ? await Promise.all(
+          items
+            .filter((item) => !isWallArt(productsById.get(item.productId)?.type))
+            .map(async (item) => {
+              const { data: variants } = await getAdminVariants(item.productId);
+              const options = editableVariants(item, variants ?? []).map((variant) => ({
+                value: String(variant.printifyVariantId),
+                label: [variant.size, variant.color].filter(Boolean).join(" · "),
+              }));
+              return [item.id, options] as const;
+            })
+        )
+      : []
+  );
   const staleBefore = Date.now() - STALE_SENDING_MS;
 
   return (
@@ -351,6 +388,15 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             ) : (
               <span className="text-muted">No shipping address</span>
             )}
+            {editable && (
+              <EditAddressButton orderId={order.id} address={address} countries={SHIPPING_COUNTRIES} />
+            )}
+            {!editable && order.printifyOrderId && awaitsPrintifyApproval(order) && (
+              <span className="mt-2 text-xs text-muted">
+                Already at Printify. Change the address, size or colour{" "}
+                <ExternalAnchor href={PRINTIFY_ORDERS_URL}>in Printify</ExternalAnchor> before you approve it.
+              </span>
+            )}
           </Panel>
 
           <Panel title="Payment">
@@ -387,6 +433,27 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             {order.channel === "web" && order.stripePaymentId && !refundState && (
               <span className="text-xs text-redline">Couldn&apos;t load refund state from Stripe.</span>
             )}
+            {profit && (
+              <div className="mt-2 flex flex-col gap-1.5 border-t border-border pt-3">
+                <Row label="Revenue">{formatCents(profit.revenue)}</Row>
+                <Row label={order.channel === "etsy" ? "Etsy fees" : "Stripe fee"}>−{formatCents(profit.fees)}</Row>
+                <Row label="Printify products">−{formatCents(profit.productCost)}</Row>
+                <Row label="Printify shipping">−{formatCents(profit.shippingCost)}</Row>
+                <Row label="Profit">
+                  <strong>{formatCents(profit.profit)}</strong>
+                </Row>
+                {!profit.complete && (
+                  <span className="text-xs text-muted">
+                    Not final. Exact costs are collected every 6 hours.
+                  </span>
+                )}
+                {(order.combinedShipping || order.hasCombinedShipping) && (
+                  <span className="text-xs text-muted">
+                    Shared shipment: the Printify cost of both orders is on the original order.
+                  </span>
+                )}
+              </div>
+            )}
           </Panel>
 
           <Panel title="Fulfilment">
@@ -402,7 +469,9 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             )}
             {order.printifyOrderId && (
               <Row label="Dashboard">
-                <ExternalAnchor href="https://printify.com/app/orders">Printify orders</ExternalAnchor>
+                <ExternalAnchor href={PRINTIFY_ORDERS_URL}>
+                  {awaitsPrintifyApproval(order) ? "On hold · approve in Printify" : "Printify orders"}
+                </ExternalAnchor>
               </Row>
             )}
             {order.shipments.length > 0
@@ -442,6 +511,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 order={order}
                 item={item}
                 product={productsById.get(item.productId)}
+                options={itemOptions.get(item.id) ?? []}
               />
             ))}
           </div>

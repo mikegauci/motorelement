@@ -120,20 +120,20 @@ function ordersHref(range: { from: string | null; to: string | null }, extra: Re
 function ChannelRow({
   label,
   metrics,
-  revenueNote,
 }: {
   label: string;
   metrics: DashboardMetrics["channels"]["web"];
-  revenueNote?: string;
 }) {
   return (
     <tr className="border-b border-border/50">
       <td className={cellClass}>{label}</td>
       <td className={`${cellClass} text-right font-mono`}>{metrics.orders}</td>
+      <td className={`${cellClass} text-right font-mono`}>{formatCents(metrics.revenue)}</td>
+      <td className={`${cellClass} text-right font-mono`}>{formatCents(metrics.fees)}</td>
       <td className={`${cellClass} text-right font-mono`}>
-        {revenueNote ? <span className="text-muted">{revenueNote}</span> : formatCents(metrics.revenue)}
+        {formatCents(metrics.printifyCost + metrics.shipping)}
       </td>
-      <td className={`${cellClass} text-right font-mono`}>{formatCents(metrics.printifyCost)}</td>
+      <td className={`${cellClass} text-right font-mono`}>{formatCents(metrics.profit)}</td>
     </tr>
   );
 }
@@ -198,7 +198,7 @@ export default async function AdminDashboardPage({
               label="Net revenue"
               trend={comparison(metrics.netRevenue, baseline?.netRevenue)}
               value={formatCents(metrics.netRevenue)}
-              note={`${formatCents(metrics.refunded)} refunded · before Stripe fees`}
+              note={`${formatCents(metrics.refunded)} refunded · web orders`}
             />
             <Stat
               label="Paid orders"
@@ -208,20 +208,25 @@ export default async function AdminDashboardPage({
               href={ordersHref(range, { channel: "web" })}
             />
             <Stat
-              label="Est. margin"
-              trend={comparison(metrics.estimatedMargin, baseline?.estimatedMargin)}
-              value={formatCents(metrics.estimatedMargin)}
-              note="Net − Printify cost − AI spend"
-              tone={metrics.estimatedMargin < 0 ? "danger" : "default"}
+              label="Profit"
+              trend={comparison(metrics.profit, baseline?.profit)}
+              value={formatCents(metrics.profit)}
+              note={
+                metrics.ordersMissingCosts > 0
+                  ? `${metrics.ordersMissingCosts} order(s) still waiting for exact costs`
+                  : "Web and Etsy, after fees, Printify and AI"
+              }
+              tone={metrics.profit < 0 ? "danger" : "default"}
             />
             <Stat
               label="Printify cost"
-              value={formatCents(metrics.printifyCost)}
-              note={
-                metrics.itemsMissingCost > 0
-                  ? `${metrics.itemsMissingCost} item(s) without a cost · excl. shipping`
-                  : "Product cost, excl. shipping"
-              }
+              value={formatCents(metrics.printifyCost + metrics.shippingCost)}
+              note={`Includes ${formatCents(metrics.shippingCost)} shipping`}
+            />
+            <Stat
+              label="Payment and Etsy fees"
+              value={formatCents(metrics.fees)}
+              note={`Stripe ${formatCents(metrics.channels.web.fees)} · Etsy ${formatCents(metrics.channels.etsy.fees)}`}
             />
             <Stat
               label="AI generation spend"
@@ -287,20 +292,49 @@ export default async function AdminDashboardPage({
               )}
             </Section>
 
-            <Section title="Web vs Etsy" description="Paid orders. Etsy collects its own payments, so only its Printify cost is tracked.">
+            <Section title="Web vs Etsy" description="Paid orders. Etsy covers only orders entered in Studio, converted from the shop's currency to USD.">
               <Table
                 headers={[
                   { label: "Channel" },
                   { label: "Orders", align: "right" },
                   { label: "Revenue", align: "right" },
-                  { label: "Printify cost", align: "right" },
+                  { label: "Fees", align: "right" },
+                  { label: "Printify", align: "right" },
+                  { label: "Profit", align: "right" },
                 ]}
               >
                 <ChannelRow label="Web" metrics={metrics.channels.web} />
-                <ChannelRow label="Etsy" metrics={metrics.channels.etsy} revenueNote="On Etsy" />
+                <ChannelRow label="Etsy" metrics={metrics.channels.etsy} />
               </Table>
             </Section>
           </div>
+
+          <Section
+            title="Profit by product"
+            description="Fees and shipping are shared between the products in each order. AI spend is not included."
+          >
+            {metrics.productProfit.length === 0 ? (
+              <p className="font-body text-sm text-muted">No sales in this range.</p>
+            ) : (
+              <Table
+                headers={[
+                  { label: "Product" },
+                  { label: "Units", align: "right" },
+                  { label: "Revenue", align: "right" },
+                  { label: "Profit", align: "right" },
+                ]}
+              >
+                {metrics.productProfit.map((row) => (
+                  <tr key={row.id} className="border-b border-border/50">
+                    <td className={cellClass}>{row.name}</td>
+                    <td className={`${cellClass} text-right font-mono`}>{row.units}</td>
+                    <td className={`${cellClass} text-right font-mono`}>{formatCents(row.revenue)}</td>
+                    <td className={`${cellClass} text-right font-mono`}>{formatCents(row.profit)}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Section>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 [&>*]:min-w-0">
             <Section

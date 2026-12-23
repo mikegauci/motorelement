@@ -61,6 +61,7 @@ export function startPostHog(consent: ConsentState): boolean {
         if (typeof properties[key] === "string") properties[key] = pageUrl(properties[key] as string);
       }
       if (typeof properties.$pathname === "string") properties.$pathname = scrubPath(properties.$pathname);
+      properties.remembered = posthog.config.persistence !== "memory";
       return { ...event, properties };
     },
   });

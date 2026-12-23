@@ -20,6 +20,7 @@ import { recordCheckoutConsent } from "@/lib/customers/consent";
 import { scheduleCheckoutRecovery, stopMarketingAfterPurchase } from "@/lib/marketing/queue";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
+import { sendNewOrderAlert } from "@/lib/email/sendNewOrderAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import { findDropViolations } from "@/lib/drops/verifyPaidOrder";
 import type { OrderShippingAddress } from "@/types/order";
@@ -223,6 +224,7 @@ async function handleSessionPaid(
           ["Next step", "Refund in Stripe, or retry fulfilment from the order page."],
         ],
       });
+      await sendNewOrderAlert(order.id);
       console.warn("[stripe-webhook] drop order held:", order.id, violations);
       return;
     }
@@ -247,6 +249,7 @@ async function handleSessionPaid(
     order.id,
     hasDesignerItems ? "designer_order_received" : "order_confirmation"
   );
+  await sendNewOrderAlert(order.id);
   console.log(
     "[stripe-webhook] order paid:",
     order.id,

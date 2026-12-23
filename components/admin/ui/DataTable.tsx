@@ -88,6 +88,7 @@ export function DataTable<T>({
               {columns.map((column) => (
                 <td
                   key={column.key}
+                  data-label={column.header}
                   className={`px-4 py-4 align-middle font-body text-sm text-white first:pl-4 sm:first:pl-0 ${column.align === "right" ? "text-right" : ""} ${column.className ?? ""}`}
                 >
                   {column.cell(row)}

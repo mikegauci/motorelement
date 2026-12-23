@@ -12,7 +12,7 @@
     "email:preview": "jiti scripts/email-preview.ts",
     "check:backgrounds": "jiti scripts/check-background-suggestions.ts",
     "test:smoke": "playwright test",
-    "test:security": "node --test tests/security.cjs"
+    "test:security": "node --test tests/security.cjs tests/admin.cjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

@@ -7,6 +7,8 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import type { FormState } from "@/lib/admin/action";
@@ -158,10 +160,19 @@ export function TextareaField({
 }
 
 export function FormMessage({ state }: { state: FormState }) {
+  const pathname = usePathname();
   if (!state || state.ok) return null;
   return (
     <p role="alert" className="font-body text-sm text-redline">
       {state.error}
+      {state.reverify && (
+        <Link
+          href={`/auth/staff?next=${encodeURIComponent(pathname)}`}
+          className="ml-2 font-bold text-white underline"
+        >
+          Enter code
+        </Link>
+      )}
     </p>
   );
 }

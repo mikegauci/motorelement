@@ -28,7 +28,6 @@ export function CustomerPrivacyActions({
       <a
         href={`/api/admin/customers/${customerId}/export`}
         className={buttonClass.secondary}
-        download
       >
         <FileJson className="h-4 w-4" aria-hidden />
         Export data

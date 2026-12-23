@@ -14,6 +14,7 @@ import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { awaitsPrintifyApproval, PRINTIFY_ORDERS_URL } from "@/lib/orders/approval";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_TONES,
@@ -110,7 +111,18 @@ const columns: Column<Order>[] = [
     cell: (order) =>
       order.printifyOrderId ? (
         <span className="flex flex-col">
-          <span className="text-xs">{humanize(order.printifyStatus ?? "submitted")}</span>
+          {awaitsPrintifyApproval(order) ? (
+            <a
+              href={PRINTIFY_ORDERS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-bold text-ignition underline"
+            >
+              On hold · approve in Printify
+            </a>
+          ) : (
+            <span className="text-xs">{humanize(order.printifyStatus ?? "submitted")}</span>
+          )}
           {order.trackingNumber &&
             (order.trackingUrl ? (
               <a

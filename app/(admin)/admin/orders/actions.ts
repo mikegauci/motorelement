@@ -9,6 +9,8 @@ import {
   addOrderNote,
   approveDesignerArtwork,
   cancelOrder,
+  editOrderItem,
+  editShippingAddress,
   prepareDesignerUpload,
   refundOrder,
   resendOrderEmail,
@@ -111,4 +113,35 @@ export const approveDesignerArtworkAction = adminAction(
   z.object({ orderId: orderIdSchema }),
   async ({ orderId }, { user }) =>
     withRevalidate(orderId, approveDesignerArtwork(orderId, adminOf(user)))
+);
+
+const addressLine = (label: string) =>
+  z.string().trim().min(1, `Enter the ${label}.`).max(200, "Keep it under 200 characters.");
+const optionalLine = z
+  .string()
+  .trim()
+  .max(200, "Keep it under 200 characters.")
+  .transform((value) => value || null);
+
+export const editShippingAddressAction = adminFormAction(
+  "editShippingAddress",
+  z.object({
+    orderId: orderIdSchema,
+    name: addressLine("name"),
+    phone: optionalLine,
+    line1: addressLine("address"),
+    line2: optionalLine,
+    city: addressLine("city"),
+    state: optionalLine,
+    postalCode: z.string().trim().max(20, "Keep it under 20 characters."),
+    country: z.string().trim().length(2, "Choose a country."),
+  }),
+  async ({ orderId, ...address }, { user }) =>
+    withRevalidate(orderId, editShippingAddress(orderId, address, adminOf(user)))
+);
+
+export const editOrderItemAction = adminFormAction(
+  "editOrderItem",
+  z.object({ orderId: orderIdSchema, itemId: z.uuid(), variantId: z.coerce.number().int().positive() }),
+  async (input, { user }) => withRevalidate(input.orderId, editOrderItem(input, adminOf(user)))
 );

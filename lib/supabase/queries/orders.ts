@@ -14,6 +14,7 @@ import type {
   OrderShippingMethod,
   OrderStatus,
 } from "@/types/order";
+import type { ProductVariant } from "@/types/product";
 import type { QueryResult } from "./types";
 import { isUuid, orIlike, type ListParams, type ListResult } from "@/lib/admin/list";
 
@@ -97,7 +98,7 @@ export const ORDER_ATTENTION_FILTER = "attention";
 export const ORDER_ITEM_FILTERS = ["designer", "ai"] as const;
 
 export const ATTENTION_CONDITION =
-  "status.in.(awaiting_artwork,fulfillment_failed),and(status.eq.paid,printify_order_id.is.null)";
+  "status.in.(awaiting_artwork,fulfillment_failed),and(status.eq.paid,combined_shipping.is.false)";
 
 type OrderDateRange = { from?: string; to?: string };
 
@@ -265,6 +266,40 @@ export async function setOrderItemArtwork(
     .eq("illustration_mode", "designer")
     .select("id");
 
+  return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
+}
+
+export async function updateOrderItemVariant(
+  orderId: string,
+  itemId: string,
+  variant: ProductVariant
+): Promise<{ updated: boolean; error: string | null }> {
+  const { data, error } = await requireServiceClient()
+    .from("order_items")
+    .update({
+      size: variant.size,
+      color: variant.color,
+      printify_product_id: variant.printifyProductId,
+      printify_variant_id: variant.printifyVariantId,
+      unit_cost: variant.cost,
+    })
+    .eq("id", itemId)
+    .eq("order_id", orderId)
+    .select("id");
+  return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
+}
+
+export async function updateOrderShippingAddress(
+  orderId: string,
+  address: OrderShippingAddress
+): Promise<{ updated: boolean; error: string | null }> {
+  const { data, error } = await requireServiceClient()
+    .from("orders")
+    .update({ shipping_address: address as unknown as Json })
+    .eq("id", orderId)
+    .is("printify_order_id", null)
+    .in("status", ["paid", "awaiting_artwork", "fulfillment_failed"])
+    .select("id");
   return { updated: (data?.length ?? 0) > 0, error: error?.message ?? null };
 }
 

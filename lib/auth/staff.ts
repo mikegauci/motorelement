@@ -1,5 +1,7 @@
-export const IDLE_MS = 30 * 60_000;
+export const IDLE_MS = 12 * 60 * 60_000;
 export const RECENT_MS = 10 * 60_000;
+
+export const ADMIN_PATH_HEADER = "x-admin-path";
 
 export function staffDestination(value: string | null) {
   return value && /^\/admin(\/[a-zA-Z0-9_-]+)*$/.test(value) ? value : "/admin";

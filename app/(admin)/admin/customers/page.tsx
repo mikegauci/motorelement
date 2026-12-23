@@ -151,7 +151,7 @@ export default async function AdminCustomersPage({
             <Inbox className="h-4 w-4" aria-hidden />
             Messages
           </Link>
-          <a href={exportHref} className={buttonClass.secondary} download>
+          <a href={exportHref} className={buttonClass.secondary}>
             <Download className="h-4 w-4" aria-hidden />
             Export CSV
           </a>

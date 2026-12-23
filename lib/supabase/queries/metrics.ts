@@ -1,3 +1,4 @@
+import { orderProfit } from "@/lib/orders/profit";
 import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus } from "@/types/order";
@@ -6,7 +7,7 @@ import type { GenerationKind } from "@/lib/generation/jobs";
 const RANGE_PRESETS = ["7d", "30d", "90d", "all"] as const;
 type RangePreset = (typeof RANGE_PRESETS)[number];
 
-interface MetricsRange {
+export interface MetricsRange {
   preset: RangePreset | "custom";
   from: string | null;
   to: string | null;
@@ -23,6 +24,9 @@ interface ChannelMetrics {
   orders: number;
   revenue: number;
   printifyCost: number;
+  shipping: number;
+  fees: number;
+  profit: number;
 }
 
 export interface DashboardMetrics {
@@ -35,9 +39,12 @@ export interface DashboardMetrics {
   paidOrders: number;
   averageOrderValue: number;
   printifyCost: number;
-  itemsMissingCost: number;
+  shippingCost: number;
+  fees: number;
+  ordersMissingCosts: number;
+  productProfit: Array<{ id: string; name: string; units: number; revenue: number; profit: number }>;
   generationSpend: number;
-  estimatedMargin: number;
+  profit: number;
   statusCounts: Partial<Record<OrderStatus, number>>;
   channels: { web: ChannelMetrics; etsy: ChannelMetrics };
   series: { bucket: "day" | "week"; points: DayPoint[] };
@@ -171,16 +178,19 @@ function buildSeries(
   return { bucket, points };
 }
 
-export async function getDashboardMetrics(range: MetricsRange): Promise<{
+export async function getDashboardMetrics(
+  range: MetricsRange,
+  client?: Awaited<ReturnType<typeof createClient>>
+): Promise<{
   data: DashboardMetrics | null;
   error: string | null;
 }> {
-  const supabase = await createClient();
+  const supabase = client ?? (await createClient());
 
   let ordersQuery = supabase
     .from("orders")
     .select(
-      "id, order_number, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, order_items(product_id, quantity, unit_cost, products(name))"
+      "id, order_number, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, order_items(product_id, quantity, unit_cost, price, line_total, products(name))"
     )
     .order("created_at", { ascending: false })
     .limit(ROW_LIMIT);
@@ -217,8 +227,8 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
 
   const statusCounts: DashboardMetrics["statusCounts"] = {};
   const channels: DashboardMetrics["channels"] = {
-    web: { orders: 0, revenue: 0, printifyCost: 0 },
-    etsy: { orders: 0, revenue: 0, printifyCost: 0 },
+    web: { orders: 0, revenue: 0, printifyCost: 0, shipping: 0, fees: 0, profit: 0 },
+    etsy: { orders: 0, revenue: 0, printifyCost: 0, shipping: 0, fees: 0, profit: 0 },
   };
   const discountCodes = new Map<string, { orders: number; amount: number }>();
   const sales = new Map<string, DashboardMetrics["bestSellers"][number]>();
@@ -227,8 +237,8 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
   let refunded = 0;
   let discounts = 0;
   let paidOrders = 0;
-  let printifyCost = 0;
-  let itemsMissingCost = 0;
+  let ordersMissingCosts = 0;
+  const productProfit = new Map<string, DashboardMetrics["productProfit"][number]>();
 
   for (const order of orders) {
     const status = order.status as OrderStatus;
@@ -246,17 +256,33 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
       }
     }
 
+    if (order.channel === "etsy" && status === "cancelled") continue;
+
     const channel = order.channel === "etsy" ? channels.etsy : channels.web;
     channel.orders += 1;
 
-    if (order.printify_order_id && !COST_STATUSES_EXCLUDED.includes(status)) {
-      for (const item of order.order_items ?? []) {
-        if (item.unit_cost == null) itemsMissingCost += 1;
-        else channel.printifyCost += item.unit_cost * item.quantity;
-      }
+    const result = orderProfit(order);
+    channel.printifyCost += result.productCost;
+    channel.shipping += result.shippingCost;
+    channel.fees += result.fees;
+    channel.profit += result.profit;
+    if (!result.complete) ordersMissingCosts += 1;
+    for (const share of result.products) {
+      const item = (order.order_items ?? []).find((entry) => entry.product_id === share.productId);
+      const details = Array.isArray(item?.products) ? item.products[0] : item?.products;
+      const entry = productProfit.get(share.productId) ?? {
+        id: share.productId, name: storefrontName(details?.name ?? "Unknown product"), units: 0, revenue: 0, profit: 0,
+      };
+      entry.units += share.units;
+      entry.revenue += share.revenue;
+      entry.profit += share.profit;
+      productProfit.set(share.productId, entry);
     }
 
-    if (order.channel === "etsy") continue;
+    if (order.channel === "etsy") {
+      channel.revenue += result.revenue;
+      continue;
+    }
     const paid = order.total - order.amount_discount;
     paidOrders += 1;
     grossRevenue += paid;
@@ -272,7 +298,9 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
       discountCodes.set(code, entry);
     }
   }
-  printifyCost = channels.web.printifyCost + channels.etsy.printifyCost;
+  const printifyCost = channels.web.printifyCost + channels.etsy.printifyCost;
+  const shippingCost = channels.web.shipping + channels.etsy.shipping;
+  const fees = channels.web.fees + channels.etsy.fees;
 
   const byKind = new Map<GenerationKind, { jobs: number; spend: number }>();
   let generationSpendUsd = 0;
@@ -309,9 +337,12 @@ export async function getDashboardMetrics(range: MetricsRange): Promise<{
       paidOrders,
       averageOrderValue: paidOrders ? Math.round(grossRevenue / paidOrders) : 0,
       printifyCost,
-      itemsMissingCost,
+      shippingCost,
+      fees,
+      ordersMissingCosts,
+      productProfit: Array.from(productProfit.values()).sort((a, b) => b.profit - a.profit),
       generationSpend,
-      estimatedMargin: netRevenue - printifyCost - generationSpend,
+      profit: channels.web.profit + channels.etsy.profit - generationSpend,
       statusCounts,
       channels,
       series: buildSeries(revenueRows, range),

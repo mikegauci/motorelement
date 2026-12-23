@@ -4,8 +4,8 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { SignOutButton } from "@/components/shop/orders/SignOutButton";
 
-export function Authenticator({ next }: { next: string }) {
-  const [factor, setFactor] = useState("");
+export function Authenticator({ next, factorId }: { next: string; factorId: string }) {
+  const [factor, setFactor] = useState(factorId);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,7 +58,7 @@ export function Authenticator({ next }: { next: string }) {
           }} className="mt-2 block w-full rounded bg-white/10 p-3" />
       </label>}
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy} className="w-full rounded bg-ignition p-3 font-bold">{busy ? "Checking…" : factor ? "Verify" : "Continue with authenticator"}</button>
+      <button disabled={busy} className="w-full rounded bg-ignition p-3 font-bold">{busy ? "Checking…" : factor ? "Verify" : "Set up authenticator"}</button>
     </form>
     <SignOutButton />
   </div>;

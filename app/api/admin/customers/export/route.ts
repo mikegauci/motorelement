@@ -36,7 +36,7 @@ function dollars(cents: number) {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireAdminApi(true);
+  const auth = await requireAdminApi(true, { request, next: "/admin/customers" });
   if (auth.response) return auth.response;
   await audit(auth.user.id, "Requested customer export", "CSV");
 

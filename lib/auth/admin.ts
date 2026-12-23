@@ -1,11 +1,12 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { isAdminUser } from "./roles";
-import { IDLE_MS, RECENT_MS, totpTime } from "./staff";
+import { ADMIN_PATH_HEADER, IDLE_MS, RECENT_MS, staffDestination, totpTime } from "./staff";
 
 export const identity = cache(async () => {
   const client = await createClient();
@@ -37,17 +38,25 @@ export async function requireAdmin(): Promise<User> {
   const { user } = await identity();
   if (!user) redirect("/login?next=/admin");
   if (!isAdminUser(user)) redirect("/");
-  if (!await staffSession()) redirect("/auth/staff");
+  if (!await staffSession()) {
+    const next = staffDestination((await headers()).get(ADMIN_PATH_HEADER));
+    redirect("/auth/staff?next=" + encodeURIComponent(next));
+  }
   return user;
 }
 
-export async function requireAdminApi(recent = false): Promise<
+export async function requireAdminApi(recent = false, reverify?: { request: Request; next: string }): Promise<
   { user: User; response?: never } | { user?: never; response: NextResponse }
 > {
   const { user } = await identity();
   if (!user) return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   const session = await staffSession();
   if (!session || (recent && !session.recent)) {
+    if (reverify) {
+      const url = new URL("/auth/staff", reverify.request.url);
+      url.searchParams.set("next", reverify.next);
+      return { response: NextResponse.redirect(url, 303) };
+    }
     return { response: NextResponse.json({ error: "Verify your authenticator code again at /auth/staff." }, { status: 403 }) };
   }
   return { user };
