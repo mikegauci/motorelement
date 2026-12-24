@@ -947,7 +947,7 @@ export default function ProductPage({
             </div>
 
             {galleryImages.length > 0 && (
-              <div className="flex gap-2 overflow-x-auto lg:w-20 lg:shrink-0 lg:flex-col lg:overflow-x-visible">
+              <div className="flex gap-2 overflow-x-auto lg:max-h-[32rem] lg:w-24 lg:shrink-0 lg:flex-col lg:self-stretch lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:[contain:size]">
                 {galleryImages.map((src, i) => (
                   <button
                     key={src}
@@ -961,7 +961,13 @@ export default function ProductPage({
                         : "border-border hover:border-white/40"
                     }`}
                   >
-                    <Image src={src} alt="" fill className="object-cover" sizes="80px" />
+                    <Image
+                      src={src}
+                      alt={galleryAlts[i] || `${product.name} with a custom car illustration`}
+                      fill
+                      className="object-cover"
+                      sizes="80px"
+                    />
                   </button>
                 ))}
                 <button
@@ -984,7 +990,7 @@ export default function ProductPage({
                         selectedSizeObj?.title,
                       ) ?? galleryImages[0]
                     }
-                    alt=""
+                    alt={`${selectedColorObj?.title ?? ""} ${product.name} design preview`.trim()}
                     fill
                     className="object-cover"
                     sizes="80px"
