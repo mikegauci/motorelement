@@ -21,7 +21,6 @@ export function ProductCatalog({ products }: { products: Product[] }) {
             key={product.id}
             product={product}
             id={anchors.get(product.id)}
-            wide={wide}
             priority={index < 2}
             sizes={wide ? "(min-width: 1280px) 604px, (min-width: 640px) 50vw, 100vw" : "(min-width: 1280px) 395px, (min-width: 640px) 33vw, 100vw"}
             className={`scroll-mt-28 ${wide ? "sm:col-span-3" : "sm:col-span-2"}`}
