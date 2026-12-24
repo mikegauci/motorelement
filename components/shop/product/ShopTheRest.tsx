@@ -82,7 +82,6 @@ export default function ShopTheRest({ products }: { products: Product[] }) {
             >
               <ProductCard
                 product={product}
-                wide
                 headingLevel="h3"
                 sizes="(min-width: 1280px) 395px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 80vw"
                 className="w-full"

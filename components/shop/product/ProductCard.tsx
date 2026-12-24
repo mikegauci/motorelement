@@ -6,7 +6,6 @@ import { examples } from "@/lib/shop/catalogExamples";
 
 interface ProductCardProps {
   product: Product;
-  wide?: boolean;
   priority?: boolean;
   sizes: string;
   id?: string;
@@ -16,7 +15,6 @@ interface ProductCardProps {
 
 export function ProductCard({
   product,
-  wide = false,
   priority = false,
   sizes,
   id,
@@ -24,32 +22,22 @@ export function ProductCard({
   headingLevel: Heading = "h2",
 }: ProductCardProps) {
   const example = examples[product.slug];
-  const src = example ? `/images/catalog/${example.image}.webp` : product.thumbnailUrl;
-  const featured = product.type === "t-shirt" || product.type === "hoodie";
+  const src = product.thumbnailUrl ?? (example ? `/images/catalog/${example.image}.webp` : null);
   return (
     <Link
       id={id}
       href={`/product/${product.slug}`}
       className={`group flex flex-col focus-visible:outline-offset-4 ${className}`.trim()}
     >
-      <div className={`relative overflow-hidden bg-carbon ${wide || featured ? "aspect-[3/2]" : "aspect-square"}`}>
+      <div className="relative aspect-square overflow-hidden bg-carbon">
         {src && (
           <Image
             src={src}
-            alt={example?.alt ?? product.name}
+            alt={product.thumbnailUrl ? product.name : example?.alt ?? product.name}
             fill
             priority={priority}
             sizes={sizes}
-            className={example ? "object-cover" : "object-contain"}
-          />
-        )}
-        {example && (
-          <Image
-            src={`/images/catalog/${example.image}-detail.webp`}
-            alt=""
-            fill
-            sizes={sizes}
-            className="object-cover opacity-0 duration-300 motion-safe:transition [@media(hover:hover)]:group-hover:opacity-100 motion-safe:group-hover:scale-[1.025]"
+            className="object-cover duration-300 motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]"
           />
         )}
       </div>

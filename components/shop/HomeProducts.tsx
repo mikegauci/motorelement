@@ -19,11 +19,11 @@ export function HomeProducts({ products }: { products: Product[] }) {
           </Link>
         </div>
         <div className="-mx-6 flex snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 pb-2 md:gap-5">
-          {featured.map(({ id, name, slug, basePrice }) => (
+          {featured.map(({ id, name, slug, basePrice, thumbnailUrl }) => (
             <Link key={id} href={`/product/${slug}`} className="group flex flex-col w-[42%] min-w-[144px] md:min-w-0 shrink-0 snap-start sm:w-[29%] md:w-auto md:flex-1">
-              <div className="relative aspect-[6/5] overflow-hidden">
+              <div className="relative aspect-square overflow-hidden">
                 <Image
-                  src={`/images/catalog/${examples[slug].image}.webp`}
+                  src={thumbnailUrl ?? `/images/catalog/${examples[slug].image}.webp`}
                   alt=""
                   fill
                   className="object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.03]"
