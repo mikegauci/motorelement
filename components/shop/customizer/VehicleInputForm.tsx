@@ -5,6 +5,7 @@ import styles from './styles'
 import ImageUploadZone from './parts/ImageUploadZone'
 import ImageLightbox from './parts/ImageLightbox'
 import PhotoTips from '@/components/shop/product/PhotoTips'
+import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 import type { IllustrationMode } from './CustomizerContext'
 
 interface VehicleInputFormProps {
@@ -68,6 +69,11 @@ export default function VehicleInputForm({
           onRemoveImage={onRemoveCarImage}
         />
         {!carImagePreview && !studio && <PhotoTips />}
+        {!vehicleLocked && !studio && (
+          <p className="mt-3 text-xs text-muted">
+            Not sure your photo will work? <ProductHelpLink topic="photo">Need help?</ProductHelpLink>
+          </p>
+        )}
         {studio && !vehicleLocked && (
           <div className="mt-3 flex flex-col gap-1.5">
             <label className={styles.label}>Or paste image URL</label>
