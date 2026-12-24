@@ -43,7 +43,9 @@ const descriptions: Record<ProductType, Record<Shot, string>> = {
 
 export default function ProductInfoPhoto({ type, shot }: { type: ProductType; shot: Shot }) {
   const paired = shot === "details" || shot === "material";
-  const file = type === "canvas" && shot === "material" ? "back" : shot;
+  const file = type === "canvas" && shot === "material" ? "back"
+    : type === "t-shirt" && shot === "details" ? "details-nsx991"
+    : shot;
   return (
     <Image
       src={`/images/product-info/${type}/${file}.webp`}
