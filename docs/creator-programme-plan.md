@@ -1,48 +1,69 @@
 # Creator Programme Plan
 
-Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. It is separate from refer a friend, whose codes are single-use and tied to one email. Not built yet.
-
-## Decisions
-
-| Area | Decision |
-|---|---|
-| Who can join | Anyone can apply with their social handles. Staff approve each one |
-| Follower offer | 15% off a first order |
-| Commission | 10% for every creator, on products after the discount and before shipping |
-| Tracking | A readable code, plus a link that applies it. The order counts only if the code is used |
-| Payable | 30 days after delivery. Paid monthly once a creator is owed $25 |
-| Payouts | PayPal, sent by hand and marked paid in admin |
-| First version | A small pilot without a creator dashboard |
+Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. This is a full rollout, not a pilot. It is separate from refer a friend, whose codes are single-use and tied to one email. Not built yet.
 
 Product costs and margins are the owner's call and are not part of this plan.
 
-## Proposed rules
+## Joining
 
-- No commission on a creator's own orders.
-- The code replaces other offers and never stacks with them.
-- An order earns creator commission or a referral credit, never both.
-- A refund reduces or cancels the commission. If it was already paid, the amount comes off the next payout.
-- Creators label posts as ads, don't bid on the brand name and don't post codes on coupon sites.
-- Staff can pause a creator. Their code stops working, and commission already earned is kept.
-- An off switch for the whole programme, off by default.
+- Anyone can apply on `/creators`, from any country PayPal can pay. The page is linked in the footer. The owner also contacts creators directly.
+- The form asks for name, email, country, social handles, PayPal email, the code they want, and agreement to the terms.
+- Staff approve each person, not the code. Guide: a public account, car content from the last 30 days, 1,000 followers or more, and age 18 or over. Staff can make exceptions.
+- Creators pick their own code: 4 to 15 letters and numbers. Taken names, offensive names and names that look like the shop's other codes are refused by the form. The code goes live on approval.
+- No free products.
+
+## The code
+
+- 15% off every order, for everyone, including returning customers and the creator.
+- It never stacks with another code or with the bundle price.
+- The creator's link saves the code for 30 days. The last creator's link wins.
+- Leaked codes are not monitored.
+
+## Commission
+
+- 10% of what was paid for products, after discounts and before shipping, on every order that uses the code. Repeat orders count.
+- On a bundle, the customer pays the bundle price and the creator still earns if their code was entered or saved.
+- Nothing if another code is used, or if the order uses the creator's own email. There are no other checks for own orders.
+- An order counts for a creator or for a refer a friend link, never both.
+- The rates can change without notice. Existing orders keep the old rate.
+
+## Payouts
+
+- Commission is payable 30 days after delivery.
+- The owner pays by PayPal in USD on the first Monday of the month, from $25. Smaller amounts carry over and don't expire.
+- A refund reduces or cancels the commission. If it was already paid, it comes off the next payout. What can't be recovered is written off.
+- Paused creators keep what they earned, and their code stops working. A creator who leaves is paid anything over $5. Breaking the rules, such as fake orders, loses the commission from those orders.
+- PayPal details are changed by staff on request. The email the creator signed up with gets a notice.
+
+## Emails
+
+- To the creator: application received, approved or rejected, each order that earns commission (amount, total waiting and their link), payout sent, and PayPal details changed. None include customer details.
+- To the owner: each application, and the monthly list of who to pay.
 
 ## PR 1: Apply and approve
 
-- [ ] `/creators` page with the offer, the terms and an application form: name, email, country, handles and PayPal email.
-- [ ] Admin page to approve, reject and pause creators and to set their code.
-- [ ] On approval, create the 15% first-order code and email the creator their code and link.
-- [ ] Creator link that saves the code for checkout, with and without a gift card.
+- [ ] `/creators` page and application form.
+- [ ] Admin page to approve, reject and pause creators.
+- [ ] Create the 15% code on approval, and a link that saves it for checkout, with and without a gift card.
+- [ ] Application emails and the owner alert.
+- [ ] An off switch for the whole programme, off by default.
+- [ ] Draft terms, including labelling posts as ads.
 
 ## PR 2: Commission and payouts
 
-- [ ] Record commission once per paid order, safe when webhooks repeat or arrive out of order.
-- [ ] Reduce or cancel it after refunds, and make it payable 30 days after delivery.
-- [ ] Monthly payout list with the amount and PayPal email for each creator, and a "mark as paid" action with its history.
-- [ ] Monthly email to each creator with their orders, earnings and payouts, without customer details.
+- [ ] Record commission once per paid order, including bundles, safe when webhooks repeat or arrive out of order.
+- [ ] Handle refunds, and make commission payable 30 days after delivery.
+- [ ] Monthly payout list, "mark as paid" and payout history.
+- [ ] Email for each order and payout, and the monthly list to the owner.
 - [ ] Show commission as a cost in profit reports.
 
-## Before launch
+## PR 3: Creator dashboard
 
-- Have the programme terms and the tax treatment of payouts checked.
+- [ ] A page for signed-in creators with their code and link, clicks, orders, earnings and payouts, without customer details.
+
+## Launch
+
+- Turn the programme on once all three PRs are live, so every sale is tracked from the first post.
+- Have the terms and the tax treatment of payouts checked first.
 - Add creator applications and payouts to the privacy policy.
-- Both PRs need new tables. Show the SQL and get approval before applying it to the live project.
+- Each PR needs its SQL shown and approved before it is applied to the live project.
