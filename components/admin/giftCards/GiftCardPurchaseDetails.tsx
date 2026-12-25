@@ -2,7 +2,7 @@ import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { Panel, Row, Section } from "@/components/admin/ui/Detail";
 import { StatusBadge, type BadgeTone } from "@/components/admin/ui/StatusBadge";
 import { formatCents, formatDateTime } from "@/components/admin/orders/format";
-import { formatDay, purchaseReference, SEND_TIME } from "@/lib/giftCards/options";
+import { purchaseReference, purchaseSendTime } from "@/lib/giftCards/options";
 import { stripeDashboardUrl } from "@/lib/stripe/refunds";
 import type { GiftCardPurchase } from "@/lib/supabase/queries/giftCards";
 import { GiftCardEmailActions } from "./GiftCardEmailActions";
@@ -127,7 +127,7 @@ export function GiftCardPurchaseDetails({
           <Row label="Recipient email">{purchase.recipient_email}</Row>
           <Row label="From">{purchase.sender_name}</Row>
           <Row label="Send date">
-            {purchase.deliver_on ? `${formatDay(purchase.deliver_on)}, ${SEND_TIME}` : "Right away"}
+            {purchaseSendTime(purchase) ?? "Right away"}
           </Row>
           {purchase.message && (
             <p className="mt-2 whitespace-pre-line break-words border-t border-border pt-3 text-white/80">

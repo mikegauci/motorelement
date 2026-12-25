@@ -149,7 +149,7 @@ function renderGiftCardSample(type: GiftCardEmailType) {
     recipientEmail: "sam@example.com",
     senderName: "Alex",
     message: "Happy birthday!\nTime to get the E30 on a hoodie.",
-    deliverOn: "2027-03-14",
+    sendTime: "March 14, 2027 at 9:00 AM EDT",
     printUrl: `${siteUrl()}/gift-cards/print?t=sample`,
   };
   return type === "gift_card_delivery"

@@ -9,7 +9,7 @@ import {
   renderLayout,
   siteUrl,
 } from '../layout'
-import { formatDay, formatGiftValue, GIFT_CARD_BALANCE_PATH, SEND_TIME } from '@/lib/giftCards/options'
+import { formatGiftValue, GIFT_CARD_BALANCE_PATH } from '@/lib/giftCards/options'
 
 interface GiftCardEmailDetails {
   reference: string
@@ -18,7 +18,7 @@ interface GiftCardEmailDetails {
   recipientEmail: string
   senderName: string
   message: string | null
-  deliverOn: string | null
+  sendTime: string | null
   printUrl: string
 }
 
@@ -89,9 +89,9 @@ export function renderGiftCardDelivery(details: GiftCardEmailDetails & { code: s
 export function renderGiftCardReceipt(details: GiftCardEmailDetails) {
   const value = formatGiftValue(details.amount)
   const heading = 'Thanks for your gift card order'
-  const delivery = details.deliverOn ? `${formatDay(details.deliverOn)}, ${SEND_TIME}` : 'Now'
-  const intro = details.deliverOn
-    ? `Your payment went through. We'll email the ${value} gift card to ${details.recipientName} on ${formatDay(details.deliverOn)}.`
+  const delivery = details.sendTime ?? 'Now'
+  const intro = details.sendTime
+    ? `Your payment went through. We'll email the ${value} gift card to ${details.recipientName} on ${details.sendTime}.`
     : `Your payment went through. We're emailing the ${value} gift card to ${details.recipientName} now.`
   const printNote =
     'You can also print the card and hand it over yourself. The printable version shows the full code, so keep this link private.'

@@ -3,33 +3,46 @@ export const MIN_GIFT_CARD_CENTS = 1000;
 export const MAX_GIFT_CARD_CENTS = 25000;
 export const MAX_NAME_LENGTH = 80;
 export const MAX_MESSAGE_LENGTH = 500;
-export const MAX_DAYS_AHEAD = 365;
-export const SEND_TIME = "9 AM US Eastern Time";
+const MAX_DAYS_AHEAD = 365;
 export const GIFT_CARDS_PATH = "/gift-cards";
 export const GIFT_CARD_BALANCE_PATH = "/gift-cards/balance";
 export const GIFT_CARD_PRINT_PATH = "/gift-cards/print";
 
-const EASTERN_DAY = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-const LONG_DAY = new Intl.DateTimeFormat("en-US", {
-  timeZone: "UTC",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
-
-export function easternDay(daysAhead = 0, now = Date.now()) {
-  const day = new Date(`${EASTERN_DAY.format(now)}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + daysAhead);
-  return day.toISOString().slice(0, 10);
+export function formatDay(day: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" }).format(
+    new Date(`${day}T00:00:00Z`)
+  );
 }
 
-export function formatDay(day: string) {
-  return LONG_DAY.format(new Date(`${day}T00:00:00Z`));
+export function lastSendTime(now = Date.now()) {
+  return new Date(now + MAX_DAYS_AHEAD * 24 * 60 * 60 * 1000);
+}
+
+export function isTimeZone(value: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function formatSendTime(at: string, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(at));
+}
+
+export function purchaseSendTime(purchase: { deliver_at: string | null; deliver_timezone: string | null }) {
+  return purchase.deliver_at && purchase.deliver_timezone
+    ? formatSendTime(purchase.deliver_at, purchase.deliver_timezone)
+    : null;
 }
 
 export function formatGiftValue(cents: number) {

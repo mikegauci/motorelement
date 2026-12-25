@@ -603,7 +603,9 @@ export type Database = {
           buyer_email: string | null
           created_at: string
           customer_id: string | null
+          deliver_at: string | null
           deliver_on: string | null
+          deliver_timezone: string | null
           dispute_status: string | null
           gift_card_id: string | null
           id: string
@@ -625,7 +627,9 @@ export type Database = {
           buyer_email?: string | null
           created_at?: string
           customer_id?: string | null
+          deliver_at?: string | null
           deliver_on?: string | null
+          deliver_timezone?: string | null
           dispute_status?: string | null
           gift_card_id?: string | null
           id?: string
@@ -647,7 +651,9 @@ export type Database = {
           buyer_email?: string | null
           created_at?: string
           customer_id?: string | null
+          deliver_at?: string | null
           deliver_on?: string | null
+          deliver_timezone?: string | null
           dispute_status?: string | null
           gift_card_id?: string | null
           id?: string

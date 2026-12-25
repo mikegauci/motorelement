@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
-  easternDay,
-  MAX_DAYS_AHEAD,
+  isTimeZone,
+  lastSendTime,
   MAX_GIFT_CARD_CENTS,
   MAX_MESSAGE_LENGTH,
   MAX_NAME_LENGTH,
@@ -49,11 +49,14 @@ export const giftCardPurchaseSchema = z.object({
     )
     .pipe(z.string().max(MAX_MESSAGE_LENGTH, `Keep it under ${MAX_MESSAGE_LENGTH} characters.`))
     .transform((value) => value || null),
-  deliverOn: z.iso
-    .date("Pick a valid date.")
+  delivery: z
+    .object({
+      at: z.iso.datetime("Pick a valid date and time."),
+      timeZone: z.string().max(64).refine(isTimeZone, "Your time zone wasn't recognised."),
+    })
     .nullable()
-    .refine((day) => day === null || day > easternDay(), "Pick a date from tomorrow, or send it now.")
-    .refine((day) => day === null || day <= easternDay(MAX_DAYS_AHEAD), "Pick a date within the next year."),
+    .refine((delivery) => !delivery || Date.parse(delivery.at) > Date.now(), "Pick a time in the future, or send it now.")
+    .refine((delivery) => !delivery || Date.parse(delivery.at) <= lastSendTime().getTime(), "Pick a date within the next year."),
 });
 
 export type GiftCardPurchaseInput = z.output<typeof giftCardPurchaseSchema>;

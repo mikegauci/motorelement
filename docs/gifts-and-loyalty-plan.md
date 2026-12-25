@@ -44,7 +44,7 @@ Done when: the SQL is approved and applied, concurrency and idempotency are test
 - [x] Printable version, resend from admin and a balance check page.
 - [x] Refunding a purchase cancels the unspent balance and alerts the admin if some is already spent.
 
-Settled while building: purchases have their own table and `GC-` reference. Scheduled cards go out at 9 AM US Eastern, up to 365 days ahead. A part refund takes the same amount off the card. The buyer and the recipient both get the print link. Checkout is charged in USD only. Buying has its own off switch at `/admin/gift-cards`, off by default, and staff can buy while it is off.
+Settled while building: purchases have their own table and `GC-` reference. Buyers can schedule a card for a date and time in their own time zone, up to 365 days ahead. A part refund takes the same amount off the card. The buyer and the recipient both get the print link. Checkout is charged in USD only. Buying has its own off switch at `/admin/gift-cards`, off by default, and staff can buy while it is off.
 
 ## PR 3: Spend
 

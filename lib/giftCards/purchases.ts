@@ -7,7 +7,7 @@ import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Tables } from "@/types/supabase";
 import { issueGiftCard } from "./balance";
 import { sendDueGiftCardEmails } from "./deliveries";
-import { formatDay, formatGiftValue, GIFT_CARDS_PATH, purchaseReference, SEND_TIME } from "./options";
+import { formatGiftValue, GIFT_CARDS_PATH, purchaseReference, purchaseSendTime } from "./options";
 import type { GiftCardPurchaseInput } from "./purchaseInput";
 
 type GiftCardPurchaseRow = Tables<"gift_card_purchases">;
@@ -59,7 +59,8 @@ export async function startGiftCardCheckout(input: GiftCardPurchaseInput, origin
       recipient_email: input.recipientEmail,
       sender_name: input.senderName,
       message: input.message,
-      deliver_on: input.deliverOn,
+      deliver_at: input.delivery?.at ?? null,
+      deliver_timezone: input.delivery?.timeZone ?? null,
       test_mode: isStripeTestMode(),
     })
     .select("purchase_number")
@@ -174,7 +175,7 @@ async function issuePurchasedCard(session: Stripe.Checkout.Session, purchase: Gi
     giftCardId: issued.card.id,
     lines: [
       ["Buyer", email],
-      ["Sends", purchase.deliver_on ? `${formatDay(purchase.deliver_on)}, ${SEND_TIME}` : "Now"],
+      ["Sends", purchaseSendTime(purchase) ?? "Now"],
     ],
   });
 }

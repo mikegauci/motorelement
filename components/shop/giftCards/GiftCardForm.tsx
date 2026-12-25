@@ -3,27 +3,34 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import {
-  easternDay,
-  formatDay,
   formatGiftValue,
+  formatSendTime,
   GIFT_CARD_AMOUNTS,
-  MAX_DAYS_AHEAD,
+  lastSendTime,
   MAX_GIFT_CARD_CENTS,
   MAX_MESSAGE_LENGTH,
   MAX_NAME_LENGTH,
   MIN_GIFT_CARD_CENTS,
-  SEND_TIME,
 } from "@/lib/giftCards/options";
 import { GiftCardVisual } from "./GiftCardVisual";
 
-type FieldName = "amount" | "recipientName" | "recipientEmail" | "senderName" | "message" | "deliverOn";
+type FieldName = "amount" | "recipientName" | "recipientEmail" | "senderName" | "message" | "delivery";
 type FieldErrors = Partial<Record<FieldName, string[]>>;
 
+const DEFAULT_SEND_TIME = "09:00";
 const PLACEHOLDER_CODE = "XXXX-XXXX-XXXX-XXXX";
 const labelClass = "font-sub text-sm font-bold uppercase tracking-widest text-white";
 const legendClass = "font-heading text-2xl text-white";
 const choiceClass =
   "flex min-h-12 cursor-pointer items-center justify-center border border-border bg-carbon px-3 text-center font-sub text-lg font-bold text-white transition-colors hover:border-white/40 has-[:checked]:border-ignition has-[:checked]:bg-ignition/15 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-white";
+
+function localDay(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function localTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
 
 function inputClass(invalid: boolean) {
   return `w-full border bg-carbon px-4 py-3 text-base text-white placeholder:text-muted/70 outline-none transition-colors focus:border-ignition md:text-sm ${invalid ? "border-redline" : "border-border"}`;
@@ -33,11 +40,15 @@ function Field({
   label,
   hint,
   error,
+  invalid = Boolean(error),
+  describedBy,
   children,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string;
+  invalid?: boolean;
+  describedBy?: string;
   children: (props: { id: string; "aria-invalid"?: true; "aria-describedby"?: string; className: string }) => ReactNode;
 }) {
   const id = useId();
@@ -49,9 +60,9 @@ function Field({
       </label>
       {children({
         id,
-        "aria-invalid": error ? true : undefined,
-        "aria-describedby": note ? `${id}-note` : undefined,
-        className: inputClass(Boolean(error)),
+        "aria-invalid": invalid ? true : undefined,
+        "aria-describedby": note ? `${id}-note` : describedBy,
+        className: inputClass(invalid),
       })}
       {note && (
         <p id={`${id}-note`} className={`text-sm ${error ? "text-redline" : "text-white/60"}`}>
@@ -70,10 +81,12 @@ export function GiftCardForm() {
   const [senderName, setSenderName] = useState("");
   const [message, setMessage] = useState("");
   const [timing, setTiming] = useState<"now" | "date">("now");
-  const [deliverOn, setDeliverOn] = useState("");
+  const [sendDay, setSendDay] = useState("");
+  const [sendClock, setSendClock] = useState(DEFAULT_SEND_TIME);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const sendNoteId = useId();
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -90,13 +103,15 @@ export function GiftCardForm() {
   }, [fieldErrors]);
 
   const cents = amount === "custom" ? Math.round(Number(customAmount) * 100) || 0 : amount;
+  const sendDate = timing === "date" && sendDay && sendClock ? new Date(`${sendDay}T${sendClock}`) : null;
+  const sendAt = sendDate && !Number.isNaN(sendDate.getTime()) ? sendDate.toISOString() : null;
   const errorFor = (field: FieldName) => fieldErrors[field]?.[0];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    if (timing === "date" && !deliverOn) {
-      setFieldErrors({ deliverOn: ["Pick a date."] });
+    if (timing === "date" && !sendAt) {
+      setFieldErrors({ delivery: ["Pick a date and time."] });
       setError("Check the highlighted fields.");
       return;
     }
@@ -113,7 +128,7 @@ export function GiftCardForm() {
           recipientEmail,
           senderName,
           message,
-          deliverOn: timing === "date" ? deliverOn : null,
+          delivery: sendAt ? { at: sendAt, timeZone: localTimeZone() } : null,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as {
@@ -145,8 +160,8 @@ export function GiftCardForm() {
             code={PLACEHOLDER_CODE}
           />
           <p className="mt-5 text-sm text-white/60">
-            {timing === "date" && deliverOn
-              ? `Emailed on ${formatDay(deliverOn)} at ${SEND_TIME}.`
+            {sendAt
+              ? `Emailed on ${formatSendTime(sendAt, localTimeZone())}.`
               : "Emailed as soon as you pay."}{" "}
             Your receipt has a link to print it too.
           </p>
@@ -285,24 +300,42 @@ export function GiftCardForm() {
                 checked={timing === "date"}
                 onChange={() => setTiming("date")}
               />
-              On a date
+              Schedule it
             </label>
           </div>
           {timing === "date" && (
-            <div className="mt-4 sm:max-w-xs">
-              <Field label="Send date" hint={`Sent at ${SEND_TIME}.`} error={errorFor("deliverOn")}>
-                {(props) => (
-                  <input
-                    {...props}
-                    className={`${props.className} [color-scheme:dark]`}
-                    type="date"
-                    min={easternDay(1)}
-                    max={easternDay(MAX_DAYS_AHEAD)}
-                    value={deliverOn}
-                    onChange={(event) => setDeliverOn(event.target.value)}
-                  />
-                )}
-              </Field>
+            <div className="mt-4">
+              <div className="grid gap-3 min-[360px]:grid-cols-2">
+                <Field label="Date" invalid={Boolean(errorFor("delivery"))} describedBy={sendNoteId}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={`${props.className} min-h-12 [color-scheme:dark]`}
+                      type="date"
+                      min={localDay(new Date())}
+                      max={localDay(lastSendTime())}
+                      value={sendDay}
+                      onChange={(event) => setSendDay(event.target.value)}
+                    />
+                  )}
+                </Field>
+                <Field label="Time" invalid={Boolean(errorFor("delivery"))} describedBy={sendNoteId}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      className={`${props.className} min-h-12 [color-scheme:dark]`}
+                      type="time"
+                      step={900}
+                      value={sendClock}
+                      onChange={(event) => setSendClock(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+              <p id={sendNoteId} className={`mt-2 text-sm ${errorFor("delivery") ? "text-redline" : "text-white/60"}`}>
+                {errorFor("delivery") ??
+                  `In your time zone (${localTimeZone().replace(/_/g, " ")}). It can take up to 15 minutes to send.`}
+              </p>
             </div>
           )}
         </fieldset>
