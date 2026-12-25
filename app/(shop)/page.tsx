@@ -15,6 +15,8 @@ import { getActiveProducts } from "@/lib/supabase/queries/products";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { organizationJsonLd, serializeJsonLd, websiteJsonLd } from "@/lib/seo/structuredData";
 import { getStorefrontDrops } from "@/lib/supabase/queries/drops";
+import { HomeGiftCards } from "@/components/shop/giftCards/GiftCardPromos";
+import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
 
 const HOME_TITLE = "Custom Car T-Shirts & Gifts from Your Photo | Motor Element";
@@ -36,10 +38,11 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function HomePage() {
-  const [builds, { data: products }, { data: drops }] = await Promise.all([
+  const [builds, { data: products }, { data: drops }, giftCards] = await Promise.all([
     getGalleryBuilds(),
     getActiveProducts(),
     getStorefrontDrops(),
+    giftCardsPromoted(),
   ]);
 
   const schema = {
@@ -60,6 +63,7 @@ export default async function HomePage() {
       <HomeProducts products={products ?? []} />
       <LimitedDropsGrid drops={drops ?? []} variant="home" />
       <CarGifts />
+      {giftCards && <HomeGiftCards />}
       <GallerySection builds={builds} />
       <TrustStrip />
       <ReviewsSection rows={3} />

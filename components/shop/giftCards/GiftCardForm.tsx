@@ -141,13 +141,9 @@ export function GiftCardForm() {
             value={cents > 0 ? formatGiftValue(cents) : "$0"}
             recipientName={recipientName.trim() || "Their name"}
             senderName={senderName.trim() || "Your name"}
+            message={message.trim()}
             code={PLACEHOLDER_CODE}
           />
-          {message.trim() && (
-            <p className="mt-5 whitespace-pre-line break-words border-l-2 border-ignition pl-4 text-white/80">
-              {message.trim()}
-            </p>
-          )}
           <p className="mt-5 text-sm text-white/60">
             {timing === "date" && deliverOn
               ? `Emailed on ${formatDay(deliverOn)} at ${SEND_TIME}.`

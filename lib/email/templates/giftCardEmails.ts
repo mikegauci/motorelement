@@ -22,6 +22,7 @@ interface GiftCardEmailDetails {
   printUrl: string
 }
 
+const GIFT_CARD_IMAGE = '/images/gift-card.jpg'
 const MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace"
 
 function multiline(value: string) {
@@ -32,11 +33,7 @@ function cardHtml(details: GiftCardEmailDetails, code: string) {
   const label = 'font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#A3A3A3;'
   const name = 'padding-top:4px;font-size:16px;font-weight:700;color:#FFFFFF;word-break:break-word;'
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0A0A0A" style="width:100%;margin:0 0 24px;background:#0A0A0A;border-radius:10px;overflow:hidden;">
-<tr>
-<td style="padding:18px 24px;font-size:15px;font-weight:800;letter-spacing:0.08em;color:#FFFFFF;">MOTOR ELEMENT</td>
-<td align="right" style="padding:18px 24px;${label}">Gift card</td>
-</tr>
-<tr><td colspan="2" bgcolor="#DC2626" height="4" style="height:4px;line-height:4px;font-size:0;background:#DC2626;">&nbsp;</td></tr>
+<tr><td colspan="2" style="font-size:0;line-height:0;"><img src="${escapeHtml(`${siteUrl()}${GIFT_CARD_IMAGE}`)}" alt="Motor Element gift card" width="536" style="display:block;width:100%;height:auto;border:0;color:#FFFFFF;font-size:18px;line-height:1.6;font-weight:800;" /></td></tr>
 <tr><td colspan="2" style="padding:28px 24px 20px;font-size:52px;line-height:1;font-weight:800;color:#FFFFFF;">${escapeHtml(formatGiftValue(details.amount))}</td></tr>
 <tr>
 <td width="50%" valign="top" style="padding:0 12px 20px 24px;${label}">To<div style="${name}letter-spacing:0;text-transform:none;">${escapeHtml(details.recipientName)}</div></td>

@@ -13,6 +13,7 @@ import {
   SHOP_CATEGORIES,
   categoryHref,
 } from "@/lib/shop/productCategories";
+import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { CUSTOMERS_CORNER_ENABLED } from "@/lib/shop/customersCorner";
 
 const DESIGN_LABEL = "DESIGN YOURS";
@@ -38,7 +39,12 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function ShopMenu({ pathname }: { pathname: string }) {
+function shopLinks(giftCards: boolean) {
+  const links = SHOP_CATEGORIES.map((category) => ({ href: categoryHref(category), label: category.label }));
+  return giftCards ? [...links, { href: GIFT_CARDS_PATH, label: "Gift cards" }] : links;
+}
+
+function ShopMenu({ pathname, giftCards }: { pathname: string; giftCards: boolean }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -115,14 +121,14 @@ function ShopMenu({ pathname }: { pathname: string }) {
               Shop all
             </Link>
           </li>
-          {SHOP_CATEGORIES.map((category) => (
-            <li key={category.slug}>
+          {shopLinks(giftCards).map((link) => (
+            <li key={link.href}>
               <Link
-                href={categoryHref(category)}
+                href={link.href}
                 onClick={closeAfterSelect}
                 className="block px-5 py-2 font-sub text-xs font-bold uppercase tracking-widest text-muted transition-colors hover:bg-white/5 hover:text-white focus-visible:bg-white/10 focus-visible:text-white focus-visible:outline-none"
               >
-                {category.label}
+                {link.label}
               </Link>
             </li>
           ))}
@@ -132,7 +138,7 @@ function ShopMenu({ pathname }: { pathname: string }) {
   );
 }
 
-export function Header() {
+export function Header({ giftCards }: { giftCards: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { totalItems, openCart } = useCart();
   const pathname = usePathname() ?? "";
@@ -152,7 +158,7 @@ export function Header() {
           <Link href={PRIMARY_BUILD_HREF} className={`${designButtonClass} h-10 px-5`}>
             {DESIGN_LABEL}
           </Link>
-          <ShopMenu pathname={pathname} />
+          <ShopMenu pathname={pathname} giftCards={giftCards} />
           {navLinks.map((link) => {
             const active = isActivePath(pathname, link.href);
             return (
@@ -223,14 +229,14 @@ export function Header() {
                 SHOP
               </Link>
               <ul className="mt-3 space-y-3 border-l border-border pl-4">
-                {SHOP_CATEGORIES.map((category) => (
-                  <li key={category.slug}>
+                {shopLinks(giftCards).map((link) => (
+                  <li key={link.href}>
                     <Link
-                      href={categoryHref(category)}
+                      href={link.href}
                       onClick={() => setMobileOpen(false)}
                       className="block font-sub text-xs font-bold uppercase tracking-widest text-muted transition-colors hover:text-white"
                     >
-                      {category.label}
+                      {link.label}
                     </Link>
                   </li>
                 ))}
