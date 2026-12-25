@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["e2e/printifyStub.mjs", "lib/giftCards/balance.ts", "tests/gift-card-purchases.cjs"],
+  "entry": ["e2e/printifyStub.mjs", "tests/gift-card-purchases.cjs", "tests/gift-card-spending.cjs", "tests/gift-card-spending-db.cjs"],
   "ignoreIssues": {
     "types/supabase.ts": ["types"]
   }

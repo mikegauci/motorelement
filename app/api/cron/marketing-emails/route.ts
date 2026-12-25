@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
+import { sweepGiftCardHolds } from "@/lib/giftCards/orderPayments";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { captureServerError } from "@/lib/observability/server";
 
@@ -20,10 +21,19 @@ export async function GET(request: Request) {
     await captureServerError(error, "gift_cards");
   }
 
+  let giftCardHolds: Awaited<ReturnType<typeof sweepGiftCardHolds>> | null = null;
+  try {
+    giftCardHolds = await sweepGiftCardHolds();
+  } catch (error) {
+    console.error("[gift-cards] hold sweep failed:", error);
+    await captureServerError(error, "gift_cards", { step: "sweep" });
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards }));
-    return NextResponse.json({ ok: giftCards !== null, ...result, giftCards }, { status: giftCards ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds }));
+    const ok = giftCards !== null && giftCardHolds !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

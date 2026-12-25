@@ -6,6 +6,10 @@ const RELATIONS = {
     gift_card_emails:
       "(select coalesce(json_agg(e), '[]') from (select COLS from public.gift_card_emails j where j.purchase_id = t.id order by j.created_at desc) e)",
   },
+  orders: {
+    order_items:
+      "(select coalesce(json_agg(e), '[]') from (select COLS from public.order_items j where j.order_id = t.id) e)",
+  },
   gift_cards: {
     customers: "(select row_to_json(e) from (select COLS from public.customers j where j.id = t.customer_id) e)",
     gift_card_purchases:
@@ -14,7 +18,10 @@ const RELATIONS = {
 };
 const OPERATORS = { eq: "=", neq: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", ilike: "ilike" };
 
-const literal = (value) => (value === null ? "null" : `'${String(value).replaceAll("'", "''")}'`);
+const literal = (value) => {
+  if (value === null) return "null";
+  return `'${String(typeof value === "object" ? JSON.stringify(value) : value).replaceAll("'", "''")}'`;
+};
 
 function identifier(name) {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`Unsupported name: ${name}`);
@@ -103,10 +110,11 @@ function statement(method, table, params, body, prefer) {
     const rows = Array.isArray(body) ? body : [body];
     const names = Object.keys(rows[0]).map(identifier).join(",");
     const target = params.get("on_conflict") ?? "id";
+    const key = target.split(",").map(identifier).join(",");
     const conflict = prefer.includes("resolution=ignore-duplicates")
-      ? ` on conflict (${identifier(target)}) do nothing`
+      ? ` on conflict (${key}) do nothing`
       : prefer.includes("resolution=merge-duplicates")
-        ? ` on conflict (${identifier(target)}) do update set ${Object.keys(rows[0]).map((key) => `${key}=excluded.${key}`).join(",")}`
+        ? ` on conflict (${key}) do update set ${Object.keys(rows[0]).map((column) => `${column}=excluded.${column}`).join(",")}`
         : "";
     change = `insert into ${name} as t (${names}) select ${names} from json_populate_recordset(null::${name}, ${literal(JSON.stringify(rows))})${conflict}`;
   } else if (method === "PATCH") {
@@ -119,8 +127,8 @@ function statement(method, table, params, body, prefer) {
 }
 
 function rpc(name, args) {
-  const named = Object.entries(args).map(([key, value]) => `${identifier(key)}=>${literal(value)}`);
-  return `select coalesce(to_json(public.${identifier(name)}(${named.join(",")})), 'null')`;
+  const named = Object.entries(args).map(([key, value]) => `${identifier(key)}=>${literal(Array.isArray(value) ? `{${value.join(",")}}` : value)}`);
+  return `select to_json(r) from public.${identifier(name)}(${named.join(",")}) r`;
 }
 
 function failure(error) {
@@ -134,7 +142,7 @@ async function handleRest(sql, { method, url, headers, body }) {
   const prefer = headers.prefer ?? "";
   try {
     if (target.startsWith("rpc/")) {
-      return { status: 200, body: JSON.parse(await sql(rpc(target.slice(4), body ?? {}))) };
+      return { status: 200, body: JSON.parse((await sql(rpc(target.slice(4), body ?? {}))) || "null") };
     }
     const out = await sql(statement(method, target, searchParams, body, prefer));
     const rows = out ? JSON.parse(out) : null;

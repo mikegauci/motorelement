@@ -17,6 +17,12 @@ const EMAIL_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
   cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
+const DISPUTE_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
+  open: { label: "Open, card frozen", tone: "danger" },
+  won: { label: "Won", tone: "success" },
+  lost: { label: "Lost, card frozen", tone: "danger" },
+};
+
 const columns: Column<Email>[] = [
   {
     key: "kind",
@@ -90,6 +96,13 @@ export function GiftCardPurchaseDetails({
                 <span className="font-mono">{formatCents(purchase.refund_removed)}</span>
               </Row>
             </>
+          )}
+          {purchase.dispute_status && (
+            <Row label="Dispute">
+              <StatusBadge tone={DISPUTE_STATUS[purchase.dispute_status]?.tone ?? "neutral"}>
+                {DISPUTE_STATUS[purchase.dispute_status]?.label ?? purchase.dispute_status}
+              </StatusBadge>
+            </Row>
           )}
           {purchase.test_mode && (
             <Row label="Payment">

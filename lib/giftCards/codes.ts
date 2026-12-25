@@ -57,3 +57,7 @@ export function decryptGiftCardCode(stored: string, codeHash: string) {
 export function signGiftCardLink(purchaseId: string) {
   return createHmac("sha256", deriveKey("link")).update(`print:${purchaseId}`).digest("base64url");
 }
+
+export function signGiftCardWallet(payload: string) {
+  return createHmac("sha256", deriveKey("link")).update(`wallet:${payload}`).digest("base64url");
+}

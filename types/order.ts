@@ -110,6 +110,9 @@ export interface Order {
   shippingMethod: OrderShippingMethod;
   amountShipping: number;
   amountRefunded: number;
+  giftCardAmount: number;
+  giftCardRefunded: number;
+  promotionCodeId: string | null;
   marketingOptIn: boolean;
   createdAt: string;
   customerEmail: string | null;

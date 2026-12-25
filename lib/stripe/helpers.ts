@@ -1,3 +1,4 @@
+import { createOrderCoupon } from "./checkoutCode";
 import { getStripe, Stripe } from "./client";
 import type { PricedLine } from "@/lib/checkout/pricing";
 import {
@@ -154,6 +155,37 @@ function toStripeLineItems(lines: PricedLine[]): LineItem[] {
 }
 
 export const CHECKOUT_EXPIRY_MINUTES = 60;
+export const GIFT_CARD_CHECKOUT_EXPIRY_MINUTES = 31;
+
+interface GiftCardSession {
+  offItems: number;
+  shipping: number;
+  label: string;
+  email: string | null;
+}
+
+async function giftCardParams(
+  orderId: string,
+  shippingMethod: ShippingMethod,
+  giftCard: GiftCardSession
+): Promise<Partial<SessionCreateParams>> {
+  const option = shippingOption(shippingMethod);
+  const rate = option.shipping_rate_data;
+  if (rate && giftCard.shipping !== shippingCents(shippingMethod)) {
+    rate.display_name = `${shippingLabel(shippingMethod)} (gift card applied)`;
+    rate.fixed_amount = { amount: giftCard.shipping, currency: "usd" };
+  }
+  const coupon =
+    giftCard.offItems > 0
+      ? await createOrderCoupon({ orderId, amount: giftCard.offItems, name: giftCard.label })
+      : null;
+  return {
+    adaptive_pricing: { enabled: false },
+    shipping_options: [option],
+    ...(coupon && { discounts: [{ coupon: coupon.id }] }),
+    ...(giftCard.email && { customer_email: giftCard.email }),
+  };
+}
 
 export async function createCheckoutSession({
   orderId,
@@ -166,6 +198,7 @@ export async function createCheckoutSession({
   analyticsId,
   buyer,
   offer,
+  giftCard,
 }: {
   orderId: string;
   lines: PricedLine[];
@@ -177,8 +210,10 @@ export async function createCheckoutSession({
   analyticsId?: string | null;
   buyer?: {id:string; email:string} | null;
   offer?: {email:string; cancelUrl:string; freeShipping?: boolean};
+  giftCard?: GiftCardSession;
 }) {
   const stripe = getStripe();
+  const giftCardOverrides = giftCard && (await giftCardParams(orderId, shippingMethod, giftCard));
 
   return stripe.checkout.sessions.create(
     {
@@ -191,7 +226,7 @@ export async function createCheckoutSession({
       }),
       ...(offer ? { customer_email: offer.email } : promotionCodeId
         ? { discounts: [{ promotion_code: promotionCodeId }] }
-        : { allow_promotion_codes: true }),
+        : giftCard ? {} : { allow_promotion_codes: true }),
       client_reference_id: orderId,
       shipping_address_collection: { allowed_countries: shippingCountries(shippingMethod, lines) },
       shipping_options: [shippingOption(shippingMethod, offer?.freeShipping)],
@@ -209,6 +244,7 @@ export async function createCheckoutSession({
             : { enabled: true, allow_promotion_codes: true },
         },
       }),
+      ...giftCardOverrides,
     },
     {
       idempotencyKey: promotionCodeId

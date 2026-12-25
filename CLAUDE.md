@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run build` — production build
 - `npm run lint` — ESLint via `next lint` (config: `next/core-web-vitals` + `next/typescript`)
 - `npm run knip` — detect unused files / exports / deps (`knip@^6`)
-- `npm run test:gift-cards` — gift card balance, purchase, delivery and refund tests on a disposable local PostgreSQL (starts its own cluster, or uses a local `PGHOST`)
+- `npm run test:gift-cards` — gift card balance, purchase, delivery, spending, refund and dispute tests on a disposable local PostgreSQL (starts its own cluster, or uses a local `PGHOST`)
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
 ## Required environment variables
@@ -74,7 +74,7 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 
 ### Reviews, marketing and Etsy import
 
-- **Scheduled jobs** are in [vercel.json](vercel.json) under `schedules`: `marketing-emails` runs every 15 minutes at `/api/cron/marketing-emails` (it sends due gift card emails first), `supabase-heartbeat` runs daily at `/api/cron/heartbeat`, `order-costs` runs every 6 hours at `/api/cron/order-costs`, and `weekly-summary` runs on Mondays at 07:00 UTC at `/api/cron/weekly-summary`. All need `CRON_SECRET`.
+- **Scheduled jobs** are in [vercel.json](vercel.json) under `schedules`: `marketing-emails` runs every 15 minutes at `/api/cron/marketing-emails` (it sends due gift card emails and releases abandoned gift card holds first), `supabase-heartbeat` runs daily at `/api/cron/heartbeat`, `order-costs` runs every 6 hours at `/api/cron/order-costs`, and `weekly-summary` runs on Mondays at 07:00 UTC at `/api/cron/weekly-summary`. All need `CRON_SECRET`.
 - **Order costs and profit**: `lib/orders/syncCosts.ts` stores the actual Stripe fee, Printify cost and shipping, and Etsy revenue and fees (converted to USD with ECB rates) on `orders`, in US cents. `lib/orders/profit.ts` is the only place that calculates profit. Etsy covers only orders entered in Studio, and cancelled Etsy orders count as zero because they can be entered again.
 - **Shop owner emails**: every paid order (`lib/email/sendNewOrderAlert.ts`) and the weekly summary go to `ADMIN_ALERT_EMAIL`. Without it neither is sent.
 - **Marketing** lives in `lib/marketing/`: `queue.ts` builds and sends the lifecycle emails, `suppression.ts` honours unsubscribes, and `unsubscribeToken.ts` / `reviewToken.ts` sign links with `MARKETING_UNSUBSCRIBE_SECRET` (32+ chars). If that secret is missing, marketing sends pause and an error is captured under `marketing_cron`.
@@ -89,6 +89,12 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 - **Purchases** (`lib/giftCards/purchases.ts`) are in `gift_card_purchases`, not `orders`, so they never reach Printify, profit or marketing. The Stripe session, payment intent and charge carry `giftCardPurchaseId`, and the Stripe webhook branches on it before any order code. `complete_gift_card_purchase` and `refund_gift_card_purchase` are safe to repeat and to run out of order. `test_mode` marks cards bought with a Stripe test key.
 - **Emails** (`lib/giftCards/deliveries.ts`) are queued in `gift_card_emails`, one row per email, with the row id as the Resend idempotency key. They are transactional, so they ignore marketing unsubscribes.
 - **Print links** (`/gift-cards/print?t=`) are signed with `GIFT_CARD_SECRET`. That page shows the code, so it is left out of PostHog and GA4.
+- **Spending switch**: `gift_card_settings.spending_enabled`, off by default and separate from sales. It is checked when a card is added and when checkout starts, never in the webhook, so an open checkout can still be paid after it is turned off.
+- **Spending**: the cart keeps card ids (never codes) in the signed `me_gift_cards` cookie (`lib/giftCards/wallet.ts`). `priceGiftCardOrder` works out the total on the server: bundle or code, then products, then shipping. Stripe gets one coupon, `gift-card-<orderId>`, for the discount plus the gift card share. Without a gift card, checkout is unchanged. The part left to pay is $0 or at least $1.
+- **Holds** (`lib/giftCards/orderPayments.ts`): held when checkout starts, captured by the Stripe webhook, released on expiry or failure, with a sweep in the `marketing-emails` schedule that checks the Stripe session first. A late payment takes the balance again; if it is gone, the order stops at `fulfillment_failed` with an alert.
+- **Order amounts**: `orders.total` includes `gift_card_amount`, which is separate from `amount_discount`. `amount_refunded` covers both shares. Refunds go to the bank card first, then the gift card (`lib/orders/refundState.ts`). Revenue counts the full order, and a gift card sale is never revenue.
+- **Discount codes with a gift card** are checked in `lib/stripe/checkoutCode.ts`. Stripe does not count those uses, so paid orders with `promotion_code_id` are counted and the code is deactivated when used up.
+- **Disputes** (`lib/giftCards/disputes.ts`): a dispute on a gift card purchase freezes the card and emails the owner. Winning unfreezes it. Orders already paid with the card are listed, never cancelled.
 
 ### Car library
 
@@ -105,7 +111,7 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 ## Live mode
 
 - **Production** uses Stripe live keys and `PRINTIFY_DRY_RUN=false`. Paid orders create **on-hold** Printify orders that are approved by hand. **Preview and Development** use Stripe test keys and dry run. Never run a checkout against production.
-- **Stripe webhook**: `/api/webhooks/stripe`, verified with `STRIPE_WEBHOOK_SECRET`. It handles `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `charge.refunded`. Each Stripe account should have one endpoint per environment. A test endpoint pointed at production makes test checkouts create real Printify orders.
+- **Stripe webhook**: `/api/webhooks/stripe`, verified with `STRIPE_WEBHOOK_SECRET`. It handles `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`. Each Stripe account should have one endpoint per environment. A test endpoint pointed at production makes test checkouts create real Printify orders.
 - **Printify webhook**: `/api/webhooks/printify`, verified with `PRINTIFY_WEBHOOK_SECRET`.
 - **Site URL**: canonical, sitemap, robots, Open Graph and email links use `siteUrl()` in [lib/email/layout.ts](lib/email/layout.ts). It reads `SITE_URL`, then `NEXT_PUBLIC_SITE_URL`, then `VERCEL_PROJECT_PRODUCTION_URL`. Never hardcode a host such as `motorelement.vercel.app`.
 - **Domain**: motorelement.com is served by Vercel. The old Shopify URLs (`/pages/*`, `/policies/*`, `/collections/*`, `/products/*`, `/blogs/*`) are 301 redirects in [next.config.mjs](next.config.mjs), so keep them when editing routes.

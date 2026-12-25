@@ -229,6 +229,18 @@ export default async function OrderConfirmationPage({
             <span className="text-white">TOTAL</span>
             <span className="text-white">{formatPrice(order.total - order.amountDiscount)}</span>
           </div>
+          {order.giftCardAmount > 0 && (
+            <>
+              <div className="mt-3 flex justify-between font-body text-sm text-muted">
+                <span>Paid with gift card</span>
+                <span>{formatPrice(order.giftCardAmount)}</span>
+              </div>
+              <div className="mt-2 flex justify-between font-body text-sm text-muted">
+                <span>Paid by card</span>
+                <span>{formatPrice(order.total - order.amountDiscount - order.giftCardAmount)}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 

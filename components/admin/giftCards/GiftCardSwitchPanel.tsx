@@ -1,0 +1,121 @@
+"use client";
+
+import { useActionState, useCallback, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
+import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
+import { Modal } from "@/components/admin/ui/Modal";
+import { StatusBadge } from "@/components/admin/ui/StatusBadge";
+import { buttonClass } from "@/components/admin/ui/classes";
+import { useFormResult } from "@/components/admin/ui/useFormResult";
+import { formatDateTime } from "@/components/admin/orders/format";
+import type { FormState } from "@/lib/admin/action";
+import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
+import type { GiftCardSwitch } from "@/lib/giftCards/sales";
+
+const SWITCHES = {
+  sales: {
+    title: "Gift card sales",
+    action: setGiftCardSalesAction,
+    path: GIFT_CARDS_PATH,
+    link: "View page",
+    on: "Customers can buy gift cards.",
+    off: "Only signed-in staff can see the page. A purchase there takes a real payment on the live site.",
+    turnOff:
+      "The page and its links disappear for customers. A checkout already open can still be paid, and scheduled cards still go out.",
+    turnOn: "Customers will be able to buy gift cards straight away.",
+  },
+  spending: {
+    title: "Gift card spending",
+    action: setGiftCardSpendingAction,
+    path: "/cart",
+    link: "View cart",
+    on: "Customers can pay with gift cards and store credit in the cart.",
+    off: "Only signed-in staff see the gift card field in the cart. An order there is a real order on the live site.",
+    turnOff:
+      "The gift card field disappears for customers. Checkouts already open can still be paid, and balances stay safe.",
+    turnOn: "Customers will be able to pay with gift cards and store credit straight away.",
+  },
+} as const;
+
+function SwitchForm({
+  name,
+  enabled,
+  onDone,
+}: {
+  name: keyof typeof SWITCHES;
+  enabled: boolean;
+  onDone: () => void;
+}) {
+  const [state, formAction] = useActionState<FormState, FormData>(SWITCHES[name].action, null);
+  useFormResult(state, onDone);
+
+  return (
+    <form action={formAction} className="flex flex-col gap-4">
+      <input type="hidden" name="enabled" value={String(!enabled)} />
+      <FormMessage state={state} />
+      <div className="flex justify-end">
+        <SubmitButton variant={enabled ? "danger" : "primary"}>{enabled ? "Turn off" : "Turn on"}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+export function GiftCardSwitchPanel({
+  name,
+  setting,
+  spendingEnabled = true,
+}: {
+  name: keyof typeof SWITCHES;
+  setting: GiftCardSwitch;
+  spendingEnabled?: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const done = useCallback(() => {
+    setOpen(false);
+    router.refresh();
+  }, [router]);
+  const copy = SWITCHES[name];
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 border border-border bg-obsidian p-4">
+      <div className="min-w-0 font-body text-sm text-muted">
+        <p className="flex flex-wrap items-center gap-2 text-white">
+          {copy.title}
+          <StatusBadge tone={setting.enabled ? "success" : "neutral"}>{setting.enabled ? "On" : "Off"}</StatusBadge>
+        </p>
+        <p className="mt-1">
+          {setting.enabled ? copy.on : copy.off}
+          {setting.updatedBy && ` Changed by ${setting.updatedBy}, ${formatDateTime(setting.updatedAt)}.`}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link href={copy.path} target="_blank" className={buttonClass.secondary}>
+          {copy.link}
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={setting.enabled ? buttonClass.danger : buttonClass.primary}
+        >
+          {setting.enabled ? "Turn off" : "Turn on"}
+        </button>
+      </div>
+      <Modal
+        open={open}
+        onClose={close}
+        title={`${setting.enabled ? "Turn off" : "Turn on"} ${name}`}
+        description={
+          setting.enabled
+            ? copy.turnOff
+            : `${copy.turnOn}${spendingEnabled ? "" : " Spending is still off, so turn that on first or they can't use them."}`
+        }
+      >
+        <SwitchForm name={name} enabled={setting.enabled} onDone={done} />
+      </Modal>
+    </div>
+  );
+}

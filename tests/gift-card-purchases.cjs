@@ -182,7 +182,7 @@ test("sales start off, and nobody can buy until they are turned on", async () =>
   assert.equal(sessions.size, before);
 
   await sales.setGiftCardSales(true, "staff@example.com");
-  const setting = await sales.getGiftCardSales();
+  const setting = (await sales.getGiftCardSwitches()).sales;
   assert.deepEqual([setting.enabled, setting.updatedBy], [true, "staff@example.com"]);
   assert.equal(await sales.giftCardAccess(), "open");
   process.env.VERCEL_ENV = "preview";
@@ -386,9 +386,9 @@ test("part refunds take the same amount off, even when events arrive out of orde
 
 test("refunding a card that was partly spent alerts the owner", async () => {
   const { session, purchase } = await buy();
-  const spent = await balance.holdGiftCard({ key: randomUUID(), cardId: purchase.gift_card_id, amount: 2000 });
-  await balance.captureGiftCardHold(spent.id);
-  await balance.holdGiftCard({ key: randomUUID(), cardId: purchase.gift_card_id, amount: 500 });
+  const hold = (amount) => sql(`select (public.hold_gift_card('${randomUUID()}','${purchase.gift_card_id}',${amount})).id`);
+  await sql(`select public.capture_gift_card_hold('${await hold(2000)}')`);
+  await hold(500);
   await refund(session, 5000);
   const card = await cardRow(purchase.gift_card_id);
   assert.deepEqual([card.balance, card.held, card.status], [500, 500, "disabled"]);

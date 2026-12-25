@@ -45,6 +45,9 @@ function toOrder(row: OrderRow): Order {
     shippingMethod: row.shipping_method === "express" ? "express" : "standard",
     amountShipping: row.amount_shipping ?? 0,
     amountRefunded: row.amount_refunded ?? 0,
+    giftCardAmount: row.gift_card_amount ?? 0,
+    giftCardRefunded: row.gift_card_refunded ?? 0,
+    promotionCodeId: row.promotion_code_id,
     marketingOptIn: row.marketing_opt_in ?? false,
     createdAt: row.created_at,
     customerEmail: row.customer_email,
@@ -409,6 +412,7 @@ export async function createPendingOrder(order: {
   offer?: { parentId: string; stage: NonNullable<Order["offerStage"]> };
   offerTerms?: Order["offerTerms"];
   marketingOptIn?: boolean;
+  customerEmail?: string | null;
   shippingMethod: OrderShippingMethod;
   amountShipping: number;
   items: PendingOrderItemInput[];
@@ -424,6 +428,7 @@ export async function createPendingOrder(order: {
       ...(order.offer && { offer_parent_id: order.offer.parentId, offer_stage: order.offer.stage }),
       ...(order.offerTerms && { offer_terms: order.offerTerms }),
       marketing_opt_in: order.marketingOptIn ?? false,
+      ...(order.customerEmail && { customer_email: order.customerEmail }),
       shipping_method: order.shippingMethod,
       amount_shipping: order.amountShipping,
     })

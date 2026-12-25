@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { captureServerError } from "@/lib/observability/server";
-import { getStripe, type Stripe } from "@/lib/stripe/client";
+import { getStripe, isStripeTestMode, type Stripe } from "@/lib/stripe/client";
 import { upsertCustomerByEmail } from "@/lib/supabase/queries/customers";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Tables } from "@/types/supabase";
@@ -60,7 +60,7 @@ export async function startGiftCardCheckout(input: GiftCardPurchaseInput, origin
       sender_name: input.senderName,
       message: input.message,
       deliver_on: input.deliverOn,
-      test_mode: !/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? ""),
+      test_mode: isStripeTestMode(),
     })
     .select("purchase_number")
     .single();

@@ -8,7 +8,9 @@ import type { OrderEmailType } from "@/lib/email/templates/orderEmails";
 import { fulfillOrder } from "@/lib/orders/fulfillOrder";
 import { isPrintifyDryRun } from "@/lib/printify/client";
 import { cancelPrintifyOrder, isPrintifyCancellable } from "@/lib/printify/helpers";
-import { createOrderRefund, getPaymentRefundState } from "@/lib/stripe/refunds";
+import { recordOrderCardRefund, refundOrderGiftCards } from "@/lib/giftCards/orderPayments";
+import { getOrderRefundState, splitRefund, type OrderRefundState } from "@/lib/orders/refundState";
+import { createOrderRefund } from "@/lib/stripe/refunds";
 import { EXPRESS_SHIPPING_COUNTRY } from "@/lib/shop/shipping";
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
 import { isWallArt, wallArtBlockedCountries } from "@/lib/shop/wallArt";
@@ -60,7 +62,7 @@ export function canCancelOrder(order: Order): boolean {
 export function canRefundOrder(order: Order): boolean {
   return (
     order.channel === "web" &&
-    !!order.stripePaymentId &&
+    (!!order.stripePaymentId || order.giftCardAmount > 0) &&
     REFUNDABLE_STATUSES.includes(order.status)
   );
 }
@@ -273,6 +275,49 @@ export async function retryFulfillment(
   }
 }
 
+async function issueRefund(input: {
+  order: Order;
+  state: OrderRefundState;
+  amount: number;
+  reason: string;
+  admin: Admin;
+  key: string;
+}): Promise<{ refundId: string | null; card: number; giftCard: number }> {
+  const { order, state, amount, reason, admin, key } = input;
+  const { card, giftCard } = splitRefund(state, amount);
+  if (giftCard > 0) {
+    await refundOrderGiftCards({
+      key: `${key}/${state.giftCardRefunded}/gift-card`,
+      orderId: order.id,
+      amount: giftCard,
+      actor: admin.email,
+      reason,
+    });
+  }
+  if (card === 0) return { refundId: null, card, giftCard };
+  try {
+    const refund = await createOrderRefund({
+      paymentIntentId: order.stripePaymentId,
+      amount: card,
+      orderId: order.id,
+      reason,
+      adminEmail: admin.email,
+      idempotencyKey: key,
+    });
+    if (order.giftCardAmount > 0) await recordOrderCardRefund(order.id, state.cardRefunded + card);
+    else await recordOrderAmountRefunded(order.id, state.cardRefunded + card);
+    return { refundId: refund.id, card, giftCard };
+  } catch (err) {
+    if (giftCard === 0) throw err;
+    throw new Error(`${errorMessage(err)} (${money(giftCard)} was already returned to the gift card)`);
+  }
+}
+
+function refundSplit(order: Order, refund: { card: number; giftCard: number }) {
+  if (order.giftCardAmount === 0) return "";
+  return ` (${money(refund.card)} to the bank card, ${money(refund.giftCard)} to the gift card)`;
+}
+
 export async function refundOrder(
   input: { orderId: string; amount: number; reason: string; cancelPrintify: boolean },
   admin: Admin
@@ -281,7 +326,7 @@ export async function refundOrder(
   if (!order) return fail("Order not found.");
   if (!canRefundOrder(order)) return fail("This order can't be refunded here.");
 
-  const state = await getPaymentRefundState(order.stripePaymentId);
+  const state = await getOrderRefundState(order);
   const remaining = state.amount - state.amountRefunded;
   if (remaining <= 0) return fail("This payment is already fully refunded.");
   if (input.amount > remaining) {
@@ -299,17 +344,16 @@ export async function refundOrder(
     if (!cancelled.ok) return cancelled;
   }
 
-  let refundId: string;
+  let refund: Awaited<ReturnType<typeof issueRefund>>;
   try {
-    const refund = await createOrderRefund({
-      paymentIntentId: order.stripePaymentId,
+    refund = await issueRefund({
+      order,
+      state,
       amount: input.amount,
-      orderId: order.id,
       reason: input.reason,
-      adminEmail: admin.email,
-      idempotencyKey: `admin-refund/${order.id}/${state.amountRefunded}/${input.amount}`,
+      admin,
+      key: `admin-refund/${order.id}/${state.cardRefunded}/${input.amount}`,
     });
-    refundId = refund.id;
   } catch (err) {
     const message = errorMessage(err);
     await addOrderEvent({
@@ -318,21 +362,21 @@ export async function refundOrder(
       message: message.slice(0, 2000),
       data: { admin: admin.email, amount: input.amount },
     });
-    return fail(`Stripe refund failed: ${message.slice(0, 200)}`);
+    return fail(`Refund failed: ${message.slice(0, 200)}`);
   }
 
   const totalRefunded = state.amountRefunded + input.amount;
   const full = totalRefunded >= state.amount;
-  await recordOrderAmountRefunded(order.id, totalRefunded);
 
   await addOrderEvent({
     orderId: order.id,
     type: "refund_issued",
-    message: `${full ? "Full" : "Partial"} refund of ${money(input.amount)} issued (${money(totalRefunded)} of ${money(state.amount)} refunded)${input.reason ? `: ${input.reason}` : ""}`,
+    message: `${full ? "Full" : "Partial"} refund of ${money(input.amount)} issued${refundSplit(order, refund)} (${money(totalRefunded)} of ${money(state.amount)} refunded)${input.reason ? `: ${input.reason}` : ""}`,
     data: {
       admin: admin.email,
-      refundId,
+      refundId: refund.refundId,
       amount: input.amount,
+      ...(refund.giftCard > 0 && { giftCard: refund.giftCard }),
       totalRefunded,
       chargeAmount: state.amount,
       reason: input.reason,
@@ -364,24 +408,23 @@ export async function cancelOrder(
   let refundedNow = 0;
   let totalRefunded = 0;
   let refundId: string | null = null;
-  if (order.channel === "web" && order.stripePaymentId) {
+  if (order.channel === "web" && (order.stripePaymentId || order.giftCardAmount > 0)) {
     try {
-      const state = await getPaymentRefundState(order.stripePaymentId);
+      const state = await getOrderRefundState(order);
       const remaining = state.amount - state.amountRefunded;
       totalRefunded = state.amountRefunded;
       if (remaining > 0) {
-        const refund = await createOrderRefund({
-          paymentIntentId: order.stripePaymentId,
+        const refund = await issueRefund({
+          order,
+          state,
           amount: remaining,
-          orderId: order.id,
           reason: input.reason || "Order cancelled",
-          adminEmail: admin.email,
-          idempotencyKey: `admin-cancel/${order.id}/${state.amountRefunded}`,
+          admin,
+          key: `admin-cancel/${order.id}/${state.cardRefunded}`,
         });
-        refundId = refund.id;
+        refundId = refund.refundId;
         refundedNow = remaining;
         totalRefunded = state.amount;
-        await recordOrderAmountRefunded(order.id, totalRefunded);
       }
     } catch (err) {
       const message = errorMessage(err);
@@ -392,7 +435,7 @@ export async function cancelOrder(
         data: { admin: admin.email, context: "cancel" },
       });
       return fail(
-        `Stripe refund failed, order not cancelled${order.printifyOrderId ? " (the Printify order was already cancelled)" : ""}: ${message.slice(0, 200)}`
+        `Refund failed, order not cancelled${order.printifyOrderId ? " (the Printify order was already cancelled)" : ""}: ${message.slice(0, 200)}`
       );
     }
   }
@@ -428,8 +471,8 @@ export async function resendOrderEmail(
 
   let refundAmount: number | null = null;
   if (type === "order_refunded") {
-    if (!order.stripePaymentId) return fail("No Stripe payment on this order.");
-    refundAmount = (await getPaymentRefundState(order.stripePaymentId)).amountRefunded;
+    if (!order.stripePaymentId && order.giftCardAmount === 0) return fail("No payment on this order.");
+    refundAmount = (await getOrderRefundState(order)).amountRefunded;
   }
 
   await addOrderEvent({
