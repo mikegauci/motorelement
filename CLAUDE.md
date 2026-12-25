@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run build` — production build
 - `npm run lint` — ESLint via `next lint` (config: `next/core-web-vitals` + `next/typescript`)
 - `npm run knip` — detect unused files / exports / deps (`knip@^6`)
+- `npm run test:gift-cards` — balance function tests on a disposable local PostgreSQL (starts its own cluster, or uses a local `PGHOST`)
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
 ## Required environment variables
@@ -23,7 +24,7 @@ Required:
 - **Resend**: `RESEND_API_KEY`
 - **Schedules / marketing**: `CRON_SECRET`, `MARKETING_UNSUBSCRIBE_SECRET` (32+ chars)
 
-Optional: `PRINTIFY_DRY_RUN`, `PRINTIFY_WEBHOOK_SECRET`, `PRINTIFY_ETSY_SHOP_ID`, `PRINTIFY_API_BASE_URL`, `RESEND_SIGNUP_SEGMENT_ID`, `DESIGNER_EMAIL`, `ADMIN_ALERT_EMAIL`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `CONTACT_EMAIL`, `IP_HASH_SALT`, `MARKETING_POSTAL_ADDRESS`, `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, `ETSY_API_KEY`, `ETSY_SHARED_SECRET`, `ETSY_SHOP_ID`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_API_HOST`.
+Optional: `PRINTIFY_DRY_RUN`, `PRINTIFY_WEBHOOK_SECRET`, `PRINTIFY_ETSY_SHOP_ID`, `PRINTIFY_API_BASE_URL`, `RESEND_SIGNUP_SEGMENT_ID`, `DESIGNER_EMAIL`, `ADMIN_ALERT_EMAIL`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `CONTACT_EMAIL`, `IP_HASH_SALT`, `GIFT_CARD_SECRET` (32+ chars, needed to issue or read gift card codes), `MARKETING_POSTAL_ADDRESS`, `SITE_URL`, `NEXT_PUBLIC_SITE_URL`, `ETSY_API_KEY`, `ETSY_SHARED_SECRET`, `ETSY_SHOP_ID`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_API_HOST`.
 
 ## Observability
 
@@ -78,6 +79,10 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 - **Marketing** lives in `lib/marketing/`: `queue.ts` builds and sends the lifecycle emails, `suppression.ts` honours unsubscribes, and `unsubscribeToken.ts` / `reviewToken.ts` sign links with `MARKETING_UNSUBSCRIBE_SECRET` (32+ chars). If that secret is missing, marketing sends pause and an error is captured under `marketing_cron`.
 - **Reviews** live in `lib/reviews/` and the `/review` page. Customers review from a signed `?t=` link (`app/api/reviews`), can attach photos (`app/api/reviews/[id]/photo`), and `reviewReward.ts` issues a promotion code as the reward.
 - **Etsy import** is in `lib/etsy/` (`reviews.ts`, `reviewPhotos.ts`, `orders.ts`) with the admin routes in `app/api/admin/etsy/*` (connect, OAuth callback, orders). An admin connects the shop and runs the import. It stays inactive until `ETSY_API_KEY` and `ETSY_SHARED_SECRET` are set.
+
+### Gift cards and store credit
+
+`gift_cards`, `gift_card_holds` and the append-only `gift_card_entries` ledger hold balances in US cents. Even the service role can only read them: every change goes through the database functions wrapped in `lib/giftCards/balance.ts`, which lock the card and take an idempotency key. `balance` includes `held`, so use `availableBalance`. Codes (`lib/giftCards/codes.ts`) are stored as an HMAC for lookup plus an encrypted copy, both keyed by `GIFT_CARD_SECRET`; never log a code or put one in a URL. Staff manage cards at `/admin/gift-cards`. The plan is in [docs/gifts-and-loyalty-plan.md](docs/gifts-and-loyalty-plan.md).
 
 ### Car library
 

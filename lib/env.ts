@@ -75,6 +75,7 @@ function problems(source: NodeJS.ProcessEnv): string[] {
     found.push("Configure both Turnstile keys together");
   }
   if (env.ARTWORK_SIGNING_KEY && env.ARTWORK_SIGNING_KEY.length < 32) found.push("ARTWORK_SIGNING_KEY needs at least 32 characters");
+  if (env.GIFT_CARD_SECRET && env.GIFT_CARD_SECRET.trim().length < 32) found.push("GIFT_CARD_SECRET needs at least 32 characters");
   const liveStripe = /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY?.trim() ?? "");
   if (liveStripe && source.VERCEL_ENV !== "production") {
     found.push("STRIPE_SECRET_KEY is a live key outside Vercel production");

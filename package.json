@@ -12,7 +12,8 @@
     "email:preview": "jiti scripts/email-preview.ts",
     "check:backgrounds": "jiti scripts/check-background-suggestions.ts",
     "test:smoke": "playwright test",
-    "test:security": "node --test tests/security.cjs tests/admin.cjs"
+    "test:security": "node --test tests/security.cjs tests/admin.cjs",
+    "test:gift-cards": "node --test tests/gift-cards.cjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

@@ -15,6 +15,16 @@ type Handler<S extends z.ZodType, T> = (
   context: { user: User }
 ) => Promise<ActionResult<T>>;
 
+const RECENT_CHECK = new Set([
+  "refundOrder",
+  "cancelOrder",
+  "anonymiseCustomer",
+  "issueGiftCard",
+  "adjustGiftCard",
+  "setGiftCardDisabled",
+  "revealGiftCardCode",
+]);
+
 async function run<S extends z.ZodType, T>(
   name: string,
   schema: S,
@@ -27,7 +37,7 @@ async function run<S extends z.ZodType, T>(
   }
 
   const { user } = session;
-  if (["refundOrder", "cancelOrder", "anonymiseCustomer"].includes(name) && !session.recent) {
+  if (RECENT_CHECK.has(name) && !session.recent) {
     return { ok: false, error: "Enter a new authenticator code to continue.", reverify: true };
   }
   const parsed = await schema.safeParseAsync(raw);
