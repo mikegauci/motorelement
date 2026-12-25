@@ -57,13 +57,9 @@ export default async function PrintGiftCardPage({
         value={formatGiftValue(purchase.amount - purchase.amount_refunded)}
         recipientName={purchase.recipient_name}
         senderName={purchase.sender_name}
+        message={purchase.message}
         code={code}
       />
-      {purchase.message && (
-        <p className="ph-no-capture mt-6 whitespace-pre-line break-words border-l-2 border-ignition pl-4 text-white/80 print:text-black">
-          {purchase.message}
-        </p>
-      )}
       <ol className="mt-6 list-decimal space-y-1 pl-5 text-sm text-white/80 print:text-black">
         <li>Go to {site} and design something with a photo of your car.</li>
         <li>Enter the code at checkout.</li>

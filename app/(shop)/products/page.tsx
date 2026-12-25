@@ -8,6 +8,7 @@ import { getActiveProducts } from "@/lib/supabase/queries/products";
 import { getDropProductIds, getStorefrontDrops } from "@/lib/supabase/queries/drops";
 import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
 import { ProductCatalog } from "@/components/shop/product/ProductCatalog";
+import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { FaqAccordion } from "@/components/shop/FaqAccordion";
 
 export const metadata: Metadata = pageMetadata({
@@ -41,10 +42,11 @@ const questions = [
 ];
 
 export default async function ProductsPage() {
-  const [{ data: allProducts }, { data: drops }, { data: dropIds }] = await Promise.all([
+  const [{ data: allProducts }, { data: drops }, { data: dropIds }, giftCards] = await Promise.all([
     getActiveProducts(),
     getStorefrontDrops(),
     getDropProductIds(),
+    giftCardsPromoted(),
   ]);
   const products = allProducts?.filter((product) => !dropIds?.has(product.id)) ?? [];
   const list = {
@@ -72,7 +74,7 @@ export default async function ProductsPage() {
       {products.length ? (
         <>
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(list) }} />
-          <ProductCatalog products={products} />
+          <ProductCatalog products={products} giftCards={giftCards} />
         </>
       ) : (
         <p className="mt-8 text-sm text-muted">No custom products available yet. Check back soon.</p>

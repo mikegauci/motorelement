@@ -15,6 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description:
       "Send a Motor Element gift card by email, now or on a date you choose. From $10 to $250, and it never expires.",
     path: GIFT_CARDS_PATH,
+    image: { url: "/images/gift-card.jpg", width: 1200, height: 750, alt: "Motor Element gift card with a red bow" },
   });
   return (await giftCardAccess()) === "open" ? metadata : { ...metadata, robots: { index: false, follow: false } };
 }

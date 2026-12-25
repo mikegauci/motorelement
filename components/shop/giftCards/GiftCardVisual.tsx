@@ -1,39 +1,44 @@
+import { GiftCardFace } from "./GiftCardFace";
+
 export function GiftCardVisual({
   value,
   recipientName,
   senderName,
+  message,
   code,
 }: {
   value: string;
   recipientName: string;
   senderName: string;
+  message?: string | null;
   code: string;
 }) {
-  const label = "font-sub text-label font-bold uppercase text-white/60";
+  const label = "font-sub text-label font-bold uppercase text-white/60 print:text-black/60";
 
   return (
-    <div className="ph-no-capture w-full overflow-hidden rounded-xl border border-border bg-void text-white [print-color-adjust:exact]">
-      <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-7">
-        <span className="font-heading text-xl tracking-wide">Motor Element</span>
-        <span className={label}>Gift card</span>
-      </div>
-      <div className="h-1.5 bg-ignition" />
-      <div className="px-5 pb-5 pt-7 sm:px-7 sm:pb-6">
-        <p className="font-heading text-6xl leading-none sm:text-7xl">{value}</p>
-        <div className="mt-7 grid grid-cols-2 gap-4">
+    <div className="ph-no-capture w-full">
+      <GiftCardFace value={value} />
+      <div className="mt-4 rounded-xl border border-border bg-obsidian p-5 print:border-black/20 print:bg-white print:text-black sm:p-6">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
           <div className="min-w-0">
-            <p className={label}>To</p>
-            <p className="mt-1.5 break-words font-body text-base font-semibold">{recipientName}</p>
+            <dt className={label}>To</dt>
+            <dd className="mt-1.5 break-words font-semibold">{recipientName}</dd>
           </div>
           <div className="min-w-0">
-            <p className={label}>From</p>
-            <p className="mt-1.5 break-words font-body text-base font-semibold">{senderName}</p>
+            <dt className={label}>From</dt>
+            <dd className="mt-1.5 break-words font-semibold">{senderName}</dd>
           </div>
-        </div>
-      </div>
-      <div className="border-t border-border px-5 py-4 sm:px-7">
-        <p className={label}>Code</p>
-        <p className="mt-1.5 whitespace-nowrap font-mono text-[15px] font-bold sm:text-lg">{code}</p>
+          {message && (
+            <div className="col-span-2 min-w-0">
+              <dt className={label}>Message</dt>
+              <dd className="mt-1.5 whitespace-pre-line break-words text-white/80 print:text-black">{message}</dd>
+            </div>
+          )}
+          <div className="col-span-2 border-t border-border pt-5 print:border-black/20">
+            <dt className={label}>Code</dt>
+            <dd className="mt-1.5 whitespace-nowrap font-mono text-[15px] font-bold sm:text-lg">{code}</dd>
+          </div>
+        </dl>
       </div>
     </div>
   );

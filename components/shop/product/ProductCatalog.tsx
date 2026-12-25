@@ -1,10 +1,11 @@
 import { SHOP_CATEGORIES } from "@/lib/shop/productCategories";
 import type { Product } from "@/types/product";
+import { GiftCardTile } from "@/components/shop/giftCards/GiftCardPromos";
 import { ProductCard } from "./ProductCard";
 
-export function ProductCatalog({ products }: { products: Product[] }) {
+export function ProductCatalog({ products, giftCards }: { products: Product[]; giftCards: boolean }) {
   // Start with pairs so the remaining products fill complete rows of three.
-  const pairedCount = [0, 4, 2][products.length % 3];
+  const pairedCount = [0, 4, 2][(products.length + Number(giftCards)) % 3];
   const anchors = new Map(
     SHOP_CATEGORIES.map(({ type, slug }) => [
       products.find((product) => product.type === type)?.id,
@@ -27,6 +28,9 @@ export function ProductCatalog({ products }: { products: Product[] }) {
           />
         );
       })}
+      {giftCards && (
+        <GiftCardTile className={products.length < pairedCount ? "sm:col-span-3" : "sm:col-span-2"} />
+      )}
     </div>
   );
 }
