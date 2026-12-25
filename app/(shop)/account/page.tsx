@@ -1,4 +1,5 @@
 import { HistoricalOrders } from "@/components/orders/HistoricalOrders";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,6 +8,7 @@ import {
   CustomerOrderDetails,
   OrderStatusBadge,
 } from "@/components/shop/orders/CustomerOrderDetails";
+import { AccountReferrals } from "@/components/shop/referrals/AccountReferrals";
 import { toCustomerOrderViews } from "@/lib/orders/customerOrderView";
 import { getCustomerOrdersByEmail } from "@/lib/supabase/queries/orders";
 import { createClient } from "@/lib/supabase/server";
@@ -52,6 +54,10 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
         </p>
         <p className="mt-1 font-body text-sm text-white">{email}</p>
       </div>
+
+      <Suspense fallback={null}>
+        <AccountReferrals email={email} />
+      </Suspense>
 
       <div className="mt-12">
         <h2 className="font-heading text-2xl text-white">ORDER HISTORY</h2>

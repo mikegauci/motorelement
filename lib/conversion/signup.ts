@@ -7,6 +7,7 @@ import {
   upsertCustomerByEmail,
 } from "@/lib/supabase/queries/customers";
 import { liftMarketingSuppression } from "@/lib/marketing/suppression";
+import { resendReferralOffer } from "@/lib/referrals/offers";
 
 const STALE_PENDING_MS = 10 * 60 * 1000;
 
@@ -90,7 +91,7 @@ async function updateSignup(id: string, values: Record<string, string | null>) {
   if (error) console.error("[first-order] signup update failed", id, error.message);
 }
 
-async function recordMarketingConsent(email: string, signupId: string) {
+async function recordMarketingConsent(email: string, signupId: string | null) {
   const { data: customer, error } = await upsertCustomerByEmail({ email, name: null });
   if (error || !customer) {
     console.error("[first-order] customer upsert failed", error);
@@ -125,6 +126,15 @@ export async function processFirstOrderSignup(
       .from("first_order_signups")
       .upsert({ email, ip_hash: ipHash, status: "ineligible" }, { onConflict: "email", ignoreDuplicates: true });
     return "customer";
+  }
+
+  const referralOffer = await resendReferralOffer(email);
+  if (referralOffer) {
+    await addSignupContact(email).catch((error) =>
+      console.error("[first-order] resend contact failed", errorMessage(error))
+    );
+    await recordMarketingConsent(email, null);
+    return referralOffer === "failed" ? "failed" : "sent";
   }
 
   const claim = await claimSignup(email, ipHash);

@@ -6,6 +6,11 @@ const RELATIONS = {
     gift_card_emails:
       "(select coalesce(json_agg(e), '[]') from (select COLS from public.gift_card_emails j where j.purchase_id = t.id order by j.created_at desc) e)",
   },
+  referrals: {
+    referral_links: "(select row_to_json(e) from (select COLS from public.referral_links j where j.id = t.link_id) e)",
+    orders: "(select row_to_json(e) from (select COLS from public.orders j where j.id = t.order_id) e)",
+    gift_cards: "(select row_to_json(e) from (select COLS from public.gift_cards j where j.id = t.gift_card_id) e)",
+  },
   orders: {
     order_items:
       "(select coalesce(json_agg(e), '[]') from (select COLS from public.order_items j where j.order_id = t.id) e)",
@@ -16,6 +21,7 @@ const RELATIONS = {
       "(select row_to_json(e) from (select COLS from public.gift_card_purchases j where j.gift_card_id = t.id) e)",
   },
 };
+const LIST_FUNCTIONS = ["referral_orders_to_settle"];
 const OPERATORS = { eq: "=", neq: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", ilike: "ilike" };
 
 const literal = (value) => {
@@ -128,7 +134,8 @@ function statement(method, table, params, body, prefer) {
 
 function rpc(name, args) {
   const named = Object.entries(args).map(([key, value]) => `${identifier(key)}=>${literal(Array.isArray(value) ? `{${value.join(",")}}` : value)}`);
-  return `select to_json(r) from public.${identifier(name)}(${named.join(",")}) r`;
+  const output = LIST_FUNCTIONS.includes(name) ? "coalesce(json_agg(r), '[]')" : "to_json(r)";
+  return `select ${output} from public.${identifier(name)}(${named.join(",")}) r`;
 }
 
 function failure(error) {

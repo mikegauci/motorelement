@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { bundleSavingsCents, orderTotal, withoutBundlePricing, type PricedLine } from "@/lib/checkout/pricing";
 import { SAVED_CODE_COOKIE, normalizeSavedCode } from "@/lib/conversion/savedCode";
 import { hasPaidWebOrder } from "@/lib/conversion/signup";
+import { referralCodeProblem } from "@/lib/referrals/offers";
 import { shippingCents, type ShippingMethod } from "@/lib/shop/shipping";
 import { findCheckoutPromotion, promotionDiscount, type CheckoutPromotion } from "@/lib/stripe/checkoutCode";
 import { isStripeTestMode } from "@/lib/stripe/client";
@@ -50,13 +51,8 @@ async function ownHolds(orderId: string | undefined): Promise<OwnHolds> {
 export async function cardProblem(card: GiftCardRow, available: number): Promise<string | null> {
   if (card.status !== "active") return "This card is no longer active. Contact us if you need help.";
   if (isExpired(card)) return "This credit has expired.";
-  const { data, error } = await requireServiceClient()
-    .from("gift_card_purchases")
-    .select("test_mode")
-    .eq("gift_card_id", card.id)
-    .maybeSingle();
-  if (error) throw new Error(`Gift card purchase lookup: ${error.message}`);
-  if ((data?.test_mode === true) !== isStripeTestMode()) return "This card can't be used here.";
+  const testCard = await callGiftCardFunction<boolean>("is_test_gift_card", { p_card_id: card.id });
+  if (testCard !== isStripeTestMode()) return "This card can't be used here.";
   if (available > 0) return null;
   return card.held > 0
     ? "This balance is being used in another checkout. Finish that one, or try again in 30 minutes."
@@ -125,6 +121,8 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
     if (await hasPaidWebOrder(wallet.email)) {
       return refuse("This code is only for a first order, and this email has ordered before.");
     }
+    const referralProblem = promotion.referral ? await referralCodeProblem(promotion.id, wallet.email) : null;
+    if (referralProblem) return { ...none, note: referralProblem, needsEmail: true };
   }
   return {
     ...none,

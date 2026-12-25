@@ -10,6 +10,7 @@ import { isPrintifyDryRun } from "@/lib/printify/client";
 import { cancelPrintifyOrder, isPrintifyCancellable } from "@/lib/printify/helpers";
 import { recordOrderCardRefund, refundOrderGiftCards } from "@/lib/giftCards/orderPayments";
 import { getOrderRefundState, splitRefund, type OrderRefundState } from "@/lib/orders/refundState";
+import { settleReferralSafely } from "@/lib/referrals/settle";
 import { createOrderRefund } from "@/lib/stripe/refunds";
 import { EXPRESS_SHIPPING_COUNTRY } from "@/lib/shop/shipping";
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
@@ -387,6 +388,7 @@ export async function refundOrder(
     await transitionOrderStatus(order.id, REFUNDABLE_STATUSES, "refunded");
     await sendOrderEmail(order.id, "order_refunded", { refundAmount: totalRefunded });
   }
+  await settleReferralSafely(order.id);
 
   return ok(null, `Refunded ${money(input.amount)}`);
 }
@@ -446,6 +448,7 @@ export async function cancelOrder(
     "cancelled"
   );
   if (error) return fail(error);
+  await settleReferralSafely(order.id);
 
   await addOrderEvent({
     orderId: order.id,

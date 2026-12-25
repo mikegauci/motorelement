@@ -10,6 +10,7 @@ type ErrorArea =
   | "resend"
   | "marketing_cron"
   | "gift_cards"
+  | "referrals"
   | "order_costs"
   | "weekly_summary"
   | "etsy_reviews"

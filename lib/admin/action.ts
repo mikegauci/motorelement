@@ -25,6 +25,8 @@ const RECENT_CHECK = new Set([
   "revealGiftCardCode",
   "setGiftCardSales",
   "correctGiftCardRecipient",
+  "setReferralsEnabled",
+  "decideReferral",
 ]);
 
 async function run<S extends z.ZodType, T>(

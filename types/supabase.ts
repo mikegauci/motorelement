@@ -782,6 +782,126 @@ export type Database = {
           },
         ]
       }
+      referral_links: {
+        Row: {
+          code: string
+          created_at: string
+          customer_id: string | null
+          email: string | null
+          email_key: string | null
+          id: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          email_key?: string | null
+          id?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          customer_id?: string | null
+          email?: string | null
+          email_key?: string | null
+          id?: string
+        }
+        Relationships: []
+      }
+      referral_settings: {
+        Row: {
+          enabled: boolean
+          id: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      referrals: {
+        Row: {
+          code_expires_at: string | null
+          code_sent_at: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          friend_email: string | null
+          friend_key: string | null
+          gift_card_id: string | null
+          id: string
+          link_id: string
+          order_id: string | null
+          promotion_code: string | null
+          promotion_code_id: string | null
+          reason: string | null
+          released_at: string | null
+          reward_email_error: string | null
+          reward_email_sent_at: string | null
+          spent: number | null
+          status: string
+          test_mode: boolean
+          updated_at: string
+        }
+        Insert: {
+          code_expires_at?: string | null
+          code_sent_at?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          friend_email?: string | null
+          friend_key?: string | null
+          gift_card_id?: string | null
+          id?: string
+          link_id: string
+          order_id?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          reason?: string | null
+          released_at?: string | null
+          reward_email_error?: string | null
+          reward_email_sent_at?: string | null
+          spent?: number | null
+          status?: string
+          test_mode: boolean
+          updated_at?: string
+        }
+        Update: {
+          code_expires_at?: string | null
+          code_sent_at?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          friend_email?: string | null
+          friend_key?: string | null
+          gift_card_id?: string | null
+          id?: string
+          link_id?: string
+          order_id?: string | null
+          promotion_code?: string | null
+          promotion_code_id?: string | null
+          reason?: string | null
+          released_at?: string | null
+          reward_email_error?: string | null
+          reward_email_sent_at?: string | null
+          spent?: number | null
+          status?: string
+          test_mode?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       marketing_emails: {
         Row: {
           attempts: number
@@ -1964,6 +2084,38 @@ export type Database = {
           p_reason: string
         }
         Returns: Database["public"]["Tables"]["gift_cards"]["Row"]
+      }
+      claim_referral: {
+        Args: { p_email: string; p_link_id: string; p_test_mode: boolean }
+        Returns: string | null
+      }
+      decide_referral: {
+        Args: { p_actor: string; p_approve: boolean; p_id: string }
+        Returns: string | null
+      }
+      is_test_gift_card: {
+        Args: { p_card_id: string }
+        Returns: boolean
+      }
+      referral_code_email: {
+        Args: { p_promotion_code_id: string }
+        Returns: string | null
+      }
+      referral_link_code: {
+        Args: { p_email: string; p_new_code: string; p_test_mode: boolean }
+        Returns: string | null
+      }
+      referral_orders_to_settle: {
+        Args: { p_test_mode: boolean }
+        Returns: string[]
+      }
+      same_inbox: {
+        Args: { p_a: string; p_b: string }
+        Returns: boolean
+      }
+      settle_referral: {
+        Args: { p_code_encrypted: string; p_code_hash: string; p_code_last4: string; p_order_id: string }
+        Returns: Json
       }
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }

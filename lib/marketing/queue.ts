@@ -19,8 +19,12 @@ import {
   type MarketingCode,
 } from '@/lib/email/templates/marketingEmails'
 import { REVIEW_REWARD_PERCENT_OFF } from '@/lib/stripe/reviewRewardCode'
+import { renderReferralInviteEmail } from '@/lib/email/templates/referralEmails'
 import { hasPaidWebOrder } from '@/lib/conversion/signup'
-import { loadReviewableOrder, reviewProductLabel } from '@/lib/reviews/orderReview'
+import { referralUrlFor } from '@/lib/referrals/links'
+import { hasReferralOffer } from '@/lib/referrals/offers'
+import { referralsLive } from '@/lib/referrals/settings'
+import { firstNameFrom, loadReviewableOrder, reviewProductLabel } from '@/lib/reviews/orderReview'
 import { retryPendingReviewRewards } from '@/lib/reviews/reviewReward'
 import { reviewPageUrl } from './reviewToken'
 import { isMarketingSuppressed, normalizeEmail } from './suppression'
@@ -46,6 +50,8 @@ const ENQUEUE_LOOKBACK_MS = 40 * DAY_MS
 const ENQUEUE_LIMIT = 200
 const WIN_BACK_STEP = 4
 const WIN_BACK_AFTER_PAID_MS = 75 * DAY_MS
+const REFERRAL_INVITE_STEP = 5
+const REFERRAL_INVITE_AFTER_DELIVERY_MS = 7 * DAY_MS
 const WIN_BACK_ORDER_STATUSES = ['paid', 'awaiting_artwork', 'in_production', 'shipped', 'delivered']
 
 type MarketingFlow =
@@ -54,6 +60,7 @@ type MarketingFlow =
   | 'review_request'
   | 'first_order_reminder'
   | 'win_back'
+  | 'referral_invite'
 const PURCHASE_STOPS_FLOWS: MarketingFlow[] = ['checkout_recovery', 'saved_design', 'first_order_reminder', 'win_back']
 
 interface MarketingRow {
@@ -378,7 +385,8 @@ async function alreadyGotFirstOrderCode(row: MarketingRow) {
   ])
   if (signup.error) throw new Error(`first order signup lookup: ${signup.error.message}`)
   if (designCode.error) throw new Error(`saved design code lookup: ${designCode.error.message}`)
-  return (signup.data?.length ?? 0) > 0 || (designCode.data?.length ?? 0) > 0
+  if ((signup.data?.length ?? 0) > 0 || (designCode.data?.length ?? 0) > 0) return true
+  return hasReferralOffer(row.email)
 }
 
 async function reviewRequestEmail(row: MarketingRow) {
@@ -425,6 +433,25 @@ async function winBackEmail(row: MarketingRow, code: MarketingCode | null) {
   }
 }
 
+async function referralInviteEmail(row: MarketingRow) {
+  if (!row.order_id) return { stop: 'missing_order' as const }
+  if (!(await referralsLive())) return { stop: 'referrals_off' as const }
+  const { data: order, error } = await getOrderById(row.order_id)
+  if (error) throw new Error(`order lookup: ${error}`)
+  if (!order) return { stop: 'missing_order' as const }
+  if (order.status !== 'delivered') return { stop: `order_${order.status}` }
+  if (order.amountRefunded > 0) return { stop: 'refunded' as const }
+  const url = await referralUrlFor(row.email)
+  if (!url) return { stop: 'no_referral_link' as const }
+  return {
+    email: renderReferralInviteEmail({
+      firstName: firstNameFrom(order.shippingAddress?.name) || null,
+      url,
+      unsubscribeUrl: unsubscribePageUrl(row.email),
+    }),
+  }
+}
+
 async function promotionCodeRedeemable(promotionCodeId: string) {
   const promotion = await getStripe().promotionCodes.retrieve(promotionCodeId)
   if (!promotion.active) return false
@@ -447,6 +474,7 @@ async function firstOrderReminderEmail(row: MarketingRow) {
   const expiresAt = new Date(signup.expires_at)
   if (expiresAt.getTime() <= Date.now()) return { stop: 'code_expired' as const }
   if (await hasPaidWebOrder(row.email)) return { stop: 'purchased' as const }
+  if (await hasReferralOffer(row.email)) return { stop: 'has_referral_code' as const }
   if (!(await promotionCodeRedeemable(signup.promotion_code_id))) return { stop: 'code_used' as const }
   return {
     email: renderFirstOrderReminderEmail({
@@ -470,6 +498,8 @@ async function buildEmail(row: MarketingRow, code: MarketingCode | null) {
       return firstOrderReminderEmail(row)
     case 'win_back':
       return winBackEmail(row, code)
+    case 'referral_invite':
+      return referralInviteEmail(row)
     default:
       return { stop: 'unknown_flow' as const }
   }
@@ -642,6 +672,53 @@ async function enqueueWinBacks() {
   return inserted?.length ?? 0
 }
 
+async function enqueueReferralInvites() {
+  if (!(await referralsLive())) return 0
+  const deliveredBefore = Date.now() - REFERRAL_INVITE_AFTER_DELIVERY_MS
+  const supabase = requireServiceClient()
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, customer_email, delivered_at')
+    .eq('channel', 'web')
+    .eq('status', 'delivered')
+    .eq('amount_refunded', 0)
+    .not('customer_email', 'is', null)
+    .gte('delivered_at', new Date(deliveredBefore - LATE_SEND_LIMIT_MS).toISOString())
+    .lte('delivered_at', new Date(deliveredBefore).toISOString())
+    .order('delivered_at', { ascending: true })
+    .limit(ENQUEUE_LIMIT)
+  if (error) throw new Error(`enqueueReferralInvites: ${error.message}`)
+  const firstByEmail = new Map<string, { id: string; delivered_at: string }>()
+  for (const order of data ?? []) {
+    if (!order.customer_email || !order.delivered_at) continue
+    const email = normalizeEmail(order.customer_email)
+    if (!firstByEmail.has(email)) firstByEmail.set(email, { id: order.id, delivered_at: order.delivered_at })
+  }
+  if (firstByEmail.size === 0) return 0
+  const { data: invited, error: invitedError } = await supabase
+    .from('marketing_emails')
+    .select('email')
+    .eq('flow', 'referral_invite')
+    .in('email', Array.from(firstByEmail.keys()))
+    .in('status', ['scheduled', 'sending', 'sent', 'failed'])
+  if (invitedError) throw new Error(`enqueueReferralInvites: ${invitedError.message}`)
+  for (const { email } of invited ?? []) firstByEmail.delete(email)
+  if (firstByEmail.size === 0) return 0
+  const rows = Array.from(firstByEmail, ([email, order]) => ({
+    flow: 'referral_invite' as MarketingFlow,
+    step: REFERRAL_INVITE_STEP,
+    email,
+    order_id: order.id,
+    send_after: new Date(new Date(order.delivered_at).getTime() + REFERRAL_INVITE_AFTER_DELIVERY_MS).toISOString(),
+  }))
+  const { data: inserted, error: insertError } = await supabase
+    .from('marketing_emails')
+    .upsert(rows, { onConflict: 'order_id,step', ignoreDuplicates: true })
+    .select('id')
+  if (insertError) throw new Error(`enqueueReferralInvites: ${insertError.message}`)
+  return inserted?.length ?? 0
+}
+
 async function runSafely(label: string, task: () => Promise<number>) {
   try {
     return await task()
@@ -663,6 +740,7 @@ export async function processDueMarketingEmails() {
     reviewRequests: await runSafely('enqueue_review_requests', enqueueReviewRequests),
     firstOrderReminders: await runSafely('enqueue_first_order_reminders', enqueueFirstOrderReminders),
     winBacks: await runSafely('enqueue_win_backs', enqueueWinBacks),
+    referralInvites: await runSafely('enqueue_referral_invites', enqueueReferralInvites),
     reviewRewardsRetried: await runSafely('retry_review_rewards', retryPendingReviewRewards),
   }
   const supabase = requireServiceClient()

@@ -37,6 +37,7 @@ import {
   recordOrderCardRefund,
   releaseOrderGiftCards,
 } from "@/lib/giftCards/orderPayments";
+import { settleReferralSafely } from "@/lib/referrals/settle";
 import type { Order, OrderShippingAddress } from "@/types/order";
 import {
   captureServerError,
@@ -200,6 +201,7 @@ async function handleSessionPaid(
   if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
 
   if (usesGiftCard) await finishGiftCardOrder(order);
+  await settleReferralSafely(order.id);
 
   if (order.marketingOptIn && customerId) {
     await recordCheckoutConsent(customerId, order.id, email);
@@ -422,6 +424,7 @@ async function handleChargeRefunded(
     );
     if (statusError) throw new Error(`Refund status update failed: ${statusError}`);
   }
+  await settleReferralSafely(order.id);
 
   await addOrderEvent({
     orderId: order.id,

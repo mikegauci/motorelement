@@ -27,6 +27,7 @@ const KNOWN_PAGES = new Set([
 
 const KNOWN_PREFIXES = [
   "/product/",
+  "/r/",
   "/account",
   "/auth/",
   "/admin",
