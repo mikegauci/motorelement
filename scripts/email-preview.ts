@@ -12,6 +12,7 @@ import {
   renderCheckoutRecoveryEmail,
   renderSavedDesignEmail,
 } from "../lib/email/templates/marketingEmails";
+import { renderGiftCardDelivery, renderGiftCardReceipt } from "../lib/email/templates/giftCardEmails";
 
 const MARKETING_EMAIL_TYPES = [
   "checkout_recovery_1",
@@ -20,8 +21,10 @@ const MARKETING_EMAIL_TYPES = [
   "saved_design_2",
 ] as const;
 type MarketingEmailType = (typeof MARKETING_EMAIL_TYPES)[number];
-type PreviewType = OrderEmailType | MarketingEmailType;
-const PREVIEW_TYPES: PreviewType[] = [...ORDER_EMAIL_TYPES, ...MARKETING_EMAIL_TYPES];
+const GIFT_CARD_EMAIL_TYPES = ["gift_card_delivery", "gift_card_receipt"] as const;
+type GiftCardEmailType = (typeof GIFT_CARD_EMAIL_TYPES)[number];
+type PreviewType = OrderEmailType | MarketingEmailType | GiftCardEmailType;
+const PREVIEW_TYPES: PreviewType[] = [...ORDER_EMAIL_TYPES, ...MARKETING_EMAIL_TYPES, ...GIFT_CARD_EMAIL_TYPES];
 
 const USAGE = `Usage:
   npm run email:preview -- [--out <dir>] [--only <type>]
@@ -138,7 +141,24 @@ function renderMarketingSample(type: MarketingEmailType) {
   });
 }
 
+function renderGiftCardSample(type: GiftCardEmailType) {
+  const details = {
+    reference: "GC-1001",
+    amount: 7500,
+    recipientName: "Sam",
+    recipientEmail: "sam@example.com",
+    senderName: "Alex",
+    message: "Happy birthday!\nTime to get the E30 on a hoodie.",
+    deliverOn: "2027-03-14",
+    printUrl: `${siteUrl()}/gift-cards/print?t=sample`,
+  };
+  return type === "gift_card_delivery"
+    ? renderGiftCardDelivery({ ...details, code: "ABCD-EFGH-JKMN-PQRS" })
+    : renderGiftCardReceipt(details);
+}
+
 function renderPreview(type: PreviewType) {
+  if ((GIFT_CARD_EMAIL_TYPES as readonly string[]).includes(type)) return renderGiftCardSample(type as GiftCardEmailType);
   return (MARKETING_EMAIL_TYPES as readonly string[]).includes(type)
     ? renderMarketingSample(type as MarketingEmailType)
     : renderOrderEmail(type as OrderEmailType, sampleData(type as OrderEmailType));

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
 import { availableBalance } from "@/lib/giftCards/balance";
+import { getGiftCardSales } from "@/lib/giftCards/sales";
 import {
   GIFT_CARD_KINDS,
   GIFT_CARD_SORTABLE,
@@ -17,6 +18,7 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { formatCents, formatDate } from "@/components/admin/orders/format";
 import { giftCardState, KIND_LABELS, SOURCE_LABELS } from "@/components/admin/giftCards/format";
 import { GiftCardListActions } from "@/components/admin/giftCards/GiftCardListActions";
+import { GiftCardSalesPanel } from "@/components/admin/giftCards/GiftCardSalesPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -46,11 +48,16 @@ const columns: Column<GiftCardSummary>[] = [
     key: "customer",
     header: "Customer",
     cell: (card) =>
-      card.customer ? (
-        <Link href={`/admin/customers/${card.customer.id}`} className="group flex flex-col">
-          <span className="group-hover:text-ignition">{card.customer.name || "—"}</span>
-          <span className="font-mono text-xs text-muted">{card.customer.email}</span>
-        </Link>
+      card.customer || card.purchase ? (
+        <span className="flex flex-col">
+          {card.customer && (
+            <Link href={`/admin/customers/${card.customer.id}`} className="group flex flex-col">
+              <span className="group-hover:text-ignition">{card.customer.name || "—"}</span>
+              <span className="font-mono text-xs text-muted">{card.customer.email}</span>
+            </Link>
+          )}
+          {card.purchase && <span className="text-xs text-muted">For {card.purchase.recipient_name}</span>}
+        </span>
       ) : (
         <span className="text-muted">—</span>
       ),
@@ -106,16 +113,22 @@ export default async function AdminGiftCardsPage({
     defaultSort: { column: "created_at", ascending: false },
     filters: { state: GIFT_CARD_STATES, kind: GIFT_CARD_KINDS },
   });
-  const { data, error } = await listGiftCards(params);
+  const [{ data, error }, sales] = await Promise.all([
+    listGiftCards(params),
+    getGiftCardSales().catch((failure: Error) => ({ error: failure.message })),
+  ]);
 
   return (
     <AdminPage
       title="Gift cards"
-      description="Gift card and store credit balances. Customers can't buy or spend them yet."
+      description="Gift card and store credit balances. Customers can't spend them at checkout yet."
       actions={<GiftCardListActions />}
     >
+      <div className="mb-6">
+        {"error" in sales ? <AdminError message={sales.error} /> : <GiftCardSalesPanel sales={sales} />}
+      </div>
       <ListToolbar
-        searchPlaceholder="Last 4, name or email"
+        searchPlaceholder="Last 4, GC number, name or email"
         blockedQuery={{
           pattern: "^[a-z0-9]{4}[- ][a-z0-9]{4}[- ]|^(?=.*[0-9])[a-z0-9]{12,}$",
           message: "Use Find by code for a full code.",

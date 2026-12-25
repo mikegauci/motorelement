@@ -9,6 +9,7 @@ type ErrorArea =
   | "printify_submit"
   | "resend"
   | "marketing_cron"
+  | "gift_cards"
   | "order_costs"
   | "weekly_summary"
   | "etsy_reviews"

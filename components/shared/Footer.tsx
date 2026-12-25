@@ -5,6 +5,8 @@ import { CookieSettingsButton } from "@/components/shared/CookieConsent";
 import { PRIMARY_BUILD_HREF } from "@/components/shop/homeCta";
 import { SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
 import { getContent } from "@/lib/content/queries";
+import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
+import { giftCardsPromoted } from "@/lib/giftCards/sales";
 
 const shopLinks = [
   { href: PRIMARY_BUILD_HREF, label: "Design your tee" },
@@ -26,7 +28,7 @@ const legalLinkClass =
   "text-xs text-muted uppercase tracking-widest transition-colors hover:text-white";
 
 export async function Footer() {
-  const content = await getContent("footer");
+  const [content, giftCards] = await Promise.all([getContent("footer"), giftCardsPromoted()]);
 
   return (
     <footer className="bg-obsidian border-t border-border">
@@ -39,7 +41,10 @@ export async function Footer() {
             </p>
           </div>
 
-          <FooterColumn title="Shop" links={shopLinks} />
+          <FooterColumn
+            title="Shop"
+            links={giftCards ? [...shopLinks, { href: GIFT_CARDS_PATH, label: "Gift cards" }] : shopLinks}
+          />
           <FooterColumn title="Support" links={supportLinks} />
 
           <div className="col-span-2 md:col-span-1">

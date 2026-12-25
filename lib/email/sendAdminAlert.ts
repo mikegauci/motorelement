@@ -6,10 +6,12 @@ type AlertLine = [string, string | number | null | undefined]
 export async function sendAdminAlert({
   subject,
   orderId,
+  giftCardId,
   lines,
 }: {
   subject: string
   orderId?: string | null
+  giftCardId?: string | null
   lines: AlertLine[]
 }): Promise<boolean> {
   const to = process.env.ADMIN_ALERT_EMAIL || process.env.DESIGNER_EMAIL
@@ -24,7 +26,11 @@ export async function sendAdminAlert({
     .filter(([, value]) => value !== null && value !== undefined && value !== '')
     .map(([label, value]) => [label, String(value)] as [string, string])
 
-  const adminUrl = `${siteUrl()}/admin/orders${orderId ? `/${orderId}` : ''}`
+  const target = giftCardId
+    ? { label: 'Open gift card', url: `${siteUrl()}/admin/gift-cards/${giftCardId}` }
+    : orderId
+      ? { label: 'Open order', url: `${siteUrl()}/admin/orders/${orderId}` }
+      : null
   const html = renderLayout({
     preheader: subject,
     eyebrow: 'Admin alert',
@@ -36,7 +42,7 @@ export async function sendAdminAlert({
           `<span style="white-space:pre-wrap;word-break:break-word;">${escapeHtml(value)}</span>`,
         ])
       ),
-      orderId ? `<div style="margin-top:20px;">${button('Open order', adminUrl)}</div>` : '',
+      target ? `<div style="margin-top:20px;">${button(target.label, target.url)}</div>` : '',
     ].join(''),
     footerText: `Sent automatically by Motor Element at ${new Date().toISOString()}.`,
   })
@@ -44,7 +50,7 @@ export async function sendAdminAlert({
     subject,
     '',
     ...rows.map(([label, value]) => `${label}: ${value}`),
-    ...(orderId ? ['', `Admin: ${adminUrl}`] : []),
+    ...(target ? ['', `Admin: ${target.url}`] : []),
   ].join('\n')
 
   try {

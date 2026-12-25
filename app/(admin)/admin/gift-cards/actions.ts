@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { adminFormAction, fail, ok, type ActionResult } from "@/lib/admin/action";
 import {
@@ -12,8 +12,11 @@ import {
   setGiftCardDisabled,
 } from "@/lib/giftCards/balance";
 import { hasGiftCardSecret, normaliseGiftCardCode } from "@/lib/giftCards/codes";
+import { correctGiftCardRecipient, queueGiftCardEmail, sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
+import { recipientEmailSchema } from "@/lib/giftCards/purchaseInput";
+import { GIFT_CARD_SALES_TAG, setGiftCardSales } from "@/lib/giftCards/sales";
 import { getCustomerIdByEmail } from "@/lib/supabase/queries/customers";
-import { getGiftCardSecrets } from "@/lib/supabase/queries/giftCards";
+import { getGiftCardSecrets, getPurchaseForCard } from "@/lib/supabase/queries/giftCards";
 
 const PATHNAME = "/admin/gift-cards";
 const MAX_CENTS = 25000;
@@ -156,5 +159,72 @@ export const findGiftCardAction = adminFormAction(
     if (!hasGiftCardSecret()) return fail(NO_SECRET);
     const card = await findGiftCardByCode(code);
     return card ? ok({ id: card.id }, "Card found") : fail("No card has this code.");
+  }
+);
+
+export const setGiftCardSalesAction = adminFormAction(
+  "setGiftCardSales",
+  z.object({ enabled: z.enum(["true", "false"]).transform((value) => value === "true") }),
+  async ({ enabled }, { user }) => {
+    if (enabled && !hasGiftCardSecret()) return fail(NO_SECRET);
+    await setGiftCardSales(enabled, user.email ?? user.id);
+    updateTag(GIFT_CARD_SALES_TAG);
+    revalidatePath("/", "layout");
+    return ok(undefined, enabled ? "Gift card sales are on" : "Gift card sales are off");
+  }
+);
+
+async function activePurchase(cardId: string) {
+  const { data, error } = await getPurchaseForCard(cardId);
+  if (error) throw new Error(error);
+  return data?.status === "paid" ? data : null;
+}
+
+export const resendGiftCardEmailAction = adminFormAction(
+  "resendGiftCardEmail",
+  z.object({ requestId, id: z.uuid(), kind: z.enum(["delivery", "receipt"]) }),
+  async (input, { user }) => {
+    if (!hasGiftCardSecret()) return fail(NO_SECRET);
+    const purchase = await activePurchase(input.id);
+    const recipient = input.kind === "delivery" ? purchase?.recipient_email : purchase?.buyer_email;
+    if (!purchase || !recipient) return fail("There is no active purchase to send.");
+    const { data: card, error } = await getGiftCardSecrets(input.id);
+    if (error) throw new Error(error);
+    if (card?.status !== "active") return fail("This card is disabled. Enable it before you resend it.");
+
+    const { queued } = await queueGiftCardEmail({
+      id: input.requestId,
+      purchaseId: purchase.id,
+      kind: input.kind,
+      recipient,
+      actor: user.email ?? user.id,
+    });
+    if (!queued) return fail("This email is already scheduled or being sent.");
+    await sendDueGiftCardEmails({ purchaseId: purchase.id });
+    refresh(input.id);
+    const sent = (await activePurchase(input.id))?.emails.find((email) => email.id === input.requestId);
+    return sent?.status === "sent"
+      ? ok(undefined, `Sent to ${recipient}`)
+      : fail("It couldn't be sent just now. We'll keep trying, and the email history shows the result.");
+  }
+);
+
+export const correctGiftCardRecipientAction = adminFormAction(
+  "correctGiftCardRecipient",
+  z.object({ id: z.uuid(), email: recipientEmailSchema }),
+  async ({ id, email }, { user }) => {
+    const purchase = await activePurchase(id);
+    if (!purchase) return fail("There is no active purchase to change.");
+    if (purchase.recipient_email === email) {
+      return fail("Check the highlighted fields.", { email: ["This is already the recipient's email."] });
+    }
+    const result = await correctGiftCardRecipient(purchase.id, email, user.email ?? user.id);
+    refresh(id);
+    if (result === "in_progress") return fail("The email is being sent right now. Try again in a few minutes.");
+    if (result === "inactive") return fail("There is no active purchase to change.");
+    return ok(
+      undefined,
+      result === "moved" ? "Email changed. The waiting delivery now goes there." : "Email changed. Resend the card to deliver it."
+    );
   }
 );

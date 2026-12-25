@@ -5,7 +5,7 @@ const LENGTH = 16;
 const VALID = new RegExp(`^[${ALPHABET}]{${LENGTH}}$`);
 const VERSION = "v1";
 
-function deriveKey(purpose: "lookup" | "encryption") {
+function deriveKey(purpose: "lookup" | "encryption" | "link") {
   const secret = process.env.GIFT_CARD_SECRET?.trim() ?? "";
   if (secret.length < 32) throw new Error("GIFT_CARD_SECRET needs at least 32 characters");
   return Buffer.from(hkdfSync("sha256", secret, "", `gift-card-${purpose}-v1`, 32));
@@ -52,4 +52,8 @@ export function decryptGiftCardCode(stored: string, codeHash: string) {
   decipher.setAAD(Buffer.from(codeHash));
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8");
+}
+
+export function signGiftCardLink(purchaseId: string) {
+  return createHmac("sha256", deriveKey("link")).update(`print:${purchaseId}`).digest("base64url");
 }

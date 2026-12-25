@@ -17,6 +17,7 @@ const serverSchema = z.object({
   RESEND_API_KEY: filled,
   CRON_SECRET: filled,
   MARKETING_UNSUBSCRIBE_SECRET: filled.min(32, "must be at least 32 characters"),
+  GIFT_CARD_SECRET: filled.min(32, "must be at least 32 characters"),
 
   PRINTIFY_DRY_RUN: flag,
   PRINTIFY_WEBHOOK_SECRET: optional,
@@ -75,7 +76,6 @@ function problems(source: NodeJS.ProcessEnv): string[] {
     found.push("Configure both Turnstile keys together");
   }
   if (env.ARTWORK_SIGNING_KEY && env.ARTWORK_SIGNING_KEY.length < 32) found.push("ARTWORK_SIGNING_KEY needs at least 32 characters");
-  if (env.GIFT_CARD_SECRET && env.GIFT_CARD_SECRET.trim().length < 32) found.push("GIFT_CARD_SECRET needs at least 32 characters");
   const liveStripe = /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY?.trim() ?? "");
   if (liveStripe && source.VERCEL_ENV !== "production") {
     found.push("STRIPE_SECRET_KEY is a live key outside Vercel production");
