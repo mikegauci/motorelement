@@ -10,7 +10,7 @@ import { CONSENT_CHANGE_EVENT, readConsent } from "./CookieConsent";
 const STORAGE_KEY = "me_first_order";
 const SESSION_SKIP_KEY = "me_first_order_skip";
 const DELAY_MS = 15000;
-const EXCLUDED_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/order-confirmation", "/login"];
+const EXCLUDED_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/order-confirmation", "/login", "/r"];
 
 type PopupFlag = "dismissed" | "subscribed" | "customer";
 type Status = "idle" | "sending" | "sent" | "error";

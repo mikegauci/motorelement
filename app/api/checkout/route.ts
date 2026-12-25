@@ -32,6 +32,7 @@ import {
 } from "@/lib/giftCards/orderPayments";
 import { priceGiftCardOrder, type PricedGiftCardOrder } from "@/lib/giftCards/quote";
 import { giftCardSpendingAccess } from "@/lib/giftCards/sales";
+import { referralCodeEmail } from "@/lib/referrals/offers";
 import { readWallet, withWallet, type GiftCardWallet } from "@/lib/giftCards/wallet";
 import { claimDropStock } from "@/lib/supabase/queries/drops";
 import { DROP_CHECKOUT_EXPIRY_MINUTES } from "@/lib/drops/phase";
@@ -64,6 +65,7 @@ interface SavedCodeDecision {
   lines: PricedLine[];
   promotion: SavedPromotion | null;
   clearCookie: boolean;
+  friendEmail?: string | null;
 }
 
 async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
@@ -73,8 +75,13 @@ async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
   if (!code) return { lines, promotion: null, clearCookie: true };
 
   let promotion: SavedPromotion | null;
+  let friendEmail: string | null = null;
   try {
     promotion = await findSavedPromotion(code);
+    if (promotion?.referral) {
+      friendEmail = await referralCodeEmail(promotion.id);
+      if (!friendEmail) promotion = null;
+    }
   } catch (err) {
     await captureServerError(err, "checkout", { step: "saved_code_lookup" });
     return { lines, promotion: null, clearCookie: false };
@@ -92,6 +99,7 @@ async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
     lines: bundleSavings > 0 ? withoutBundlePricing(lines) : lines,
     promotion,
     clearCookie: false,
+    friendEmail,
   };
 }
 
@@ -236,7 +244,7 @@ async function handleCheckout(request: Request) {
   const savedCode: SavedCodeDecision = giftCards
     ? { lines: giftCards.order.lines, promotion: null, clearCookie: false }
     : await applySavedCode(pricedLines);
-  const { lines, promotion } = savedCode;
+  const { lines, promotion, friendEmail } = savedCode;
 
   const { data: order, error: orderError } = await createPendingOrder({
     total: orderTotal(lines) + amountShipping,
@@ -306,6 +314,7 @@ async function handleCheckout(request: Request) {
 
   try {
     const hasDrop = lines.some((line) => line.drop);
+    const buyer = hasDrop ? null : await verifiedBuyer().catch(() => null);
     const session = await createCheckoutSession({
       orderId: order.id,
       lines,
@@ -317,7 +326,8 @@ async function handleCheckout(request: Request) {
           ? GIFT_CARD_CHECKOUT_EXPIRY_MINUTES
           : CHECKOUT_EXPIRY_MINUTES,
       recovery: !hasDrop && !giftCards,
-      buyer: hasDrop ? null : await verifiedBuyer().catch(() => null),
+      buyer: friendEmail && buyer?.email.toLowerCase() !== friendEmail ? null : buyer,
+      customerEmail: friendEmail,
       analyticsId: validAnalyticsId(parsed.data?.analyticsId),
       ...(promotion && { promotionCodeId: promotion.id }),
       ...(giftCards && { giftCard: giftCardSession(giftCards.order) }),

@@ -8,6 +8,7 @@ export const MARKETING_FLOWS = [
   "first_order_reminder",
   "review_request",
   "win_back",
+  "referral_invite",
 ] as const;
 
 export type MarketingFlow = (typeof MARKETING_FLOWS)[number];
@@ -22,6 +23,7 @@ export const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
   saved_design: "Saved design",
   review_request: "Review request",
   win_back: "Win-back",
+  referral_invite: "Refer a friend",
 };
 
 export const EMAIL_STATUSES = ["scheduled", "sending", "sent", "skipped", "failed", "cancelled"] as const;

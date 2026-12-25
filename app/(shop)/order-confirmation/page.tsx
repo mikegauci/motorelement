@@ -21,6 +21,7 @@ import type { Order } from "@/types/order";
 import { EXPRESS_DESIGNER_NOTE, shippingLabel } from "@/lib/shop/shipping";
 
 import { OrderOffers } from "@/components/shop/OrderOffers";
+import { OrderReferral } from "@/components/shop/referrals/OrderReferral";
 
 const SESSION_ID_PATTERN = /^(cs_(test|live)_[A-Za-z0-9]{10,200}|offer_[a-f0-9]{64})$/;
 
@@ -243,6 +244,12 @@ export default async function OrderConfirmationPage({
           )}
         </div>
       </div>
+
+      {isPaid && !isRefunded && !order.offerParentId && order.customerEmail && (
+        <Suspense fallback={null}>
+          <OrderReferral email={order.customerEmail} />
+        </Suspense>
+      )}
 
       <p className="mt-8 text-center font-body text-sm text-muted">
         Check this order anytime on{" "}

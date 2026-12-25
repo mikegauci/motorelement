@@ -3,6 +3,7 @@ import { getStripe, Stripe } from "./client";
 import { isFirstOrderPromotion } from "./firstOrderCode";
 import { isReviewRewardPromotion } from "./reviewRewardCode";
 import { isRecoveryPromotion } from "./recoveryCode";
+import { isReferralPromotion } from "./referralCode";
 
 export interface Discount {
   id: string;
@@ -80,6 +81,7 @@ export async function listDiscounts(): Promise<Discount[]> {
     if (
       isFirstOrderPromotion(promotionCode) ||
       isRecoveryPromotion(promotionCode) ||
+      isReferralPromotion(promotionCode) ||
       isReviewRewardPromotion(promotionCode)
     ) {
       continue;

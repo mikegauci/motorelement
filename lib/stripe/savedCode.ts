@@ -1,5 +1,6 @@
 import { getStripe } from "./client";
 import { isFirstOrderPromotion } from "./firstOrderCode";
+import { isReferralPromotion } from "./referralCode";
 import { isReviewRewardPromotion } from "./reviewRewardCode";
 import { isWinBackPromotion } from "./winBackCode";
 
@@ -8,6 +9,7 @@ export interface SavedPromotion {
   code: string;
   percentOff: number;
   expiresAt: Date | null;
+  referral: boolean;
 }
 
 export async function findSavedPromotion(code: string): Promise<SavedPromotion | null> {
@@ -19,7 +21,9 @@ export async function findSavedPromotion(code: string): Promise<SavedPromotion |
   });
   const promotionCode = data.find((candidate) => candidate.code === code);
   if (!promotionCode) return null;
+  const referral = isReferralPromotion(promotionCode);
   if (
+    !referral &&
     !isFirstOrderPromotion(promotionCode) &&
     !isReviewRewardPromotion(promotionCode) &&
     !isWinBackPromotion(promotionCode)
@@ -44,5 +48,6 @@ export async function findSavedPromotion(code: string): Promise<SavedPromotion |
     code: promotionCode.code,
     percentOff: coupon.percent_off,
     expiresAt: promotionCode.expires_at ? new Date(promotionCode.expires_at * 1000) : null,
+    referral,
   };
 }

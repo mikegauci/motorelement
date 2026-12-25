@@ -197,6 +197,7 @@ export async function createCheckoutSession({
   promotionCodeId,
   analyticsId,
   buyer,
+  customerEmail,
   offer,
   giftCard,
 }: {
@@ -209,6 +210,7 @@ export async function createCheckoutSession({
   promotionCodeId?: string;
   analyticsId?: string | null;
   buyer?: {id:string; email:string} | null;
+  customerEmail?: string | null;
   offer?: {email:string; cancelUrl:string; freeShipping?: boolean};
   giftCard?: GiftCardSession;
 }) {
@@ -224,6 +226,7 @@ export async function createCheckoutSession({
         customer_email: buyer.email,
         saved_payment_method_options: { payment_method_save: "enabled" as const },
       }),
+      ...(customerEmail && { customer_email: customerEmail }),
       ...(offer ? { customer_email: offer.email } : promotionCodeId
         ? { discounts: [{ promotion_code: promotionCodeId }] }
         : giftCard ? {} : { allow_promotion_codes: true }),

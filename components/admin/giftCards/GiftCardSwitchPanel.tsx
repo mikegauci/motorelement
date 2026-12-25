@@ -4,6 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
+import { setReferralsAction } from "@/app/(admin)/admin/referrals/actions";
 import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
 import { Modal } from "@/components/admin/ui/Modal";
 import { StatusBadge } from "@/components/admin/ui/StatusBadge";
@@ -36,6 +37,18 @@ const SWITCHES = {
     turnOff:
       "The gift card field disappears for customers. Checkouts already open can still be paid, and balances stay safe.",
     turnOn: "Customers will be able to pay with gift cards and store credit straight away.",
+  },
+  referrals: {
+    title: "Refer a friend",
+    action: setReferralsAction,
+    path: "/account",
+    link: "View account",
+    on: "Customers can share their link and earn store credit.",
+    off: "Only signed-in staff see referral links and can use them. Invite emails don't go out.",
+    turnOff:
+      "Links stop working for new friends and invite emails stop. Codes already sent still work, and credit already promised is still paid.",
+    turnOn:
+      "Paying customers will see their link straight away and get one invite email 7 days after delivery. Friends get codes, and customers earn credits.",
   },
 } as const;
 
@@ -111,7 +124,7 @@ export function GiftCardSwitchPanel({
         description={
           setting.enabled
             ? copy.turnOff
-            : `${copy.turnOn}${spendingEnabled ? "" : " Spending is still off, so turn that on first or they can't use them."}`
+            : `${copy.turnOn}${spendingEnabled ? "" : " Gift card spending is still off, so turn that on first or they can't use them."}`
         }
       >
         <SwitchForm name={name} enabled={setting.enabled} onDone={done} />

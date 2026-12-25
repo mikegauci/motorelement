@@ -8,6 +8,8 @@ import {
   renderSavedDesignEmail,
   renderWinBackEmail,
 } from './marketingEmails'
+import { renderReferralInviteEmail, renderReferralOfferEmail, renderReferralRewardEmail } from './referralEmails'
+import { REFERRAL_CODE_DAYS, REFERRAL_CREDIT_CENTS } from '@/lib/referrals/terms'
 import { FIRST_ORDER_CODE_DAYS, FIRST_ORDER_PERCENT_OFF } from '@/lib/conversion/offer'
 import { RECOVERY_PERCENT_OFF } from '@/lib/stripe/recoveryCode'
 import { REVIEW_REWARD_PERCENT_OFF } from '@/lib/stripe/reviewRewardCode'
@@ -169,6 +171,49 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
         productName: 'Custom car tee',
         thumbnailUrl: s.thumbnailUrl,
         code: s.code(WIN_BACK_PERCENT_OFF, 14),
+        unsubscribeUrl: s.unsubscribeUrl,
+      })
+    },
+  },
+  {
+    key: 'referral_offer',
+    type: 'referral_invite',
+    label: 'Referral code for a friend',
+    trigger: 'When a friend enters their email on a referral link page.',
+    render: () => {
+      const s = sample()
+      return renderReferralOfferEmail({
+        code: 'SAMPLE-CODE',
+        expiresAt: s.inDays(REFERRAL_CODE_DAYS),
+        unsubscribeUrl: s.unsubscribeUrl,
+      })
+    },
+  },
+  {
+    key: 'referral_reward',
+    type: 'referral_invite',
+    label: 'Referral credit',
+    trigger: "When a referred friend's first order is delivered.",
+    render: () => {
+      const s = sample()
+      return renderReferralRewardEmail({
+        code: 'SAMP-LECO-DEXX-XXXX',
+        amount: REFERRAL_CREDIT_CENTS,
+        expiresAt: s.inDays(365),
+        unsubscribeUrl: s.unsubscribeUrl,
+      })
+    },
+  },
+  {
+    key: 'referral_invite',
+    type: 'referral_invite',
+    label: 'Refer a friend invite',
+    trigger: 'Seven days after delivery, once per customer, while Refer a friend is on.',
+    render: () => {
+      const s = sample()
+      return renderReferralInviteEmail({
+        firstName: 'Alex',
+        url: `${s.site}/r/ABCDEFGH`,
         unsubscribeUrl: s.unsubscribeUrl,
       })
     },

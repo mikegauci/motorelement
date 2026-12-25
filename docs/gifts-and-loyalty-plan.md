@@ -66,11 +66,18 @@ Turn on sales at `/admin/gift-cards` only after this PR is live, so nobody can b
 
 ## PR 4: Refer a friend
 
-- [ ] Referral link on the order confirmation page, in the account and in a post-delivery email.
-- [ ] 15% first-order offer for the friend, replacing the popup offer.
-- [ ] $10 credit released on delivery and cancelled if the order was refunded.
-- [ ] Block self-referrals and existing customers. Apply the yearly limit and minimum order.
-- [ ] Admin view of referrals and rewards.
+- [x] Referral link on the order confirmation page, in the account and in a post-delivery email.
+- [x] 15% first-order offer for the friend, replacing the popup offer.
+- [x] $10 credit released on delivery and cancelled if the order was refunded.
+- [x] Block self-referrals and existing customers. Apply the yearly limit and minimum order.
+- [x] Admin view of referrals and rewards.
+- [x] An off switch at `/admin/referrals`, off by default.
+
+Settled while building: the friend enters an email on the referral page and gets a single-use code, valid for 30 days, that works with and without a gift card. The credit code is emailed on release and also shown in the account with a button that adds it to the cart. The $30 minimum is products after the 15%, before shipping, and money paid by gift card counts. Smaller orders still get the 15% but earn no credit. A part refund keeps the reward if $30 of products is still paid for. A refund after release freezes the unspent credit and alerts the owner about the rest. Old Shopify buyers count as customers: they can refer, but can't use the 15%. An order to the referrer's address waits for staff. The referral email goes out 7 days after delivery, once per customer.
+
+Known limits: if a carrier never reports delivery, the credit isn't released. Staff can issue store credit by hand at `/admin/gift-cards`. If a bundle saves more than 15%, the bundle price is used, not the code, and the referrer earns nothing.
+
+Before launch: turn on gift card spending, then turn on refer a friend at `/admin/referrals`.
 
 ## PR 5: Gift page and reminders
 

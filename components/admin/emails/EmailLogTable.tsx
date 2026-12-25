@@ -14,9 +14,11 @@ const EMAIL_STATUS_TONES: Record<EmailStatus, BadgeTone> = {
   cancelled: "neutral",
 };
 
+const SINGLE_EMAIL_TYPES = ["review_request", "win_back", "referral_invite"];
+
 function typeLabel(row: EmailLogRow) {
   const label = EMAIL_TYPE_LABELS[row.type] ?? humanize(row.type);
-  return row.step && row.type !== "review_request" && row.type !== "win_back" ? `${label} · ${row.step}` : label;
+  return row.step && !SINGLE_EMAIL_TYPES.includes(row.type) ? `${label} · ${row.step}` : label;
 }
 
 function when(row: EmailLogRow) {
