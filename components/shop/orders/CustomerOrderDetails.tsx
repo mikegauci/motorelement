@@ -168,6 +168,18 @@ export function CustomerOrderDetails({ order }: { order: CustomerOrderView }) {
           <span>TOTAL</span>
           <span>{formatPrice(order.total)}</span>
         </div>
+        {order.giftCard > 0 && (
+          <>
+            <div className="mt-2 flex justify-between font-body text-sm text-muted">
+              <span>Paid with gift card</span>
+              <span>{formatPrice(order.giftCard)}</span>
+            </div>
+            <div className="mt-2 flex justify-between font-body text-sm text-muted">
+              <span>Paid by card</span>
+              <span>{formatPrice(order.total - order.giftCard)}</span>
+            </div>
+          </>
+        )}
         {order.refunded > 0 && (
           <div className="mt-2 flex justify-between font-body text-sm text-ignition">
             <span>Refunded</span>

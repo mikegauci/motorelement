@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
 import { availableBalance } from "@/lib/giftCards/balance";
-import { getGiftCardSales } from "@/lib/giftCards/sales";
+import { getGiftCardSwitches } from "@/lib/giftCards/sales";
 import {
   GIFT_CARD_KINDS,
   GIFT_CARD_SORTABLE,
@@ -18,7 +18,7 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { formatCents, formatDate } from "@/components/admin/orders/format";
 import { giftCardState, KIND_LABELS, SOURCE_LABELS } from "@/components/admin/giftCards/format";
 import { GiftCardListActions } from "@/components/admin/giftCards/GiftCardListActions";
-import { GiftCardSalesPanel } from "@/components/admin/giftCards/GiftCardSalesPanel";
+import { GiftCardSwitchPanel } from "@/components/admin/giftCards/GiftCardSwitchPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -113,19 +113,26 @@ export default async function AdminGiftCardsPage({
     defaultSort: { column: "created_at", ascending: false },
     filters: { state: GIFT_CARD_STATES, kind: GIFT_CARD_KINDS },
   });
-  const [{ data, error }, sales] = await Promise.all([
+  const [{ data, error }, switches] = await Promise.all([
     listGiftCards(params),
-    getGiftCardSales().catch((failure: Error) => ({ error: failure.message })),
+    getGiftCardSwitches().catch((failure: Error) => ({ error: failure.message })),
   ]);
 
   return (
     <AdminPage
       title="Gift cards"
-      description="Gift card and store credit balances. Customers can't spend them at checkout yet."
+      description="Gift card and store credit balances."
       actions={<GiftCardListActions />}
     >
-      <div className="mb-6">
-        {"error" in sales ? <AdminError message={sales.error} /> : <GiftCardSalesPanel sales={sales} />}
+      <div className="mb-6 flex flex-col gap-3">
+        {"error" in switches ? (
+          <AdminError message={switches.error} />
+        ) : (
+          <>
+            <GiftCardSwitchPanel name="spending" setting={switches.spending} />
+            <GiftCardSwitchPanel name="sales" setting={switches.sales} spendingEnabled={switches.spending.enabled} />
+          </>
+        )}
       </div>
       <ListToolbar
         searchPlaceholder="Last 4, GC number, name or email"

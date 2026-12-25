@@ -20,11 +20,8 @@ import { isPrintifyDryRun } from "@/lib/printify/client";
 import { downloadFileSource } from "@/lib/shop/downloadArtwork";
 import { shippingLabel } from "@/lib/shop/shipping";
 import { oppositeSideLabel } from "@/lib/shop/oppositeSide";
-import {
-  getPaymentRefundState,
-  stripeDashboardUrl,
-  type PaymentRefundState,
-} from "@/lib/stripe/refunds";
+import { getOrderRefundState, type OrderRefundState } from "@/lib/orders/refundState";
+import { stripeDashboardUrl } from "@/lib/stripe/refunds";
 import {
   getOrderEmails,
   getOrderEvents,
@@ -99,10 +96,14 @@ function ExternalAnchor({ href, children }: { href: string; children: ReactNode 
   );
 }
 
-async function loadRefundState(order: Order): Promise<PaymentRefundState | null> {
-  if (order.channel !== "web" || !order.stripePaymentId) return null;
+function hasRefundablePayment(order: Order) {
+  return order.channel === "web" && !!order.paidAt && (!!order.stripePaymentId || order.giftCardAmount > 0);
+}
+
+async function loadRefundState(order: Order): Promise<OrderRefundState | null> {
+  if (!hasRefundablePayment(order)) return null;
   try {
-    return await getPaymentRefundState(order.stripePaymentId);
+    return await getOrderRefundState(order);
   } catch (error) {
     console.error("[admin-order] Stripe lookup failed", order.id, error);
     return null;
@@ -352,7 +353,8 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             refundableCents={refundable}
             hasPrintifyOrder={!!order.printifyOrderId}
             printifyCancellable={isPrintifyCancellable(order.printifyStatus)}
-            refundsCustomerOnCancel={order.channel === "web" && !!order.stripePaymentId}
+            refundsCustomerOnCancel={hasRefundablePayment(order)}
+            usesGiftCard={order.giftCardAmount > 0}
           />
         </>
       }
@@ -414,9 +416,17 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 )}
               </Row>
             )}
+            {order.giftCardAmount > 0 && (
+              <Row label="Gift card">
+                {formatCents(order.giftCardAmount)}
+                {order.giftCardRefunded > 0 && (
+                  <span className="ml-2 text-xs text-muted">{formatCents(order.giftCardRefunded)} returned</span>
+                )}
+              </Row>
+            )}
             {refundState && (
               <>
-                <Row label="Charged">{formatCents(refundState.amount)}</Row>
+                <Row label="Charged">{formatCents(refundState.cardAmount)}</Row>
                 <Row label="Refunded">{formatCents(refundState.amountRefunded)}</Row>
               </>
             )}
@@ -428,10 +438,10 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 </ExternalAnchor>
               </Row>
             ) : (
-              <Row label="Stripe">{order.channel === "web" ? "Not paid" : "Not a Stripe order"}</Row>
+              <Row label="Stripe">{order.channel !== "web" ? "Not a Stripe order" : order.paidAt ? "Nothing charged" : "Not paid"}</Row>
             )}
-            {order.channel === "web" && order.stripePaymentId && !refundState && (
-              <span className="text-xs text-redline">Couldn&apos;t load refund state from Stripe.</span>
+            {hasRefundablePayment(order) && !refundState && (
+              <span className="text-xs text-redline">Couldn&apos;t load what can be refunded.</span>
             )}
             {profit && (
               <div className="mt-2 flex flex-col gap-1.5 border-t border-border pt-3">

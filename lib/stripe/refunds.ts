@@ -1,6 +1,6 @@
-import { getStripe } from "./client";
+import { getStripe, isStripeTestMode } from "./client";
 
-export type PaymentRefundState = {
+type PaymentRefundState = {
   amount: number;
   amountRefunded: number;
   currency: string;
@@ -55,8 +55,7 @@ export async function createOrderRefund({
 }
 
 export function stripeDashboardUrl(paymentIntentId: string): string {
-  const testMode = !/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? "");
-  return `https://dashboard.stripe.com/${testMode ? "test/" : ""}payments/${paymentIntentId}`;
+  return `https://dashboard.stripe.com/${isStripeTestMode() ? "test/" : ""}payments/${paymentIntentId}`;
 }
 
 export async function getPaymentFee(paymentIntentId: string): Promise<number | null> {

@@ -29,7 +29,15 @@ import {
   giftCardPurchaseId,
   refundGiftCardPurchase,
 } from "@/lib/giftCards/purchases";
-import type { OrderShippingAddress } from "@/types/order";
+import { handleGiftCardDispute } from "@/lib/giftCards/disputes";
+import {
+  captureOrderGiftCards,
+  finishGiftCardOrder,
+  giftCardRefundState,
+  recordOrderCardRefund,
+  releaseOrderGiftCards,
+} from "@/lib/giftCards/orderPayments";
+import type { Order, OrderShippingAddress } from "@/types/order";
 import {
   captureServerError,
   captureServerEvent,
@@ -72,6 +80,42 @@ async function recoveredOrderId(session: Stripe.Checkout.Session): Promise<strin
   return original.metadata?.orderId ?? null;
 }
 
+async function takeGiftCards(order: Order, session: Stripe.Checkout.Session): Promise<number> {
+  if (
+    session.id !== order.stripeSessionId ||
+    session.amount_total !== order.total - order.amountDiscount - order.giftCardAmount ||
+    session.currency !== "usd"
+  ) {
+    throw new Error("Gift card order checkout mismatch");
+  }
+  if (order.status !== "pending" && order.status !== "expired" && order.status !== "paid") return 0;
+  return captureOrderGiftCards(order.id);
+}
+
+async function holdUnderpaidOrder(order: Order, shortfall: number, email: string | null, event: Stripe.Event) {
+  const { error } = await transitionOrderStatus(order.id, ["paid"], "fulfillment_failed");
+  if (error) throw new Error(`Gift card hold failed: ${error}`);
+  const missing = `$${(shortfall / 100).toFixed(2)}`;
+  await addOrderEvent({
+    orderId: order.id,
+    type: "gift_card_short",
+    message: `Paid after its gift card hold was released; ${missing} could not be taken from the card`,
+    data: { shortfall },
+    stripeEventId: event.id,
+  });
+  await sendAdminAlert({
+    subject: `Order ${order.id} is ${missing} short on its gift card`,
+    orderId: order.id,
+    lines: [
+      ["Customer", email],
+      ["Missing", missing],
+      ["Why", "The payment arrived late and the gift card balance was already used elsewhere or frozen."],
+      ["Next step", "Refund what was paid, or retry fulfilment to accept the shortfall."],
+    ],
+  });
+  await sendNewOrderAlert(order.id);
+}
+
 async function handleSessionPaid(
   eventSession: Stripe.Checkout.Session,
   event: Stripe.Event
@@ -90,7 +134,8 @@ async function handleSessionPaid(
     return;
   }
 
-  if (session.payment_status === "unpaid") {
+  const nothingToPay = session.status === "complete" && session.amount_total === 0;
+  if (session.payment_status === "unpaid" && !nothingToPay) {
     await addOrderEvent({
       orderId,
       type: "payment_processing",
@@ -138,8 +183,12 @@ async function handleSessionPaid(
   }
 
   const shippingAddress = shippingAddressFrom(session);
-  const amountDiscount = session.total_details?.amount_discount ?? 0;
-  const discountCode = amountDiscount > 0 ? await promotionCodeForSession(session) : null;
+  const usesGiftCard = order.giftCardAmount > 0;
+  const giftCardShortfall = usesGiftCard ? await takeGiftCards(order, session) : 0;
+  const amountDiscount = usesGiftCard ? order.amountDiscount : session.total_details?.amount_discount ?? 0;
+  const discountCode = usesGiftCard
+    ? order.discountCode
+    : amountDiscount > 0 ? await promotionCodeForSession(session) : null;
   const { updated, error: paidError } = await markOrderPaid(order.id, {
     stripePaymentId: paymentIntentId(session),
     customerId,
@@ -149,6 +198,8 @@ async function handleSessionPaid(
     discountCode,
   });
   if (paidError) throw new Error(`markOrderPaid failed: ${paidError}`);
+
+  if (usesGiftCard) await finishGiftCardOrder(order);
 
   if (order.marketingOptIn && customerId) {
     await recordCheckoutConsent(customerId, order.id, email);
@@ -194,6 +245,7 @@ async function handleSessionPaid(
       currency: session.currency,
       orderTotal: order.total,
       ...(amountDiscount > 0 && { amountDiscount, discountCode }),
+      ...(usesGiftCard && { giftCardAmount: order.giftCardAmount }),
     },
     stripeEventId: event.id,
   });
@@ -203,7 +255,7 @@ async function handleSessionPaid(
     if (analyticsId) {
       await captureServerEvent(analyticsId, "order_paid", {
         order_id: order.id,
-        value: (session.amount_total ?? 0) / 100,
+        value: ((session.amount_total ?? 0) + order.giftCardAmount) / 100,
         currency: session.currency ?? "usd",
       });
     }
@@ -239,6 +291,7 @@ async function handleSessionPaid(
     }
   }
 
+  if (giftCardShortfall > 0) return holdUnderpaidOrder(order, giftCardShortfall, email, event);
   if (order.offerParentId) return finishOffer(order.id);
 
   const outcome = await fulfillOrder(
@@ -292,6 +345,7 @@ async function handleSessionExpired(
     { customerEmail: email }
   );
   if (error) throw new Error(`Expire order failed: ${error}`);
+  if (UUID_PATTERN.test(orderId)) await releaseOrderGiftCards(orderId);
   if (!updated) return;
 
   await addOrderEvent({
@@ -315,6 +369,7 @@ async function handleSessionPaymentFailed(
 
   const { error } = await transitionOrderStatus(orderId, ["pending"], "cancelled");
   if (error) throw new Error(`Cancel order failed: ${error}`);
+  if (UUID_PATTERN.test(orderId)) await releaseOrderGiftCards(orderId);
   await addOrderEvent({
     orderId,
     type: "payment_failed",
@@ -344,9 +399,13 @@ async function handleChargeRefunded(
     return;
   }
 
-  const fullyRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
+  const chargeRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
+  const giftCard = order.giftCardAmount > 0 ? await giftCardRefundState(order.id) : null;
+  const giftCardOwed = giftCard ? giftCard.amount - giftCard.amountRefunded : 0;
+  const fullyRefunded = chargeRefunded && giftCardOwed === 0;
 
-  await recordOrderAmountRefunded(order.id, charge.amount_refunded);
+  if (giftCard) await recordOrderCardRefund(order.id, charge.amount_refunded);
+  else await recordOrderAmountRefunded(order.id, charge.amount_refunded);
 
   if (fullyRefunded) {
     const { error: statusError } = await transitionOrderStatus(
@@ -374,7 +433,19 @@ async function handleChargeRefunded(
 
   if (fullyRefunded) {
     await sendOrderEmail(order.id, "order_refunded", {
-      refundAmount: charge.amount_refunded,
+      refundAmount: charge.amount_refunded + (giftCard?.amountRefunded ?? 0),
+    });
+  }
+
+  if (chargeRefunded && giftCardOwed > 0) {
+    await sendAdminAlert({
+      subject: `Order ${order.id} still owes a gift card refund`,
+      orderId: order.id,
+      lines: [
+        ["Refunded to the bank card", `$${(charge.amount_refunded / 100).toFixed(2)}`],
+        ["Not returned to the gift card", `$${(giftCardOwed / 100).toFixed(2)}`],
+        ["Next step", "To refund the whole order, use Refund on the order page. It returns the rest to the gift card."],
+      ],
     });
   }
 
@@ -408,6 +479,9 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       return handleSessionExpired(event.data.object, event);
     case "charge.refunded":
       return handleChargeRefunded(event.data.object, event);
+    case "charge.dispute.created":
+    case "charge.dispute.closed":
+      return handleGiftCardDispute(event.data.object, event.id);
     default:
       console.log("[stripe-webhook] Unhandled event:", event.type);
   }

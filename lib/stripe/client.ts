@@ -13,4 +13,8 @@ export function getStripe(): Stripe {
   return _stripe;
 }
 
+export function isStripeTestMode() {
+  return !/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? "");
+}
+
 export { Stripe };

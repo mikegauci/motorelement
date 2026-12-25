@@ -33,6 +33,7 @@ export type CustomerOrderView = {
   discount: number
   discountCode: string | null
   total: number
+  giftCard: number
   refunded: number
   tracking: CustomerOrderTracking[]
 }
@@ -132,6 +133,7 @@ function toView(order: Order, names: Map<string, string>): CustomerOrderView {
     discount: order.amountDiscount,
     discountCode: order.discountCode,
     total: order.total - order.amountDiscount,
+    giftCard: order.giftCardAmount,
     refunded: order.amountRefunded,
     tracking: trackingFor(order),
   }

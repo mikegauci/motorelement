@@ -11,9 +11,8 @@ import {
 } from "./codes";
 
 export type GiftCardRow = Tables<"gift_cards">;
-export type GiftCardHoldRow = Tables<"gift_card_holds">;
-export type GiftCardKind = "gift_card" | "store_credit";
-export type GiftCardSource = "purchase" | "admin" | "referral";
+type GiftCardKind = "gift_card" | "store_credit";
+type GiftCardSource = "purchase" | "admin" | "referral";
 
 const ERROR_MESSAGES = {
   card_not_found: "Gift card not found.",
@@ -28,9 +27,14 @@ const ERROR_MESSAGES = {
   hold_released: "This hold has already been released.",
   hold_not_captured: "Nothing has been spent from this hold yet.",
   refund_too_large: "The refund is more than this order spent from the card.",
+  wrong_mode: "This card can't be used here.",
+  order_not_found: "Order not found.",
+  order_not_open: "This order can't take a gift card any more.",
+  code_used_up: "This discount code has already been used.",
+  not_first_order: "This discount code is only for a first order.",
 } as const;
 
-export type GiftCardErrorCode = keyof typeof ERROR_MESSAGES;
+type GiftCardErrorCode = keyof typeof ERROR_MESSAGES;
 
 export class GiftCardError extends Error {
   constructor(readonly code: GiftCardErrorCode) {
@@ -39,7 +43,7 @@ export class GiftCardError extends Error {
   }
 }
 
-async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
+export async function callGiftCardFunction<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await requireServiceClient().rpc(name, args);
   if (!error) return data as T;
   if (error.message in ERROR_MESSAGES) throw new GiftCardError(error.message as GiftCardErrorCode);
@@ -90,7 +94,7 @@ export async function issueGiftCard(input: {
   reason?: string | null;
 }): Promise<{ card: GiftCardRow; code: string }> {
   const code = generateGiftCardCode();
-  const card = await call<GiftCardRow>("issue_gift_card", {
+  const card = await callGiftCardFunction<GiftCardRow>("issue_gift_card", {
     p_key: input.key,
     p_code_hash: hashGiftCardCode(code),
     p_code_encrypted: encryptGiftCardCode(code),
@@ -107,39 +111,6 @@ export async function issueGiftCard(input: {
   return { card, code: readGiftCardCode(card) };
 }
 
-export function holdGiftCard(input: { key: string; cardId: string; amount: number; orderId?: string | null }) {
-  return call<GiftCardHoldRow>("hold_gift_card", {
-    p_key: input.key,
-    p_card_id: input.cardId,
-    p_amount: input.amount,
-    p_order_id: input.orderId ?? null,
-  });
-}
-
-export function captureGiftCardHold(holdId: string) {
-  return call<GiftCardHoldRow>("capture_gift_card_hold", { p_hold_id: holdId });
-}
-
-export function releaseGiftCardHold(holdId: string) {
-  return call<GiftCardHoldRow>("release_gift_card_hold", { p_hold_id: holdId });
-}
-
-export function refundGiftCard(input: {
-  key: string;
-  holdId: string;
-  amount: number;
-  actor?: string | null;
-  reason?: string | null;
-}) {
-  return call<GiftCardHoldRow>("refund_gift_card", {
-    p_key: input.key,
-    p_hold_id: input.holdId,
-    p_amount: input.amount,
-    p_actor: input.actor ?? null,
-    p_reason: input.reason ?? null,
-  });
-}
-
 export function adjustGiftCard(input: {
   key: string;
   cardId: string;
@@ -147,7 +118,7 @@ export function adjustGiftCard(input: {
   actor: string;
   reason: string;
 }) {
-  return call<GiftCardRow>("adjust_gift_card", {
+  return callGiftCardFunction<GiftCardRow>("adjust_gift_card", {
     p_key: input.key,
     p_card_id: input.cardId,
     p_change: input.change,
@@ -163,7 +134,7 @@ export function setGiftCardDisabled(input: {
   actor: string;
   reason: string;
 }) {
-  return call<GiftCardRow>("set_gift_card_disabled", {
+  return callGiftCardFunction<GiftCardRow>("set_gift_card_disabled", {
     p_key: input.key,
     p_card_id: input.cardId,
     p_disabled: input.disabled,

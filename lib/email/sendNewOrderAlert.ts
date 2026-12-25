@@ -37,6 +37,9 @@ export function renderNewOrderAlert(order: Order, productNames: Map<string, stri
     ['Country', order.shippingAddress?.country ?? 'Unknown'],
     ['Shipping', shippingLabel(order.shippingMethod)],
     ...(order.discountCode ? [['Discount code', order.discountCode] as [string, string]] : []),
+    ...(order.giftCardAmount > 0
+      ? [['Gift card', `${formatPrice(order.giftCardAmount)} of the total`] as [string, string]]
+      : []),
     ['Next step', step],
   ]
   const items = (order.items ?? []).map((item) => ({

@@ -92,6 +92,9 @@ const columns: Column<Order>[] = [
         {order.discountCode && (
           <span className="text-xs text-muted">{order.discountCode}</span>
         )}
+        {order.giftCardAmount > 0 && (
+          <span className="text-xs text-muted">{formatCents(order.giftCardAmount)} gift card</span>
+        )}
       </span>
     ),
   },

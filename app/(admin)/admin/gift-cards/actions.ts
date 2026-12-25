@@ -14,7 +14,7 @@ import {
 import { hasGiftCardSecret, normaliseGiftCardCode } from "@/lib/giftCards/codes";
 import { correctGiftCardRecipient, queueGiftCardEmail, sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
 import { recipientEmailSchema } from "@/lib/giftCards/purchaseInput";
-import { GIFT_CARD_SALES_TAG, setGiftCardSales } from "@/lib/giftCards/sales";
+import { GIFT_CARD_SALES_TAG, setGiftCardSales, setGiftCardSpending } from "@/lib/giftCards/sales";
 import { getCustomerIdByEmail } from "@/lib/supabase/queries/customers";
 import { getGiftCardSecrets, getPurchaseForCard } from "@/lib/supabase/queries/giftCards";
 
@@ -171,6 +171,17 @@ export const setGiftCardSalesAction = adminFormAction(
     updateTag(GIFT_CARD_SALES_TAG);
     revalidatePath("/", "layout");
     return ok(undefined, enabled ? "Gift card sales are on" : "Gift card sales are off");
+  }
+);
+
+export const setGiftCardSpendingAction = adminFormAction(
+  "setGiftCardSpending",
+  z.object({ enabled: z.enum(["true", "false"]).transform((value) => value === "true") }),
+  async ({ enabled }, { user }) => {
+    if (enabled && !hasGiftCardSecret()) return fail(NO_SECRET);
+    await setGiftCardSpending(enabled, user.email ?? user.id);
+    revalidatePath(PATHNAME);
+    return ok(undefined, enabled ? "Customers can spend gift cards" : "Gift card spending is off");
   }
 );
 

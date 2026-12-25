@@ -48,14 +48,19 @@ Settled while building: purchases have their own table and `GC-` reference. Sche
 
 ## PR 3: Spend
 
-- [ ] Gift card and discount code fields in the cart. Stripe's own code box cannot be used in a session that already has a discount applied.
-- [ ] Order of calculation: bundle or discount code, then gift card on products, then gift card on shipping.
-- [ ] Hold the balance when checkout starts. Capture on payment, release on expiry, failure or cancellation.
-- [ ] $0 orders, which have no payment intent, still reach fulfilment, emails and order costs.
-- [ ] Refunds return the gift card share to the card.
-- [ ] Profit reports treat a gift card sale as money owed, and count revenue when it is spent.
-- [ ] An off switch for spending gift cards. Buying already has one.
-- [ ] Refuse cards whose purchase has `test_mode` set, unless Stripe is in test mode too.
+- [x] Gift card and discount code fields in the cart. Stripe's own code box cannot be used in a session that already has a discount applied.
+- [x] Order of calculation: bundle or discount code, then gift card on products, then gift card on shipping.
+- [x] Hold the balance when checkout starts. Capture on payment, release on expiry, failure or cancellation.
+- [x] $0 orders, which have no payment intent, still reach fulfilment, emails and order costs.
+- [x] Refunds return the gift card share to the card.
+- [x] Profit reports treat a gift card sale as money owed, and count revenue when it is spent.
+- [x] An off switch for spending gift cards. Buying already has one.
+- [x] Refuse cards whose purchase has `test_mode` set, unless Stripe is in test mode too.
+- [x] A dispute on a gift card purchase freezes the card and alerts the admin.
+
+Settled while building: up to 5 cards or credits per order, and credit that expires soonest is spent first. Refunds go to the bank card first, then the gift card. Free store credit counts as revenue when spent, like a bought card. Our discount code field appears only after a gift card is added. A first-order code asks for the email in the cart. A bundle and a code don't stack when a gift card is used; the better one wins. The part left to pay is $0 or at least $1. Gift card checkouts last 31 minutes and send no recovery email. A dispute never cancels an order that the card already paid for.
+
+Before launch: add `charge.dispute.created` and `charge.dispute.closed` to the live Stripe webhook, then turn on spending before sales.
 
 Turn on sales at `/admin/gift-cards` only after this PR is live, so nobody can buy a card they cannot use.
 

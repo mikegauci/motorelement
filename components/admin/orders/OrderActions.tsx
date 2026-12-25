@@ -35,6 +35,7 @@ export function OrderActions({
   printifyCancellable,
   hasPrintifyOrder,
   refundsCustomerOnCancel,
+  usesGiftCard,
 }: {
   orderId: string;
   canRetry: boolean;
@@ -44,6 +45,7 @@ export function OrderActions({
   printifyCancellable: boolean;
   hasPrintifyOrder: boolean;
   refundsCustomerOnCancel: boolean;
+  usesGiftCard: boolean;
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<"retry" | "refund" | "cancel" | null>(null);
@@ -109,7 +111,7 @@ export function OrderActions({
         description={
           refundableCents === null
             ? "Couldn't read the Stripe payment. Stripe still checks the amount."
-            : `Up to $${dollars(refundableCents)} can be refunded. A full refund marks the order refunded and emails the customer.`
+            : `Up to $${dollars(refundableCents)} can be refunded.${usesGiftCard ? " It goes to the bank card first, then back to the gift card." : ""} A full refund marks the order refunded and emails the customer.`
         }
       >
         {dialog === "refund" && (
@@ -132,7 +134,7 @@ export function OrderActions({
           <>
             {hasPrintifyOrder && "Cancels the Printify order. "}
             {refundsCustomerOnCancel
-              ? "Refunds whatever is left on the Stripe payment and emails the customer. "
+              ? `Refunds whatever is left on the ${usesGiftCard ? "bank card and gift card" : "Stripe payment"} and emails the customer. `
               : "No Stripe payment to refund. "}
             This can&apos;t be undone.
           </>

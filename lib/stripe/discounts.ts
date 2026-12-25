@@ -1,3 +1,4 @@
+import { paidPromotionUses } from "./checkoutCode";
 import { getStripe, Stripe } from "./client";
 import { isFirstOrderPromotion } from "./firstOrderCode";
 import { isReviewRewardPromotion } from "./reviewRewardCode";
@@ -86,7 +87,11 @@ export async function listDiscounts(): Promise<Discount[]> {
     discounts.push(toDiscount(promotionCode));
     if (discounts.length >= MAX_LISTED) break;
   }
-  return discounts;
+  const giftCardOrderUses = await paidPromotionUses();
+  return discounts.map((discount) => ({
+    ...discount,
+    timesRedeemed: discount.timesRedeemed + (giftCardOrderUses.get(discount.id) ?? 0),
+  }));
 }
 
 export async function createDiscount(input: CreateDiscountInput): Promise<Discount> {

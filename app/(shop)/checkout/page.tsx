@@ -14,6 +14,9 @@ import { Button } from "@/components/ui/Button";
 import { dollars, trackEvent } from "@/lib/analytics/ga";
 import { analyticsId } from "@/lib/observability/client";
 import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
+import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
+import { useCartGiftCards } from "@/hooks/useCartGiftCards";
+import { toCheckoutItem } from "@/lib/checkout/cartItem";
 import {
   DOWNLOAD_ARTWORK_LABEL,
   DOWNLOAD_ARTWORK_PRICE_CENTS,
@@ -47,67 +50,6 @@ const SHIPPING_CHOICES: Array<{ method: ShippingMethod; detail: string }> = [
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
-}
-
-function artworkBySide(item: CartItem) {
-  const artwork: { front?: string; back?: string } = {};
-  if (item.artworkUrl) artwork[item.artworkSide ?? "front"] = item.artworkUrl;
-  if (item.textArtworkUrl && item.textArtworkSide) {
-    artwork[item.textArtworkSide] ??= item.textArtworkUrl;
-  }
-  return artwork;
-}
-
-function toCheckoutItem(item: CartItem) {
-  const isDesigner = item.illustrationMode === "designer";
-  return {
-    productId: item.productId,
-    ...(item.lineKind ? { kind: item.lineKind } : {}),
-    teeDesign: item.teeDesign,
-    teePosition: item.teePosition,
-    ...(item.bundleSourceRef ? { bundleSourceRef: item.bundleSourceRef } : {}),
-    size: item.size,
-    color: item.color,
-    quantity: item.quantity,
-    illustrationMode: isDesigner ? "designer" : "ai",
-    thumbnailUrl: item.thumbnailUrl,
-    customersCornerOptIn: !!item.customersCornerOptIn,
-    generatedCarImageId: item.generatedCarImageId,
-    ...(item.customersCornerOptIn
-      ? { corner: { photoRef: item.cornerPhotoRef, mockupUrl: item.cornerMockupUrl } }
-      : {}),
-    addons: {
-      downloadArtwork: !!item.downloadArtwork,
-      includeSourceFiles: !!item.includeSourceFiles,
-      designerPriority: !!item.designerPriority,
-    },
-    ...(isDesigner
-      ? {
-          designer: {
-            artworkSide: item.artworkSide,
-            customerPhotoUrl: item.customerPhotoUrl,
-            customerNotes: item.customerNotes,
-            aiArtworkUrl: item.aiArtworkUrl,
-            backgroundUrl: item.backgroundUrl,
-            requestedText: item.requestedText,
-            textPlacement: item.textPlacement,
-            textCorner: item.textCorner,
-            cornerImageUrl: item.cornerImageUrl,
-            cornerImageLabel: item.cornerImageLabel,
-          },
-        }
-      : {
-          artworkSide: item.artworkSide,
-          artwork: artworkBySide(item),
-          downloads: item.downloadArtwork
-            ? {
-                full: item.downloadFullUrl,
-                carOnly: item.downloadCarOnlyUrl,
-                secondCar: item.downloadSecondCarUrl,
-              }
-            : undefined,
-        }),
-  };
 }
 
 function isDesignerItem(item: CartItem) {
@@ -152,6 +94,7 @@ export default function CheckoutPage() {
   const expressEligible = isExpressEligible(items.map((item) => item.type));
   const shippingMethod: ShippingMethod = expressEligible ? shippingChoice : "standard";
   const shippingFee = shippingCents(shippingMethod);
+  const giftCards = useCartGiftCards(shippingMethod);
   const blockedCountryNames = wallArtBlockedCountries(items.map((item) => item.type))
     .map((code) => SHIPPING_COUNTRIES.find((country) => country.code === code)?.name ?? code);
 
@@ -174,11 +117,13 @@ export default function CheckoutPage() {
           marketingOptIn,
           shippingMethod,
           analyticsId: analyticsId(),
+          ...(giftCards.quote && { giftCardTotal: giftCards.quote.due }),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.url) {
         setError(data.error || "Checkout failed. Please try again.");
+        if (data.code === "GIFT_CARD_CHANGED") void giftCards.send();
         setLoading(false);
         return;
       }
@@ -358,15 +303,20 @@ export default function CheckoutPage() {
               )}
             </fieldset>
 
-            <SavedCodeNote className="mt-6" />
+            {!giftCards.quote && <SavedCodeNote className="mt-6" />}
+            <CartGiftCards giftCards={giftCards} className="mt-6 border-t border-border pt-6" />
 
             <div className="mt-6 border-t border-border pt-6">
-              <div className="flex justify-between font-heading text-xl">
-                <span className="text-white">
-                  TOTAL ({totalItems} {totalItems === 1 ? "item" : "items"})
-                </span>
-                <span className="text-white">{formatPrice(totalPrice + shippingFee)}</span>
-              </div>
+              {giftCards.quote ? (
+                <GiftCardTotals giftCards={giftCards} />
+              ) : (
+                <div className="flex justify-between font-heading text-xl">
+                  <span className="text-white">
+                    TOTAL ({totalItems} {totalItems === 1 ? "item" : "items"})
+                  </span>
+                  <span className="text-white">{formatPrice(totalPrice + shippingFee)}</span>
+                </div>
+              )}
             </div>
 
             <label className="mt-6 flex cursor-pointer items-start gap-3 font-body text-sm text-muted">
@@ -395,14 +345,17 @@ export default function CheckoutPage() {
               size="lg"
               className="mt-8 w-full"
               onClick={handleCheckout}
-              disabled={loading}
+              disabled={loading || (giftCards.active && giftCards.loading)}
             >
-              {loading ? "REDIRECTING..." : "PAY SECURELY"}
+              {loading ? "REDIRECTING..." : giftCards.quote?.due === 0 ? "PLACE ORDER" : "PAY SECURELY"}
             </Button>
 
             <p className="mt-4 text-center font-body text-xs text-muted">
-              You&apos;ll enter shipping and payment details on Stripe. Prices
-              and promo codes are confirmed there.
+              {giftCards.quote
+                ? giftCards.quote.due === 0
+                  ? "You'll enter your shipping address on Stripe. There is nothing left to pay."
+                  : "You'll enter shipping and payment details on Stripe. Your gift card is applied to the total there."
+                : "You'll enter shipping and payment details on Stripe. Prices and promo codes are confirmed there."}
             </p>
           </>
       </div>

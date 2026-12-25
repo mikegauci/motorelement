@@ -604,6 +604,7 @@ export type Database = {
           created_at: string
           customer_id: string | null
           deliver_on: string | null
+          dispute_status: string | null
           gift_card_id: string | null
           id: string
           message: string | null
@@ -625,6 +626,7 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           deliver_on?: string | null
+          dispute_status?: string | null
           gift_card_id?: string | null
           id?: string
           message?: string | null
@@ -646,6 +648,7 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           deliver_on?: string | null
+          dispute_status?: string | null
           gift_card_id?: string | null
           id?: string
           message?: string | null
@@ -681,18 +684,27 @@ export type Database = {
         Row: {
           id: number
           sales_enabled: boolean
+          spending_enabled: boolean
+          spending_updated_at: string
+          spending_updated_by: string | null
           updated_at: string
           updated_by: string | null
         }
         Insert: {
           id?: number
           sales_enabled?: boolean
+          spending_enabled?: boolean
+          spending_updated_at?: string
+          spending_updated_by?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           id?: number
           sales_enabled?: boolean
+          spending_enabled?: boolean
+          spending_updated_at?: string
+          spending_updated_by?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -1081,6 +1093,9 @@ export type Database = {
           delivered_at: string | null
           discount_code: string | null
           external_order_id: string | null
+          gift_card_amount: number
+          gift_card_refunded: number
+          promotion_code_id: string | null
           order_number: number | null
           id: string
           marketing_opt_in: boolean
@@ -1122,6 +1137,9 @@ export type Database = {
           delivered_at?: string | null
           discount_code?: string | null
           external_order_id?: string | null
+          gift_card_amount?: number
+          gift_card_refunded?: number
+          promotion_code_id?: string | null
           order_number?: number | null
           id?: string
           marketing_opt_in?: boolean
@@ -1163,6 +1181,9 @@ export type Database = {
           delivered_at?: string | null
           discount_code?: string | null
           external_order_id?: string | null
+          gift_card_amount?: number
+          gift_card_refunded?: number
+          promotion_code_id?: string | null
           order_number?: number | null
           id?: string
           marketing_opt_in?: boolean
@@ -1883,6 +1904,50 @@ export type Database = {
           p_hold_id: string
         }
         Returns: Database["public"]["Tables"]["gift_card_holds"]["Row"]
+      }
+      hold_order_gift_cards: {
+        Args: {
+          p_amount: number
+          p_card_ids: string[]
+          p_code_uses_left?: number
+          p_discount?: number
+          p_discount_code?: string
+          p_first_order?: boolean
+          p_order_id: string
+          p_promotion_code_id?: string
+          p_test_mode: boolean
+        }
+        Returns: undefined
+      }
+      promotion_code_uses: {
+        Args: { p_promotion_code_id: string }
+        Returns: number
+      }
+      capture_order_gift_cards: {
+        Args: { p_order_id: string }
+        Returns: number
+      }
+      release_order_gift_cards: {
+        Args: { p_order_id: string }
+        Returns: undefined
+      }
+      refund_order_gift_cards: {
+        Args: {
+          p_actor?: string
+          p_amount: number
+          p_key: string
+          p_order_id: string
+          p_reason?: string
+        }
+        Returns: Database["public"]["Tables"]["orders"]["Row"]
+      }
+      record_order_card_refund: {
+        Args: { p_card_refunded: number; p_order_id: string }
+        Returns: undefined
+      }
+      set_gift_card_dispute: {
+        Args: { p_key: string; p_purchase_id: string; p_status: string }
+        Returns: Database["public"]["Tables"]["gift_card_purchases"]["Row"]
       }
       set_gift_card_disabled: {
         Args: {

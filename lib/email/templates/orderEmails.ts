@@ -46,7 +46,9 @@ export interface OrderEmailData {
   shippingAddress: OrderShippingAddress | null
   orderUrl: string | null
   tracking: { carrier: string | null; number: string | null; url: string | null } | null
+  giftCard?: number
   refundAmount: number | null
+  giftCardRefunded?: number
 }
 
 interface RenderedEmail {
@@ -98,6 +100,14 @@ function discountLabel(discount: { code: string | null }) {
   return discount.code ? `Discount (${discount.code})` : 'Discount'
 }
 
+function paymentRows(data: OrderEmailData): Array<[string, string]> {
+  if (!data.giftCard) return []
+  return [
+    ['Paid with gift card', formatPrice(data.giftCard)],
+    ['Paid by card', formatPrice(data.total - data.giftCard)],
+  ]
+}
+
 function itemsHtml(data: OrderEmailData, withDownloads: boolean, withTotal: boolean) {
   const rows = data.items.map((item) => itemRowHtml(item, withDownloads)).join('')
   const shipping =
@@ -109,7 +119,12 @@ function itemsHtml(data: OrderEmailData, withDownloads: boolean, withTotal: bool
       ? `<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;color:#1A1A1A;">${escapeHtml(discountLabel(data.discount))}</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;color:#1A1A1A;">−${formatPrice(data.discount.amount)}</td></tr>`
       : ''
   const total = withTotal
-    ? `${shipping}${discount}<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#0A0A0A;">Total</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;font-weight:600;color:#0A0A0A;">${formatPrice(data.total)}</td></tr>`
+    ? `${shipping}${discount}<tr><td colspan="2" style="padding:14px 0 0;border-top:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#0A0A0A;">Total</td><td style="padding:14px 0 0;border-top:1px solid #E5E7EB;text-align:right;font-size:14px;font-weight:600;color:#0A0A0A;">${formatPrice(data.total)}</td></tr>${paymentRows(data)
+        .map(
+          ([label, value]) =>
+            `<tr><td colspan="2" style="padding:8px 0 0;font-size:14px;color:#6B7280;">${label}</td><td style="padding:8px 0 0;text-align:right;font-size:14px;color:#6B7280;">${value}</td></tr>`
+        )
+        .join('')}`
     : ''
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${rows}${total}</table>`
 }
@@ -154,7 +169,10 @@ function itemsText(data: OrderEmailData, withDownloads: boolean, withTotal: bool
   if (withTotal && data.discount) {
     lines.push(`${discountLabel(data.discount)}: −${formatPrice(data.discount.amount)}`)
   }
-  if (withTotal) lines.push(`Total: ${formatPrice(data.total)}`)
+  if (withTotal) {
+    lines.push(`Total: ${formatPrice(data.total)}`)
+    lines.push(...paymentRows(data).map(([label, value]) => `${label}: ${value}`))
+  }
   return lines.join('\n')
 }
 
@@ -335,9 +353,23 @@ function delivered(data: OrderEmailData): RenderedEmail {
 
 function refunded(data: OrderEmailData): RenderedEmail {
   const number = orderNumber(data)
-  const amount = formatPrice(data.refundAmount ?? data.total)
-  const intro = `We've refunded ${amount} for order ${number} to your original payment method.`
-  const timing = 'Refunds usually appear within 5 to 10 business days, depending on your bank.'
+  const total = data.refundAmount ?? data.total
+  const amount = formatPrice(total)
+  const toGiftCard = Math.min(data.giftCardRefunded ?? 0, total)
+  const toCard = total - toGiftCard
+  const destination =
+    toGiftCard === 0
+      ? 'to your original payment method'
+      : toCard === 0
+        ? 'back to your gift card'
+        : `: ${formatPrice(toCard)} to your original payment method and ${formatPrice(toGiftCard)} back to your gift card`
+  const intro = `We've refunded ${amount} for order ${number}${destination.startsWith(':') ? '' : ' '}${destination}.`
+  const timing = [
+    toGiftCard > 0 && 'The gift card balance is ready to use now.',
+    toCard > 0 && 'Refunds usually appear within 5 to 10 business days, depending on your bank.',
+  ]
+    .filter(Boolean)
+    .join(' ')
   const html = renderLayout({
     footerHtml: orderFooterHtml(),
     preheader: `${amount} refunded for order ${number}.`,

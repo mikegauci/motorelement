@@ -141,7 +141,9 @@ async function buildOrderEmailData(
       order.trackingCarrier || order.trackingNumber
         ? { carrier: order.trackingCarrier, number: order.trackingNumber, url: order.trackingUrl }
         : null,
+    giftCard: order.giftCardAmount,
     refundAmount: extra.refundAmount ?? null,
+    giftCardRefunded: order.giftCardRefunded,
   }
 }
 

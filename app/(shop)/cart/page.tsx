@@ -24,6 +24,8 @@ import {
 import { BrandTeeEditor, UpsellOffers } from "@/components/shop/upsell/UpsellOffers";
 import { EditTrigger, useCartEditActions } from "@/components/shared/cartEdit";
 import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
+import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
+import { useCartGiftCards } from "@/hooks/useCartGiftCards";
 import { bundleLabel, brandTeeLabel, cartLineKey, isBundleApplied } from "@/lib/shop/upsells";
 import { useCartOffers } from "@/components/providers/OfferSettingsProvider";
 import { effectivePercent } from "@/lib/offers/settings";
@@ -38,6 +40,7 @@ export default function CartPage() {
   const { items, updateQuantity, removeItem, unitPrice, clear, totalItems, totalPrice } =
     useCart();
   const offers = useCartOffers();
+  const giftCards = useCartGiftCards("standard");
 
   const { actionFor, editingBrand, closeBrandEditor } = useCartEditActions(true);
   const downloadFee = downloadArtworkFeeCents(items);
@@ -241,13 +244,18 @@ export default function CartPage() {
             </div>
           </div>
 
-          <SavedCodeNote className="mt-6" />
+          {!giftCards.quote && <SavedCodeNote className="mt-6" />}
+          <CartGiftCards giftCards={giftCards} className="mt-6 border-t border-border pt-6" />
 
           <div className="mt-6 border-t border-border pt-6">
-            <div className="flex justify-between font-heading text-xl">
-              <span className="text-white">TOTAL</span>
-              <span className="text-emerald-400">{formatPrice(totalPrice)}</span>
-            </div>
+            {giftCards.quote ? (
+              <GiftCardTotals giftCards={giftCards} />
+            ) : (
+              <div className="flex justify-between font-heading text-xl">
+                <span className="text-white">TOTAL</span>
+                <span className="text-emerald-400">{formatPrice(totalPrice)}</span>
+              </div>
+            )}
           </div>
 
           <Link href="/checkout" className="mt-8 block">
