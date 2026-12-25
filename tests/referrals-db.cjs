@@ -54,7 +54,7 @@ async function referred(link, changes = {}, email) {
 
 test.before(async () => {
   await db.setup(SHOP_SCHEMA);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225223000_refer_a_friend"])
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend"])
     db.migrate(`${file}.sql`);
 });
 test.after(() => db.drop());
