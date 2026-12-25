@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
 import { sweepGiftCardHolds } from "@/lib/giftCards/orderPayments";
+import { processGiftReminders } from "@/lib/giftReminders/send";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { captureServerError } from "@/lib/observability/server";
 import { sweepReferrals } from "@/lib/referrals/settle";
@@ -38,11 +39,19 @@ export async function GET(request: Request) {
     await captureServerError(error, "referrals", { step: "sweep" });
   }
 
+  let giftReminders: Awaited<ReturnType<typeof processGiftReminders>> | null = null;
+  try {
+    giftReminders = await processGiftReminders();
+  } catch (error) {
+    console.error("[gift-reminders] scheduled run failed:", error);
+    await captureServerError(error, "gift_reminders");
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals }));
-    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null;
-    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals }, { status: ok ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, giftReminders }));
+    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && giftReminders !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, giftReminders }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

@@ -4,6 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
+import { setGiftRemindersAction } from "@/app/(admin)/admin/gift-reminders/actions";
 import { setReferralsAction } from "@/app/(admin)/admin/referrals/actions";
 import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
 import { Modal } from "@/components/admin/ui/Modal";
@@ -14,6 +15,7 @@ import { formatDateTime } from "@/components/admin/orders/format";
 import type { FormState } from "@/lib/admin/action";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import type { GiftCardSwitch } from "@/lib/giftCards/sales";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 
 const SWITCHES = {
   sales: {
@@ -49,6 +51,17 @@ const SWITCHES = {
       "Links stop working for new friends and invite emails stop. Codes already sent still work, and credit already promised is still paid.",
     turnOn:
       "Paying customers will see their link straight away and get one invite email 7 days after delivery. Friends get codes, and customers earn credits.",
+  },
+  reminders: {
+    title: "Gift reminders",
+    action: setGiftRemindersAction,
+    path: `${GIFTS_PATH}#reminders`,
+    link: "View page",
+    on: "Customers can sign up on the gift page, and reminders are sent every day from 14:00 UTC.",
+    off: "Only signed-in staff see the sign-up form, and no reminders are sent.",
+    turnOff:
+      "The form disappears for customers and reminders stop going out. Saved dates are kept, and people can still change or stop them.",
+    turnOn: "Customers will see the sign-up form straight away, and reminders that are due start going out.",
   },
 } as const;
 

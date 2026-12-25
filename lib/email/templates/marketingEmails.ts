@@ -61,7 +61,7 @@ function siteHost() {
   return siteUrl().replace(/^https?:\/\//, '')
 }
 
-function senderLine() {
+export function senderLine() {
   const postal = process.env.MARKETING_POSTAL_ADDRESS?.trim()
   return ['Motor Element', siteHost(), SUPPORT_EMAIL, postal].filter(Boolean).join(' · ')
 }

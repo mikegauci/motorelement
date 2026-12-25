@@ -14,7 +14,8 @@
     "test:smoke": "playwright test",
     "test:security": "node --test tests/security.cjs tests/admin.cjs",
     "test:gift-cards": "node --test --test-concurrency=1 tests/gift-cards.cjs tests/gift-card-purchases.cjs tests/gift-card-spending-db.cjs tests/gift-card-spending.cjs",
-    "test:referrals": "node --test --test-concurrency=1 tests/referrals-db.cjs tests/referrals.cjs"
+    "test:referrals": "node --test --test-concurrency=1 tests/referrals-db.cjs tests/referrals.cjs",
+    "test:gift-reminders": "node --test tests/gift-reminders.cjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

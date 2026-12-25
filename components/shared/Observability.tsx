@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
+import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
 import { CONSENT_CHANGE_EVENT, readConsent } from "@/components/shared/CookieConsent";
 import {
   applyPostHogConsent,
@@ -23,7 +24,8 @@ function isTrackedPath(pathname: string) {
     !pathname.startsWith("/auth/") &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/api") &&
-    pathname !== GIFT_CARD_PRINT_PATH
+    pathname !== GIFT_CARD_PRINT_PATH &&
+    pathname !== REMINDERS_PATH
   );
 }
 

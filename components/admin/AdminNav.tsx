@@ -7,7 +7,7 @@ import {
   type LucideIcon, Bell, CarFront, ChevronDown, ChevronRight, ExternalLink, Files, GalleryHorizontalEnd,
   LayoutDashboard, LineChart, Mail, Menu, MessagesSquare, Package, PanelLeft, Search,
   Shield, ShoppingBag, Sparkles, Tags, Users, WandSparkles, X,
-  BadgePercent, Gift, HeartHandshake,
+  BadgePercent, CalendarHeart, Gift, HeartHandshake,
 } from "lucide-react";
 import { SignOutButton } from "@/components/shop/orders/SignOutButton";
 import { contentLinks } from "./content/links";
@@ -32,6 +32,7 @@ const groups: { title: string; items: Item[] }[] = [
     { label: "Offers", href: "/admin/offers", icon: BadgePercent },
     { label: "Gift cards", href: "/admin/gift-cards", icon: Gift },
     { label: "Referrals", href: "/admin/referrals", icon: HeartHandshake },
+    { label: "Gift reminders", href: "/admin/gift-reminders", icon: CalendarHeart },
   ] },
   { title: "Creative", items: [
     { label: "Studio", href: "/admin/studio", icon: WandSparkles },

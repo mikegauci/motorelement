@@ -18,6 +18,8 @@ const KNOWN_PAGES = new Set([
   "/login",
   "/review",
   "/unsubscribe",
+  "/gifts",
+  "/gifts/reminders",
   "/gift-cards",
   "/gift-cards/balance",
   "/gift-cards/confirmation",
