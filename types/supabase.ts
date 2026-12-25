@@ -540,6 +540,164 @@ export type Database = {
           },
         ]
       }
+      gift_card_emails: {
+        Row: {
+          actor: string | null
+          attempts: number
+          created_at: string
+          error: string | null
+          id: string
+          kind: string
+          purchase_id: string
+          recipient: string
+          resend_id: string | null
+          send_after: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          actor?: string | null
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind: string
+          purchase_id: string
+          recipient: string
+          resend_id?: string | null
+          send_after?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          actor?: string | null
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          purchase_id?: string
+          recipient?: string
+          resend_id?: string | null
+          send_after?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_emails_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "gift_card_purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_card_purchases: {
+        Row: {
+          amount: number
+          amount_refunded: number
+          buyer_email: string | null
+          created_at: string
+          customer_id: string | null
+          deliver_on: string | null
+          gift_card_id: string | null
+          id: string
+          message: string | null
+          paid_at: string | null
+          purchase_number: number
+          recipient_email: string
+          recipient_name: string
+          refund_removed: number
+          sender_name: string
+          status: string
+          stripe_payment_id: string | null
+          stripe_session_id: string | null
+          test_mode: boolean
+        }
+        Insert: {
+          amount: number
+          amount_refunded?: number
+          buyer_email?: string | null
+          created_at?: string
+          customer_id?: string | null
+          deliver_on?: string | null
+          gift_card_id?: string | null
+          id?: string
+          message?: string | null
+          paid_at?: string | null
+          purchase_number?: never
+          recipient_email: string
+          recipient_name: string
+          refund_removed?: number
+          sender_name: string
+          status?: string
+          stripe_payment_id?: string | null
+          stripe_session_id?: string | null
+          test_mode?: boolean
+        }
+        Update: {
+          amount?: number
+          amount_refunded?: number
+          buyer_email?: string | null
+          created_at?: string
+          customer_id?: string | null
+          deliver_on?: string | null
+          gift_card_id?: string | null
+          id?: string
+          message?: string | null
+          paid_at?: string | null
+          purchase_number?: never
+          recipient_email?: string
+          recipient_name?: string
+          refund_removed?: number
+          sender_name?: string
+          status?: string
+          stripe_payment_id?: string | null
+          stripe_session_id?: string | null
+          test_mode?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_purchases_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_card_purchases_gift_card_id_fkey"
+            columns: ["gift_card_id"]
+            isOneToOne: true
+            referencedRelation: "gift_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_card_settings: {
+        Row: {
+          id: number
+          sales_enabled: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: number
+          sales_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: number
+          sales_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       gift_cards: {
         Row: {
           balance: number
@@ -1649,6 +1807,24 @@ export type Database = {
           product_id: string
           taken: number
         }[]
+      }
+      complete_gift_card_purchase: {
+        Args: {
+          p_buyer_email: string
+          p_customer_id?: string
+          p_gift_card_id: string
+          p_payment_id: string
+          p_purchase_id: string
+        }
+        Returns: boolean
+      }
+      correct_gift_card_recipient: {
+        Args: { p_actor: string; p_email: string; p_purchase_id: string }
+        Returns: boolean
+      }
+      refund_gift_card_purchase: {
+        Args: { p_amount_refunded: number; p_purchase_id: string }
+        Returns: Database["public"]["Tables"]["gift_card_purchases"]["Row"]
       }
       adjust_gift_card: {
         Args: {

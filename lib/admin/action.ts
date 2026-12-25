@@ -23,6 +23,8 @@ const RECENT_CHECK = new Set([
   "adjustGiftCard",
   "setGiftCardDisabled",
   "revealGiftCardCode",
+  "setGiftCardSales",
+  "correctGiftCardRecipient",
 ]);
 
 async function run<S extends z.ZodType, T>(

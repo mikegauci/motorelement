@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { CONSENT_CHANGE_EVENT, readConsent } from "@/components/shared/CookieConsent";
 import {
   applyPostHogConsent,
@@ -18,7 +19,12 @@ const PING_INTERVAL_MS = 60_000;
 const MAX_PINGS_PER_PAGE = 30;
 
 function isTrackedPath(pathname: string) {
-  return !pathname.startsWith("/auth/") && !pathname.startsWith("/admin") && !pathname.startsWith("/api");
+  return (
+    !pathname.startsWith("/auth/") &&
+    !pathname.startsWith("/admin") &&
+    !pathname.startsWith("/api") &&
+    pathname !== GIFT_CARD_PRINT_PATH
+  );
 }
 
 function withPageUrl<T extends { url: string }>(event: T): T | null {

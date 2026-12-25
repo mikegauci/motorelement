@@ -31,18 +31,20 @@ Agreed 2026-12-25. Three features: digital gift cards, refer a friend, and a gif
 
 Settled while building: issuing, adjusting, disabling and showing a code need a recent authenticator code. Disabling freezes the balance and can be undone. Refunding expired credit makes it usable for 30 more days.
 
-Before PR 2 goes live: set `GIFT_CARD_SECRET` in Vercel, using the same value everywhere that shares the database, and make it required in `lib/env.ts`.
+Before PR 2 is merged: set `GIFT_CARD_SECRET` in Vercel, using the same value everywhere that shares the database. It is required, so a production build fails without it.
 
 Done when: the SQL is approved and applied, concurrency and idempotency are tested, and staff can manage a card from admin.
 
 ## PR 2: Buy and send
 
-- [ ] `/gift-cards` page with amount, recipient, sender, message, send date and preview.
-- [ ] Separate Stripe checkout: no shipping, no discount codes, not payable by gift card.
-- [ ] The Stripe webhook issues the card once per payment and never sends it to Printify.
-- [ ] The existing marketing cron route sends scheduled cards. Delivery is transactional, so marketing unsubscribes do not block it.
-- [ ] Printable version, resend from admin and a balance check page.
-- [ ] Refunding a purchase cancels the unspent balance and alerts the admin if some is already spent.
+- [x] `/gift-cards` page with amount, recipient, sender, message, send date and preview.
+- [x] Separate Stripe checkout: no shipping, no discount codes, not payable by gift card.
+- [x] The Stripe webhook issues the card once per payment and never sends it to Printify.
+- [x] The existing marketing cron route sends scheduled cards. Delivery is transactional, so marketing unsubscribes do not block it.
+- [x] Printable version, resend from admin and a balance check page.
+- [x] Refunding a purchase cancels the unspent balance and alerts the admin if some is already spent.
+
+Settled while building: purchases have their own table and `GC-` reference. Scheduled cards go out at 9 AM US Eastern, up to 365 days ahead. A part refund takes the same amount off the card. The buyer and the recipient both get the print link. Checkout is charged in USD only. Buying has its own off switch at `/admin/gift-cards`, off by default, and staff can buy while it is off.
 
 ## PR 3: Spend
 
@@ -52,9 +54,10 @@ Done when: the SQL is approved and applied, concurrency and idempotency are test
 - [ ] $0 orders, which have no payment intent, still reach fulfilment, emails and order costs.
 - [ ] Refunds return the gift card share to the card.
 - [ ] Profit reports treat a gift card sale as money owed, and count revenue when it is spent.
-- [ ] An off switch for buying and spending gift cards.
+- [ ] An off switch for spending gift cards. Buying already has one.
+- [ ] Refuse cards whose purchase has `test_mode` set, unless Stripe is in test mode too.
 
-PRs 2 and 3 go live together, so nobody can buy a card they cannot use.
+Turn on sales at `/admin/gift-cards` only after this PR is live, so nobody can buy a card they cannot use.
 
 ## PR 4: Refer a friend
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { captureServerError } from "@/lib/observability/server";
 
@@ -11,10 +12,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let giftCards: Awaited<ReturnType<typeof sendDueGiftCardEmails>> | null = null;
+  try {
+    giftCards = await sendDueGiftCardEmails();
+  } catch (error) {
+    console.error("[gift-cards] scheduled run failed:", error);
+    await captureServerError(error, "gift_cards");
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify(result));
-    return NextResponse.json({ ok: true, ...result });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards }));
+    return NextResponse.json({ ok: giftCards !== null, ...result, giftCards }, { status: giftCards ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

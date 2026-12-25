@@ -1,6 +1,8 @@
 import { siteUrl } from "@/lib/email/layout";
 import { getFaqGroups } from "@/lib/content/queries";
 import { resolveTokens } from "@/lib/content/tokens";
+import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
+import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { productCopy, productMetaDescription, PRODUCTION_DAYS, SHIPPING_DAYS } from "@/lib/shop/productContent";
 import { SHIPPING_COUNTRIES, SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
 import { EXPRESS_SHIPPING_COUNTRY, shippingCents } from "@/lib/shop/shipping";
@@ -94,12 +96,15 @@ function shippingAndReturns() {
   ];
 }
 
-function keyPages() {
+function keyPages(giftCards: boolean) {
   const url = siteUrl();
   return [
     "## Key pages",
     "",
     `- [Shop all products](${url}/products)`,
+    ...(giftCards
+      ? [`- [Digital gift cards](${url}${GIFT_CARDS_PATH}): $10 to $250, sent by email now or on a chosen date, never expire`]
+      : []),
     `- [Customer's Corner](${url}/customers-corner): artworks customers designed from their own cars`,
     `- [FAQ](${url}/faq)`,
     `- [About](${url}/about)`,
@@ -124,7 +129,7 @@ function keyPages() {
 }
 
 export async function buildLlmsTxt(): Promise<string> {
-  const catalog = await getSeoCatalog();
+  const [catalog, giftCards] = await Promise.all([getSeoCatalog(), giftCardsPromoted()]);
   return [
     ...intro(),
     "",
@@ -136,7 +141,7 @@ export async function buildLlmsTxt(): Promise<string> {
     "",
     ...shippingAndReturns(),
     "",
-    ...keyPages(),
+    ...keyPages(giftCards),
     "",
   ].join("\n");
 }
@@ -173,7 +178,7 @@ function productSection(entry: CatalogEntry) {
 }
 
 export async function buildLlmsFullTxt(): Promise<string> {
-  const [catalog, faqGroups] = await Promise.all([getSeoCatalog(), getFaqGroups()]);
+  const [catalog, faqGroups, giftCards] = await Promise.all([getSeoCatalog(), getFaqGroups(), giftCardsPromoted()]);
   return [
     ...intro(),
     "",
@@ -191,7 +196,7 @@ export async function buildLlmsFullTxt(): Promise<string> {
       "",
       ...group.items.flatMap((item) => [`**${item.question}**`, "", plainAnswer(item.answer), ""]),
     ]),
-    ...keyPages(),
+    ...keyPages(giftCards),
     "",
   ].join("\n");
 }

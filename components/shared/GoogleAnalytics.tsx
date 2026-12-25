@@ -5,7 +5,12 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { CONSENT_CHANGE_EVENT } from "@/components/shared/CookieConsent";
 import { GA_MEASUREMENT_ID } from "@/lib/analytics/ga";
+import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { isInternalBrowser } from "@/lib/observability/client";
+
+function isUntrackedPath(pathname: string) {
+  return pathname.startsWith("/admin") || pathname.startsWith("/auth/") || pathname === GIFT_CARD_PRINT_PATH;
+}
 
 const BOOTSTRAP = `
 window.dataLayer = window.dataLayer || [];
@@ -39,7 +44,7 @@ export function GoogleAnalytics() {
   }, []);
 
   useEffect(() => {
-    if (!GA_MEASUREMENT_ID || !pathname || pathname.startsWith("/admin") || pathname.startsWith("/auth/") || isInternalBrowser()) return;
+    if (!GA_MEASUREMENT_ID || !pathname || isUntrackedPath(pathname) || isInternalBrowser()) return;
     window.gtag?.("event", "page_view", {
       page_location: `${window.location.origin}${pathname}`,
       page_path: pathname,
@@ -47,7 +52,7 @@ export function GoogleAnalytics() {
     });
   }, [pathname]);
 
-  if (!GA_MEASUREMENT_ID || pathname.startsWith("/auth/") || pathname.startsWith("/admin")) return null;
+  if (!GA_MEASUREMENT_ID || isUntrackedPath(pathname)) return null;
 
   return (
     <>

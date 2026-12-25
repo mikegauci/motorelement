@@ -18,6 +18,10 @@ const KNOWN_PAGES = new Set([
   "/login",
   "/review",
   "/unsubscribe",
+  "/gift-cards",
+  "/gift-cards/balance",
+  "/gift-cards/confirmation",
+  "/gift-cards/print",
   MARKDOWN_HOME_PATH,
 ]);
 

@@ -23,6 +23,12 @@ import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { sendNewOrderAlert } from "@/lib/email/sendNewOrderAlert";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
 import { findDropViolations } from "@/lib/drops/verifyPaidOrder";
+import {
+  completeGiftCardPurchase,
+  deleteUnpaidPurchase,
+  giftCardPurchaseId,
+  refundGiftCardPurchase,
+} from "@/lib/giftCards/purchases";
 import type { OrderShippingAddress } from "@/types/order";
 import {
   captureServerError,
@@ -71,6 +77,9 @@ async function handleSessionPaid(
   event: Stripe.Event
 ): Promise<void> {
   const session = await getStripe().checkout.sessions.retrieve(eventSession.id);
+  const giftCardPurchase = giftCardPurchaseId(session);
+  if (giftCardPurchase) return completeGiftCardPurchase(session, giftCardPurchase);
+
   const orderId = session.metadata?.orderId ?? (await recoveredOrderId(session));
   if (!orderId) {
     console.error("[stripe-webhook] Session has no orderId:", session.id);
@@ -264,6 +273,9 @@ async function handleSessionExpired(
   session: Stripe.Checkout.Session,
   event: Stripe.Event
 ): Promise<void> {
+  const giftCardPurchase = giftCardPurchaseId(session);
+  if (giftCardPurchase) return deleteUnpaidPurchase(giftCardPurchase);
+
   const orderId = session.metadata?.orderId;
   if (!orderId) return;
 
@@ -295,6 +307,9 @@ async function handleSessionPaymentFailed(
   session: Stripe.Checkout.Session,
   event: Stripe.Event
 ): Promise<void> {
+  const giftCardPurchase = giftCardPurchaseId(session);
+  if (giftCardPurchase) return deleteUnpaidPurchase(giftCardPurchase);
+
   const orderId = session.metadata?.orderId;
   if (!orderId) return;
 
@@ -313,6 +328,9 @@ async function handleChargeRefunded(
   charge: Stripe.Charge,
   event: Stripe.Event
 ): Promise<void> {
+  const giftCardPurchase = giftCardPurchaseId(charge);
+  if (giftCardPurchase) return refundGiftCardPurchase(charge, giftCardPurchase);
+
   const paymentIntent =
     typeof charge.payment_intent === "string"
       ? charge.payment_intent

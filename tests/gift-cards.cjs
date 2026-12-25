@@ -1,38 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { execFile, execFileSync } = require("node:child_process");
+const { createDatabase } = require("./support/postgres.cjs");
 const load = require("jiti")(__filename, { alias: { "@": path.resolve(__dirname, "..") } });
 process.env.GIFT_CARD_SECRET = "test-only-gift-card-secret-not-for-production";
 const codes = load("../lib/giftCards/codes");
 
-const MIGRATION = path.resolve(__dirname, "../supabase/migrations/20261225100526_gift_card_balances.sql");
-const DATABASE = `gift_cards_${process.pid}`;
-const env = { ...process.env, LC_ALL: "C" };
-let cluster = null;
-
-function start() {
-  if (env.PGHOST) {
-    assert.ok(["localhost", "127.0.0.1"].includes(env.PGHOST) || env.PGHOST.startsWith("/"), "Use a local disposable Postgres");
-  } else {
-    cluster = fs.mkdtempSync(path.join(os.tmpdir(), "gc-pg-"));
-    execFileSync("initdb", ["-D", `${cluster}/data`, "-U", "postgres", "-A", "trust", "--locale=C", "-E", "UTF8", "--no-sync"], { env, stdio: "ignore" });
-    execFileSync("pg_ctl", ["-D", `${cluster}/data`, "-w", "-l", `${cluster}/log`, "-o", `-k ${cluster} -h '' -F`, "start"], { env, stdio: "ignore" });
-    env.PGHOST = cluster;
-    env.PGUSER = "postgres";
-  }
-  execFileSync("psql", ["-Xqc", `create database ${DATABASE}`, "postgres"], { env });
-}
-
-function sql(query, role = "service_role") {
-  return new Promise((resolve, reject) => {
-    execFile("psql", ["-XqtA", "-v", "ON_ERROR_STOP=1", "-d", DATABASE, "-c", `set role ${role}`, "-c", query], { env },
-      (error, out, err) => (error ? reject(new Error(err.trim())) : resolve(out.trim())));
-  });
-}
+const db = createDatabase("gift_cards");
+const { sql } = db;
 
 const json = async (query) => JSON.parse(await sql(`select to_jsonb(r) from ${query} r`));
 const card = (id) => json(`(select * from public.gift_cards where id='${id}')`);
@@ -57,31 +33,13 @@ async function assertBalance(id, balance, held) {
 }
 
 test.before(async () => {
-  start();
-  await sql(`
-    do $$ begin
-      if to_regrole('anon') is null then create role anon; end if;
-      if to_regrole('authenticated') is null then create role authenticated; end if;
-      if to_regrole('service_role') is null then create role service_role bypassrls; end if;
-    end $$;
-    create schema private;
-    grant usage on schema private to authenticated;
-    grant usage on schema public to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  await db.setup(`
     create table public.customers(id uuid primary key);
-    create table public.orders(id uuid primary key);`, "postgres");
-  execFileSync("psql", ["-Xq", "-v", "ON_ERROR_STOP=1", "-d", DATABASE, "-f", MIGRATION], { env });
+    create table public.orders(id uuid primary key);`);
+  db.migrate("20261225100526_gift_card_balances.sql");
 });
 
-test.after(() => {
-  if (cluster) {
-    execFileSync("pg_ctl", ["-D", `${cluster}/data`, "-m", "immediate", "stop"], { env, stdio: "ignore" });
-    fs.rmSync(cluster, { recursive: true, force: true });
-    return;
-  }
-  execFileSync("psql", ["-Xqc", `drop database ${DATABASE} with (force)`, "-c", "drop role anon, authenticated, service_role", "postgres"], { env });
-});
+test.after(() => db.drop());
 
 test("codes are readable, normalised and unique", () => {
   const seen = new Set(Array.from({ length: 2000 }, codes.generateGiftCardCode));

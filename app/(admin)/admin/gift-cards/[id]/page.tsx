@@ -4,7 +4,12 @@ import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/admin";
 import { isUuid } from "@/lib/admin/list";
 import { availableBalance } from "@/lib/giftCards/balance";
-import { getGiftCard, getGiftCardEntries, type GiftCardEntry } from "@/lib/supabase/queries/giftCards";
+import {
+  getGiftCard,
+  getGiftCardEntries,
+  getPurchaseForCard,
+  type GiftCardEntry,
+} from "@/lib/supabase/queries/giftCards";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { Panel, Row, Section } from "@/components/admin/ui/Detail";
@@ -12,6 +17,7 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { formatCents, formatDate, formatDateTime } from "@/components/admin/orders/format";
 import { GiftCardActions } from "@/components/admin/giftCards/GiftCardActions";
+import { GiftCardPurchaseDetails } from "@/components/admin/giftCards/GiftCardPurchaseDetails";
 import {
   ENTRY_LABELS,
   entryAmount,
@@ -82,7 +88,11 @@ export default async function AdminGiftCardPage({ params: pendingParams }: { par
   const { id } = await pendingParams;
   await requireAdmin();
   if (!isUuid(id)) notFound();
-  const [{ data: card, error }, entries] = await Promise.all([getGiftCard(id), getGiftCardEntries(id)]);
+  const [{ data: card, error }, entries, purchase] = await Promise.all([
+    getGiftCard(id),
+    getGiftCardEntries(id),
+    getPurchaseForCard(id),
+  ]);
   if (error) {
     return (
       <AdminPage title="Gift card">
@@ -148,6 +158,10 @@ export default async function AdminGiftCardPage({ params: pendingParams }: { par
             )}
           </Panel>
         </div>
+        {purchase.error && <AdminError message={purchase.error} />}
+        {purchase.data && (
+          <GiftCardPurchaseDetails cardId={card.id} cardActive={card.status === "active"} purchase={purchase.data} />
+        )}
         <Section title="History" description="Every change to this balance, newest first. Entries can't be edited.">
           {entries.error && <AdminError message={entries.error} />}
           {entries.data && (

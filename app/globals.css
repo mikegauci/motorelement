@@ -153,3 +153,13 @@
     animation: none !important;
   }
 }
+
+@media print {
+  body:has([data-print-only]) {
+    background: white;
+  }
+
+  body:has([data-print-only]) > :not(main) {
+    display: none !important;
+  }
+}

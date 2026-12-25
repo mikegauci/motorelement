@@ -3,6 +3,7 @@ import { audit, requireAdminApi } from "@/lib/auth/admin";
 import { isUuid } from "@/lib/admin/list";
 import { listContactReplies } from "@/lib/supabase/queries/contactReplies";
 import { getContactMessagesByEmail } from "@/lib/supabase/queries/contactMessages";
+import { getPurchasesByCustomer } from "@/lib/supabase/queries/giftCards";
 import {
   addCustomerEvent,
   getCustomerEvents,
@@ -36,15 +37,16 @@ export async function GET(
   if (error) return NextResponse.json({ error }, { status: 500 });
   if (!customer) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const [events, orders, messages] = await Promise.all([
+  const [events, orders, giftCards, messages] = await Promise.all([
     getCustomerEvents(customer.id),
     getOrdersByCustomer(customer.id),
+    getPurchasesByCustomer(customer.id),
     customer.anonymisedAt
       ? Promise.resolve({ data: [], error: null })
       : getContactMessagesByEmail(customer.email),
   ]);
   const replies = await listContactReplies((messages.data ?? []).map((message) => message.id));
-  const firstError = events.error ?? orders.error ?? messages.error ?? replies.error;
+  const firstError = events.error ?? orders.error ?? giftCards.error ?? messages.error ?? replies.error;
   if (firstError) return NextResponse.json({ error: firstError }, { status: 500 });
 
   const orderDetails = await Promise.all(
@@ -72,6 +74,7 @@ export async function GET(
       customer,
       customerEvents: events.data,
       orders: orderDetails,
+      giftCardPurchases: giftCards.data,
       contactMessages: messages.data,
       contactReplies: replies.data,
     },
