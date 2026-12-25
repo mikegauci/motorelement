@@ -6,7 +6,7 @@ import { captureServerError } from "@/lib/observability/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Tables } from "@/types/supabase";
 import { readGiftCardCode, type GiftCardRow } from "./balance";
-import { purchaseReference } from "./options";
+import { purchaseReference, purchaseSendTime } from "./options";
 import { giftCardPrintUrl } from "./printLink";
 
 type GiftCardEmailRow = Tables<"gift_card_emails">;
@@ -78,7 +78,7 @@ async function send(row: GiftCardEmailRow, purchase: PurchaseWithCard, card: Non
     recipientEmail: purchase.recipient_email,
     senderName: purchase.sender_name,
     message: purchase.message,
-    deliverOn: purchase.deliver_on,
+    sendTime: purchaseSendTime(purchase),
     printUrl: giftCardPrintUrl(purchase.id),
   };
   const email =

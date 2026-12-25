@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { RefreshWhilePending } from "@/components/shop/RefreshWhilePending";
 import { Button } from "@/components/ui/Button";
-import { formatDay, formatGiftValue, purchaseReference, SEND_TIME } from "@/lib/giftCards/options";
+import { formatGiftValue, purchaseReference, purchaseSendTime } from "@/lib/giftCards/options";
 import { getGiftCardPurchaseBySession } from "@/lib/giftCards/purchases";
 
 export const dynamic = "force-dynamic";
@@ -52,12 +52,13 @@ export default async function GiftCardConfirmationPage({
   }
 
   const value = formatGiftValue(purchase.amount - purchase.amount_refunded);
+  const sendTime = purchaseSendTime(purchase);
   return (
     <Shell
       title="Gift card ordered"
       message={
-        purchase.deliver_on
-          ? `We'll email the ${value} gift card to ${purchase.recipient_name} on ${formatDay(purchase.deliver_on)} at ${SEND_TIME}.`
+        sendTime
+          ? `We'll email the ${value} gift card to ${purchase.recipient_name} on ${sendTime}.`
           : `We're emailing the ${value} gift card to ${purchase.recipient_name} now.`
       }
     >

@@ -62,7 +62,7 @@ const input = (changes = {}) => ({
   recipientEmail: `sam-${randomUUID()}@example.com`,
   senderName: "Alex",
   message: "Enjoy",
-  deliverOn: null,
+  delivery: null,
   ...changes,
 });
 
@@ -125,6 +125,7 @@ test.before(async () => {
     create table public.stripe_events(id text primary key, type text, received_at timestamptz not null default now(), processed_at timestamptz);`);
   db.migrate("20261225100526_gift_card_balances.sql");
   db.migrate("20261225104923_gift_card_purchases.sql");
+  db.migrate("20261225190403_gift_card_send_time.sql");
   salesAfterMigration = await sql("select sales_enabled from public.gift_card_settings");
   rest = await startRestServer(sql);
   process.env.NEXT_PUBLIC_SUPABASE_URL = rest.url;
@@ -215,15 +216,18 @@ test("the server sets the price, with no shipping, codes or saved card", async (
   assert.deepEqual(await emailRows(row.id), []);
 });
 
+const sendIn = (minutes) => ({ at: new Date(Date.now() + minutes * 60000).toISOString(), timeZone: "Europe/Malta" });
+
 test("bad input is refused", async () => {
   const refused = [
     { amount: 999 }, { amount: 900 }, { amount: 25100 }, { amount: 2550 }, { amount: "5000" }, { amount: -5000 }, { amount: null },
     { recipientName: " \u202E " }, { recipientName: "x".repeat(81) }, { senderName: "" }, { recipientEmail: "nope" },
     { recipientEmail: "a@example.com,b@example.com" }, { message: "x".repeat(501) },
-    { deliverOn: options.easternDay() }, { deliverOn: options.easternDay(366) }, { deliverOn: "2027-02-30" }, { deliverOn: "soon" },
+    { delivery: sendIn(-1) }, { delivery: sendIn(366 * 24 * 60) }, { delivery: { at: "2027-02-30T09:00:00Z", timeZone: "UTC" } },
+    { delivery: { at: "soon", timeZone: "UTC" } }, { delivery: { ...sendIn(60), timeZone: "Mars/Base" } }, { delivery: undefined },
   ];
   for (const change of refused) assert.equal(giftCardPurchaseSchema.safeParse(input(change)).success, false, JSON.stringify(change));
-  for (const change of [{ amount: 1000 }, { amount: 25000 }, { deliverOn: options.easternDay(1) }, { deliverOn: options.easternDay(365) }, { message: null }])
+  for (const change of [{ amount: 1000 }, { amount: 25000 }, { delivery: sendIn(5) }, { delivery: sendIn(364 * 24 * 60) }, { message: null }])
     assert.equal(giftCardPurchaseSchema.safeParse(input(change)).success, true, JSON.stringify(change));
   const clean = giftCardPurchaseSchema.parse(input({ recipientName: "Sam\r\nBcc: x@example.com", message: "Hi\r\n\r\n\r\n\u0000there" }));
   assert.equal(clean.recipientName, "Sam Bcc: x@example.com");
@@ -296,19 +300,20 @@ test("a payment for an unknown purchase alerts the owner", async () => {
   assert.equal((await refund(session, 5000)).status, 200);
 });
 
-test("a scheduled card goes out at 9 AM Eastern, in winter and in summer", async () => {
+test("a scheduled card goes out at the chosen time, shown in the buyer's time zone", async () => {
   const cases = [
-    ["2027-01-10T12:00:00Z", "2027-01-15", "2027-01-15T14:00:00Z"],
-    ["2027-01-10T12:00:00Z", "2027-07-04", "2027-07-04T13:00:00Z"],
+    ["2027-01-10T12:00:00Z", "Europe/Malta", "2027-01-15T17:30:00.000Z", "January 15, 2027 at 6:30 PM GMT+1"],
+    ["2027-01-10T12:00:00Z", "America/New_York", "2027-07-04T13:00:00.000Z", "July 4, 2027 at 9:00 AM EDT"],
+    ["2027-01-10T12:00:00Z", "Asia/Tokyo", "2027-01-10T15:15:00.000Z", "January 11, 2027 at 12:15 AM GMT+9"],
   ];
-  for (const [bought, day, due] of cases) {
-    const { purchase } = await at(bought, () => buy({ deliverOn: day }));
+  for (const [bought, timeZone, due, shown] of cases) {
+    const { purchase } = await at(bought, () => buy({ delivery: { at: due, timeZone } }));
     const [delivery] = (await emailRows(purchase.id)).filter((row) => row.kind === "delivery");
     assert.equal(Date.parse(delivery.send_after), Date.parse(due));
     assert.equal(mailTo(purchase.recipient_email).length, 0);
     const receipt = mailTo(purchase.buyer_email);
     assert.deepEqual(receipt.length, 1);
-    assert.ok(receipt[0].body.text.includes(options.formatDay(day)));
+    assert.ok(receipt[0].body.text.includes(shown));
 
     await at(new Date(Date.parse(due) - 60000).toISOString(), () => deliveries.sendDueGiftCardEmails());
     assert.equal(mailTo(purchase.recipient_email).length, 0);
@@ -316,6 +321,27 @@ test("a scheduled card goes out at 9 AM Eastern, in winter and in summer", async
     await at(due, () => deliveries.sendDueGiftCardEmails());
     assert.equal(mailTo(purchase.recipient_email).length, 1);
   }
+});
+
+test("a checkout opened before send times existed still goes out at 9 AM Eastern", async () => {
+  const { purchase } = await at("2027-01-10T12:00:00Z", async () => {
+    const session = await startPurchase();
+    const id = session.metadata.giftCardPurchaseId;
+    await sql(`update public.gift_card_purchases set deliver_on='2027-01-15' where id='${id}'`, "postgres");
+    await pay(session);
+    return { purchase: await purchaseRow(id) };
+  });
+  const [delivery] = (await emailRows(purchase.id)).filter((row) => row.kind === "delivery");
+  assert.equal(Date.parse(delivery.send_after), Date.parse("2027-01-15T14:00:00Z"));
+  assert.equal(options.purchaseSendTime(purchase), "January 15, 2027 at 9:00 AM EST");
+});
+
+test("a send time that passes during payment sends right away", async () => {
+  const session = await at("2027-01-10T12:00:00Z", () =>
+    startPurchase({ delivery: { at: "2027-01-10T12:05:00.000Z", timeZone: "UTC" } })
+  );
+  await at("2027-01-10T12:20:00Z", () => pay(session));
+  assert.equal(mailTo((await purchaseRow(session.metadata.giftCardPurchaseId)).recipient_email).length, 1);
 });
 
 test("a failed email is retried under the same key and sent once", async () => {
@@ -349,7 +375,7 @@ test("an email that keeps failing stops and alerts the owner", async () => {
 });
 
 test("a send that was cut off is picked up again with the same key", async () => {
-  const { purchase } = await at("2027-01-10T12:00:00Z", () => buy({ deliverOn: "2027-01-15" }));
+  const { purchase } = await at("2027-01-10T12:00:00Z", () => buy({ delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
   const [delivery] = (await emailRows(purchase.id)).filter((row) => row.kind === "delivery");
   await sql(`update public.gift_card_emails set status='sending', attempts=1, updated_at='2027-01-15T14:00:00Z' where id='${delivery.id}'`);
   await at("2027-01-15T14:10:00Z", () => deliveries.sendDueGiftCardEmails());
@@ -359,7 +385,7 @@ test("a send that was cut off is picked up again with the same key", async () =>
 });
 
 test("a full refund empties and disables the card and stops the delivery", async () => {
-  const { session, purchase } = await at("2027-01-10T12:00:00Z", () => buy({ deliverOn: "2027-01-15" }));
+  const { session, purchase } = await at("2027-01-10T12:00:00Z", () => buy({ delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
   assert.equal((await refund(session, 5000)).status, 200);
   assert.equal((await refund(session, 5000)).status, 200);
   const card = await cardRow(purchase.gift_card_id);
@@ -414,7 +440,7 @@ test("a refund that arrives before the payment event still applies", async () =>
 });
 
 test("correcting the recipient moves a waiting delivery to the new address", async () => {
-  const { purchase } = await at("2027-01-10T12:00:00Z", () => buy({ deliverOn: "2027-01-15" }));
+  const { purchase } = await at("2027-01-10T12:00:00Z", () => buy({ delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
   assert.equal(await deliveries.correctGiftCardRecipient(purchase.id, "right@example.com", "staff@example.com"), "moved");
   await at("2027-01-15T14:00:00Z", () => deliveries.sendDueGiftCardEmails());
   assert.equal(mailTo(purchase.recipient_email).length, 0);
@@ -424,7 +450,7 @@ test("correcting the recipient moves a waiting delivery to the new address", asy
 });
 
 test("a recipient cannot be corrected mid-send or after a refund", async () => {
-  const { session, purchase } = await at("2027-01-10T12:00:00Z", () => buy({ deliverOn: "2027-01-15" }));
+  const { session, purchase } = await at("2027-01-10T12:00:00Z", () => buy({ delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
   await sql(`update public.gift_card_emails set status='sending' where purchase_id='${purchase.id}' and kind='delivery'`);
   assert.equal(await deliveries.correctGiftCardRecipient(purchase.id, "new@example.com", "staff"), "in_progress");
   await sql(`update public.gift_card_emails set status='scheduled' where purchase_id='${purchase.id}' and kind='delivery'`);
@@ -462,7 +488,7 @@ test("print links only work with their own signature and never hold the code", a
 test("customer text is escaped in emails", () => {
   const details = {
     reference: "GC-1", amount: 5000, recipientName: "<b>Sam</b>", recipientEmail: "sam@example.com", senderName: `"><script>x</script>`,
-    message: "<img src=x onerror=alert(1)>\nline two", deliverOn: null, printUrl: "https://shop.example/p", code: "ABCD-EFGH-JKMN-PQRS",
+    message: "<img src=x onerror=alert(1)>\nline two", sendTime: null, printUrl: "https://shop.example/p", code: "ABCD-EFGH-JKMN-PQRS",
   };
   for (const { html } of [templates.renderGiftCardDelivery(details), templates.renderGiftCardReceipt(details)]) {
     assert.ok(!/<script|<img src=x|<b>Sam/.test(html));
@@ -487,7 +513,7 @@ test("the balance check shows a balance and nothing about who bought it", async 
 test("erasing a customer erases what they bought, and only their part of what they received", async () => {
   const { purchase: bought } = await buy({ recipientEmail: "friend@example.com" });
   const { purchase: received } = await buy({ recipientEmail: bought.buyer_email });
-  const waiting = await at("2027-01-10T12:00:00Z", () => buy({ recipientEmail: bought.buyer_email, deliverOn: "2027-01-15" }));
+  const waiting = await at("2027-01-10T12:00:00Z", () => buy({ recipientEmail: bought.buyer_email, delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
   const erase = () => sql(`update public.customers set anonymised_at=now(), email='gone' where id='${bought.customer_id}'`);
   await assert.rejects(erase(), /still waiting to be sent/);
   await refund(waiting.session, 5000);
