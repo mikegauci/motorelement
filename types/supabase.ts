@@ -435,6 +435,177 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_card_entries: {
+        Row: {
+          actor: string | null
+          balance_after: number
+          balance_change: number
+          created_at: string
+          gift_card_id: string
+          held_after: number
+          held_change: number
+          hold_id: string | null
+          id: number
+          idempotency_key: string
+          reason: string | null
+          type: string
+        }
+        Insert: {
+          actor?: string | null
+          balance_after: number
+          balance_change?: number
+          created_at?: string
+          gift_card_id: string
+          held_after: number
+          held_change?: number
+          hold_id?: string | null
+          id?: never
+          idempotency_key: string
+          reason?: string | null
+          type: string
+        }
+        Update: {
+          actor?: string | null
+          balance_after?: number
+          balance_change?: number
+          created_at?: string
+          gift_card_id?: string
+          held_after?: number
+          held_change?: number
+          hold_id?: string | null
+          id?: never
+          idempotency_key?: string
+          reason?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_entries_gift_card_id_fkey"
+            columns: ["gift_card_id"]
+            isOneToOne: false
+            referencedRelation: "gift_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_card_entries_hold_id_fkey"
+            columns: ["hold_id"]
+            isOneToOne: false
+            referencedRelation: "gift_card_holds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_card_holds: {
+        Row: {
+          amount: number
+          created_at: string
+          gift_card_id: string
+          id: string
+          order_id: string | null
+          refunded: number
+          status: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          gift_card_id: string
+          id?: string
+          order_id?: string | null
+          refunded?: number
+          status?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          gift_card_id?: string
+          id?: string
+          order_id?: string | null
+          refunded?: number
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_card_holds_gift_card_id_fkey"
+            columns: ["gift_card_id"]
+            isOneToOne: false
+            referencedRelation: "gift_cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_card_holds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_cards: {
+        Row: {
+          balance: number
+          code_encrypted: string
+          code_hash: string
+          code_last4: string
+          created_at: string
+          customer_id: string | null
+          expires_at: string | null
+          held: number
+          id: string
+          initial_amount: number
+          kind: string
+          order_id: string | null
+          source: string
+          status: string
+        }
+        Insert: {
+          balance: number
+          code_encrypted: string
+          code_hash: string
+          code_last4: string
+          created_at?: string
+          customer_id?: string | null
+          expires_at?: string | null
+          held?: number
+          id?: string
+          initial_amount: number
+          kind: string
+          order_id?: string | null
+          source: string
+          status?: string
+        }
+        Update: {
+          balance?: number
+          code_encrypted?: string
+          code_hash?: string
+          code_last4?: string
+          created_at?: string
+          customer_id?: string | null
+          expires_at?: string | null
+          held?: number
+          id?: string
+          initial_amount?: number
+          kind?: string
+          order_id?: string | null
+          source?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_cards_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_cards_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marketing_emails: {
         Row: {
           attempts: number
@@ -1478,6 +1649,74 @@ export type Database = {
           product_id: string
           taken: number
         }[]
+      }
+      adjust_gift_card: {
+        Args: {
+          p_actor: string
+          p_card_id: string
+          p_change: number
+          p_key: string
+          p_reason: string
+        }
+        Returns: Database["public"]["Tables"]["gift_cards"]["Row"]
+      }
+      capture_gift_card_hold: {
+        Args: {
+          p_hold_id: string
+        }
+        Returns: Database["public"]["Tables"]["gift_card_holds"]["Row"]
+      }
+      hold_gift_card: {
+        Args: {
+          p_amount: number
+          p_card_id: string
+          p_key: string
+          p_order_id?: string
+        }
+        Returns: Database["public"]["Tables"]["gift_card_holds"]["Row"]
+      }
+      issue_gift_card: {
+        Args: {
+          p_actor?: string
+          p_amount: number
+          p_code_encrypted: string
+          p_code_hash: string
+          p_code_last4: string
+          p_customer_id?: string
+          p_expires_at?: string
+          p_key: string
+          p_kind: string
+          p_order_id?: string
+          p_reason?: string
+          p_source: string
+        }
+        Returns: Database["public"]["Tables"]["gift_cards"]["Row"]
+      }
+      refund_gift_card: {
+        Args: {
+          p_actor?: string
+          p_amount: number
+          p_hold_id: string
+          p_key: string
+          p_reason?: string
+        }
+        Returns: Database["public"]["Tables"]["gift_card_holds"]["Row"]
+      }
+      release_gift_card_hold: {
+        Args: {
+          p_hold_id: string
+        }
+        Returns: Database["public"]["Tables"]["gift_card_holds"]["Row"]
+      }
+      set_gift_card_disabled: {
+        Args: {
+          p_actor: string
+          p_card_id: string
+          p_disabled: boolean
+          p_key: string
+          p_reason: string
+        }
+        Returns: Database["public"]["Tables"]["gift_cards"]["Row"]
       }
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }

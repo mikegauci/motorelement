@@ -15,10 +15,12 @@ export function ListToolbar({
   searchPlaceholder = "Search",
   filters = [],
   dateRange = false,
+  blockedQuery,
 }: {
   searchPlaceholder?: string;
   filters?: ToolbarFilter[];
   dateRange?: boolean;
+  blockedQuery?: { pattern: string; message: string };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -26,6 +28,7 @@ export function ListToolbar({
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const lastPushed = useRef(searchParams.get("q") ?? "");
+  const blocked = blockedQuery ? new RegExp(blockedQuery.pattern, "i").test(query.trim()) : false;
 
   const navigate = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -42,7 +45,7 @@ export function ListToolbar({
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed === lastPushed.current) return;
+    if (blocked || trimmed === lastPushed.current) return;
     const timer = setTimeout(() => {
       lastPushed.current = trimmed;
       navigate({ q: trimmed || null });
@@ -122,6 +125,11 @@ export function ListToolbar({
           <X className="h-3.5 w-3.5" aria-hidden />
           Clear
         </button>
+      )}
+      {blocked && (
+        <p role="status" className="font-body text-sm text-muted">
+          {blockedQuery?.message}
+        </p>
       )}
       {pending && (
         <Loader2 className="h-4 w-4 animate-spin text-muted" aria-label="Loading" />

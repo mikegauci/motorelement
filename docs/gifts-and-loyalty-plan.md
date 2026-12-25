@@ -1,0 +1,80 @@
+# Gifts and Loyalty Plan
+
+Agreed 2026-12-25. Three features: digital gift cards, refer a friend, and a gift page with occasion reminders. Gift cards come first because referral credit uses the same balance system.
+
+## Decisions
+
+| Area | Decision |
+|---|---|
+| Gift card value | Dollar balance. Leftover value stays on the card |
+| Amounts | $25, $50, $75, $100, or custom from $10 to $250 (USD) |
+| Gift card expiry | Never |
+| What it covers | Products and shipping, including $0 orders |
+| Combining | One discount code plus gift card. The discount comes off first |
+| Delivery | Email now or on a chosen date, with a message, plus a printable version |
+| Referral reward | Friend gets 15% off their first order. Referrer gets $10 store credit |
+| Referral credit | Released when the friend's order is delivered. Expires after 12 months |
+| Referral limits | 10 rewards per referrer per year. Friend's order must be $30 or more before shipping |
+| Who can refer | Paying customers only |
+| Friend offer and popup | The 15% replaces the 10% first-order offer. They do not stack |
+| Reminders | Several dates per email address, repeating yearly, no account needed |
+| Reminder timing | 21 and 10 days before the date |
+
+## PR 1: Balance system
+
+- [x] Tables for gift cards / store credit and an append-only ledger of every balance change, service-role only with RLS enabled.
+- [x] Atomic, idempotent database functions to issue, hold, capture, release, refund, adjust and disable. A balance can never go below zero, and concurrent checkouts cannot spend the same money twice.
+- [x] Codes are stored hashed for lookup, with the last four characters kept for display. An encrypted copy lets PR 2 send scheduled cards and resend the same code. Both use `GIFT_CARD_SECRET`.
+- [x] Server helpers for code generation, normalisation, balance lookup and the operations above. Lookups are rate limited.
+- [x] Admin page to find, issue, adjust and disable cards, with the ledger history and the staff member behind each change.
+- [x] Nothing visible to customers.
+
+Settled while building: issuing, adjusting, disabling and showing a code need a recent authenticator code. Disabling freezes the balance and can be undone. Refunding expired credit makes it usable for 30 more days.
+
+Before PR 2 goes live: set `GIFT_CARD_SECRET` in Vercel, using the same value everywhere that shares the database, and make it required in `lib/env.ts`.
+
+Done when: the SQL is approved and applied, concurrency and idempotency are tested, and staff can manage a card from admin.
+
+## PR 2: Buy and send
+
+- [ ] `/gift-cards` page with amount, recipient, sender, message, send date and preview.
+- [ ] Separate Stripe checkout: no shipping, no discount codes, not payable by gift card.
+- [ ] The Stripe webhook issues the card once per payment and never sends it to Printify.
+- [ ] The existing marketing cron route sends scheduled cards. Delivery is transactional, so marketing unsubscribes do not block it.
+- [ ] Printable version, resend from admin and a balance check page.
+- [ ] Refunding a purchase cancels the unspent balance and alerts the admin if some is already spent.
+
+## PR 3: Spend
+
+- [ ] Gift card and discount code fields in the cart. Stripe's own code box cannot be used in a session that already has a discount applied.
+- [ ] Order of calculation: bundle or discount code, then gift card on products, then gift card on shipping.
+- [ ] Hold the balance when checkout starts. Capture on payment, release on expiry, failure or cancellation.
+- [ ] $0 orders, which have no payment intent, still reach fulfilment, emails and order costs.
+- [ ] Refunds return the gift card share to the card.
+- [ ] Profit reports treat a gift card sale as money owed, and count revenue when it is spent.
+- [ ] An off switch for buying and spending gift cards.
+
+PRs 2 and 3 go live together, so nobody can buy a card they cannot use.
+
+## PR 4: Refer a friend
+
+- [ ] Referral link on the order confirmation page, in the account and in a post-delivery email.
+- [ ] 15% first-order offer for the friend, replacing the popup offer.
+- [ ] $10 credit released on delivery and cancelled if the order was refunded.
+- [ ] Block self-referrals and existing customers. Apply the yearly limit and minimum order.
+- [ ] Admin view of referrals and rewards.
+
+## PR 5: Gift page and reminders
+
+- [ ] `/gifts` page by occasion and budget, with gift cards and the reminder form.
+- [ ] Email confirmation before any reminder is sent. Reminder consent is separate from marketing consent.
+- [ ] Yearly reminders at 21 and 10 days, with a signed link to edit or stop them.
+- [ ] Add the new routes to the sitemap, `llms.txt` and `lib/seo/markdownNegotiation.ts`.
+
+Target: early May 2027, ahead of Father's Day on June 20, 2027.
+
+## Risks
+
+- PR 3 changes the live checkout. Test it fully in Stripe test mode and launch it with the off switch available. Never run a checkout against production.
+- Schema changes go to the live Supabase project only after the SQL is shown and approved.
+- Ask an accountant how to treat gift card sales, unspent balances and sales tax before PRs 2 and 3 go live.

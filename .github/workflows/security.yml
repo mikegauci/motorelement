@@ -32,5 +32,10 @@ jobs:
       - run: psql -h localhost -U postgres -Xqf tests/security.sql
         env:
           PGPASSWORD: local_fixture
+      - run: npm run test:gift-cards
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: local_fixture
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run lint
