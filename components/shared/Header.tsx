@@ -14,6 +14,7 @@ import {
   categoryHref,
 } from "@/lib/shop/productCategories";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { CUSTOMERS_CORNER_ENABLED } from "@/lib/shop/customersCorner";
 
 const DESIGN_LABEL = "DESIGN YOURS";
@@ -40,7 +41,10 @@ function isActivePath(pathname: string, href: string) {
 }
 
 function shopLinks(giftCards: boolean) {
-  const links = SHOP_CATEGORIES.map((category) => ({ href: categoryHref(category), label: category.label }));
+  const links = [
+    ...SHOP_CATEGORIES.map((category) => ({ href: categoryHref(category), label: category.label })),
+    { href: GIFTS_PATH, label: "Gift ideas" },
+  ];
   return giftCards ? [...links, { href: GIFT_CARDS_PATH, label: "Gift cards" }] : links;
 }
 

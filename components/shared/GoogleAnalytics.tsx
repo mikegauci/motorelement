@@ -6,10 +6,16 @@ import { usePathname } from "next/navigation";
 import { CONSENT_CHANGE_EVENT } from "@/components/shared/CookieConsent";
 import { GA_MEASUREMENT_ID } from "@/lib/analytics/ga";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
+import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
 import { isInternalBrowser } from "@/lib/observability/client";
 
 function isUntrackedPath(pathname: string) {
-  return pathname.startsWith("/admin") || pathname.startsWith("/auth/") || pathname === GIFT_CARD_PRINT_PATH;
+  return (
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/auth/") ||
+    pathname === GIFT_CARD_PRINT_PATH ||
+    pathname === REMINDERS_PATH
+  );
 }
 
 const BOOTSTRAP = `

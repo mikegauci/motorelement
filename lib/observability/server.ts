@@ -11,6 +11,7 @@ type ErrorArea =
   | "marketing_cron"
   | "gift_cards"
   | "referrals"
+  | "gift_reminders"
   | "order_costs"
   | "weekly_summary"
   | "etsy_reviews"

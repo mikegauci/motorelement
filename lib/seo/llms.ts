@@ -4,6 +4,7 @@ import { resolveTokens } from "@/lib/content/tokens";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { productCopy, productMetaDescription, PRODUCTION_DAYS, SHIPPING_DAYS } from "@/lib/shop/productContent";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { SHIPPING_COUNTRIES, SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
 import { EXPRESS_SHIPPING_COUNTRY, shippingCents } from "@/lib/shop/shipping";
 import { OPPOSITE_SIDE_PRICE_CENTS, oppositeSideEligible } from "@/lib/shop/oppositeSide";
@@ -102,6 +103,7 @@ function keyPages(giftCards: boolean) {
     "## Key pages",
     "",
     `- [Shop all products](${url}/products)`,
+    `- [Gift ideas](${url}${GIFTS_PATH}): custom car gifts by occasion and budget`,
     ...(giftCards
       ? [`- [Digital gift cards](${url}${GIFT_CARDS_PATH}): $10 to $250, sent by email now or on a chosen date, never expire`]
       : []),

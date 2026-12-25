@@ -36,7 +36,8 @@ export default function UnsubscribeForm({
         <p className="mt-8 text-white">You&apos;re unsubscribed.</p>
         <p className="mt-4 text-muted">
           {maskedEmail} won&apos;t get marketing emails from us any more, including saved-design and
-          checkout reminders. You&apos;ll still get emails about orders you place.
+          checkout reminders. You&apos;ll still get emails about orders you place. Gift reminders you set up have
+          their own stop link in each email.
         </p>
         <Link href="/" className="mt-8 inline-block">
           <Button variant="outline">Back to the shop</Button>
