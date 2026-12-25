@@ -39,7 +39,7 @@ test.before(async () => {
     create table public.orders(id uuid primary key, status text not null default 'pending', channel text not null default 'web',
       total integer not null, amount_discount integer not null default 0, discount_code text,
       amount_refunded integer not null default 0, customer_email text, paid_at timestamptz);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225180000_gift_card_spending"])
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending"])
     db.migrate(`${file}.sql`);
 });
 test.after(() => db.drop());
