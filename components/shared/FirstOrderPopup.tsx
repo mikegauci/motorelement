@@ -5,12 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { CONSENT_CHANGE_EVENT, readConsent } from "@/lib/analytics/consent";
+import { CONSENT_CHANGE_EVENT } from "@/lib/analytics/consent";
+import { createOfferTiming } from "@/lib/conversion/offerTiming";
 
 const STORAGE_KEY = "me_first_order";
 const SESSION_SKIP_KEY = "me_first_order_skip";
 const DELAY_MS = 15000;
-const EXCLUDED_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/order-confirmation", "/login", "/r", "/creators"];
 
 type PopupFlag = "dismissed" | "subscribed" | "customer";
 type Status = "idle" | "sending" | "sent" | "error";
@@ -29,16 +29,22 @@ function writeFlag(flag: PopupFlag) {
   } catch {}
 }
 
-function isExcluded(pathname: string) {
-  return EXCLUDED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+async function checkEligible() {
+  const response = await fetch("/api/first-order", { cache: "no-store" });
+  if (!response.ok) return false;
+  const result = (await response.json()) as { eligible?: boolean };
+  return Boolean(result.eligible);
+}
+
+function skipThisSession() {
+  try {
+    sessionStorage.setItem(SESSION_SKIP_KEY, "1");
+  } catch {}
 }
 
 export function FirstOrderPopup({ percentOff, days }: { percentOff: number; days: number }) {
   const pathname = usePathname();
-  const pathnameRef = useRef(pathname);
   const armedRef = useRef(false);
-  const pendingRef = useRef(false);
-  const triggeredRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -46,55 +52,38 @@ export function FirstOrderPopup({ percentOff, days }: { percentOff: number; days
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
 
-  const trigger = useCallback(() => {
-    if (triggeredRef.current || readFlag()) return;
-    const helpOpen = document.body.dataset.meOverlay === "product-help";
-    if (helpOpen || isExcluded(pathnameRef.current) || !readConsent()) {
-      pendingRef.current = true;
-      return;
-    }
-    triggeredRef.current = true;
-    pendingRef.current = false;
-    fetch("/api/first-order", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : { eligible: false }))
-      .then((result: { eligible?: boolean }) => {
-        if (result.eligible && !readFlag()) {
-          setOpen(true);
-          return;
-        }
-        try {
-          sessionStorage.setItem(SESSION_SKIP_KEY, "1");
-        } catch {}
-      })
-      .catch(() => undefined);
-  }, []);
+  const [timing] = useState(() =>
+    createOfferTiming({
+      isAnswered: () => Boolean(readFlag()),
+      checkEligible,
+      onOpen: () => setOpen(true),
+      onIneligible: skipThisSession,
+    })
+  );
 
   useEffect(() => {
-    pathnameRef.current = pathname;
     if (pathname.startsWith("/order-confirmation")) writeFlag("customer");
-    if (pendingRef.current) trigger();
-  }, [pathname, trigger]);
+    timing.visit(pathname);
+  }, [pathname, timing]);
 
   useEffect(() => {
     if (armedRef.current || readFlag()) return;
     armedRef.current = true;
-    const timer = window.setTimeout(trigger, DELAY_MS);
+    const timer = window.setTimeout(timing.request, DELAY_MS);
     const finePointer = window.matchMedia("(pointer: fine)").matches;
     const onMouseOut = (event: MouseEvent) => {
-      if (!event.relatedTarget && event.clientY <= 0) trigger();
-    };
-    const onConsent = () => {
-      if (pendingRef.current) trigger();
+      if (!event.relatedTarget && event.clientY <= 0) void timing.request();
     };
     if (finePointer) document.addEventListener("mouseout", onMouseOut);
-    window.addEventListener(CONSENT_CHANGE_EVENT, onConsent);
+    window.addEventListener(CONSENT_CHANGE_EVENT, timing.retry);
     return () => {
       window.clearTimeout(timer);
+      timing.stop();
       document.removeEventListener("mouseout", onMouseOut);
-      window.removeEventListener(CONSENT_CHANGE_EVENT, onConsent);
+      window.removeEventListener(CONSENT_CHANGE_EVENT, timing.retry);
       armedRef.current = false;
     };
-  }, [trigger]);
+  }, [timing]);
 
   const close = useCallback(() => {
     setOpen(false);
