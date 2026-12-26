@@ -1,4 +1,6 @@
 import { siteUrl } from "@/lib/email/layout";
+import { CARS_PATH, carPath, type CarPage } from "@/lib/cars/model";
+import { publishedCars } from "@/lib/cars/queries";
 import { getFaqGroups } from "@/lib/content/queries";
 import { resolveTokens } from "@/lib/content/tokens";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
@@ -138,8 +140,20 @@ function keyPages(giftCards: boolean) {
   ];
 }
 
+function carPageLines(cars: CarPage[]) {
+  if (cars.length === 0) return [];
+  return [
+    "## Browse by car",
+    "",
+    `Any make and model works. [These cars](${siteUrl()}${CARS_PATH}) have their own page with example artwork and photo tips.`,
+    "",
+    ...cars.map((car) => `- [${car.name} shirts and gifts](${siteUrl()}${carPath(car.slug)}): ${car.seo_description}`),
+    "",
+  ];
+}
+
 export async function buildLlmsTxt(): Promise<string> {
-  const [catalog, giftCards] = await Promise.all([getSeoCatalog(), giftCardsPromoted()]);
+  const [catalog, giftCards, cars] = await Promise.all([getSeoCatalog(), giftCardsPromoted(), publishedCars()]);
   return [
     ...intro(),
     "",
@@ -151,6 +165,7 @@ export async function buildLlmsTxt(): Promise<string> {
     "",
     ...shippingAndReturns(),
     "",
+    ...carPageLines(cars),
     ...keyPages(giftCards),
     "",
   ].join("\n");
@@ -188,7 +203,12 @@ function productSection(entry: CatalogEntry) {
 }
 
 export async function buildLlmsFullTxt(): Promise<string> {
-  const [catalog, faqGroups, giftCards] = await Promise.all([getSeoCatalog(), getFaqGroups(), giftCardsPromoted()]);
+  const [catalog, faqGroups, giftCards, cars] = await Promise.all([
+    getSeoCatalog(),
+    getFaqGroups(),
+    giftCardsPromoted(),
+    publishedCars(),
+  ]);
   return [
     ...intro(),
     "",
@@ -206,6 +226,7 @@ export async function buildLlmsFullTxt(): Promise<string> {
       "",
       ...group.items.flatMap((item) => [`**${item.question}**`, "", plainAnswer(item.answer), ""]),
     ]),
+    ...carPageLines(cars),
     ...keyPages(giftCards),
     "",
   ].join("\n");

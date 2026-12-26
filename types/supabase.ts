@@ -18,6 +18,27 @@ export type Database = {
         Update: { content?: Json; publish_at?: string | null; updated_at?: string }
         Relationships: []
       }
+      car_pages: {
+        Row: {
+          id: string
+          slug: string
+          name: string
+          short_name: string
+          intro: string
+          seo_title: string
+          seo_description: string
+          gift_copy: string
+          generations: Json
+          images: Json
+          sort_order: number
+          published_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: { slug: string; name: string; short_name: string }
+        Update: { published_at?: string | null }
+        Relationships: []
+      }
       artwork: {
         Row: {
           bytes: number

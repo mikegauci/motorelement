@@ -1,4 +1,6 @@
 import { published } from "@/lib/blog/queries";
+import { CARS_PATH, carPath } from "@/lib/cars/model";
+import { publishedCars } from "@/lib/cars/queries";
 import { modified } from "@/lib/blog/model";
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/email/layout";
@@ -46,8 +48,9 @@ function latest(dates: (string | null | undefined)[]): Date | undefined {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createPublicClient();
-  const [posts, giftCards, creators, products, content, corner] = await Promise.all([
+  const [posts, cars, giftCards, creators, products, content, corner] = await Promise.all([
     published(),
+    publishedCars(),
     giftCardsPromoted(),
     creatorsPromoted(),
     supabase.from("products").select("slug, updated_at").eq("active", true).eq("visibility", "public").order("sort_order"),
@@ -90,5 +93,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(Math.max(...articles.map((a) => a.lastModified.getTime()))),
     });
   }
-  return [...pages, ...productPages, ...articles];
+  const carsUpdated = latest(cars.map((car) => car.updated_at));
+  const carPages = [
+    ...(carsUpdated ? [{ url: `${siteUrl()}${CARS_PATH}`, lastModified: carsUpdated, priority: 0.8 }] : []),
+    ...cars.map((car) => ({
+      url: `${siteUrl()}${carPath(car.slug)}`,
+      lastModified: new Date(car.updated_at),
+      priority: 0.8,
+    })),
+  ];
+  return [...pages, ...productPages, ...carPages, ...articles];
 }

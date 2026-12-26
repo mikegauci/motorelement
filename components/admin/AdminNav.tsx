@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  type LucideIcon, Bell, CarFront, ChevronDown, ChevronRight, ExternalLink, Files, GalleryHorizontalEnd,
+  type LucideIcon, Bell, Car, CarFront, ChevronDown, ChevronRight, ExternalLink, Files, GalleryHorizontalEnd,
   LayoutDashboard, LineChart, Mail, Menu, MessagesSquare, Package, PanelLeft, Search,
   Shield, ShoppingBag, Sparkles, Tags, Users, WandSparkles, X,
   BadgePercent, CalendarHeart, Gift, HeartHandshake, Megaphone,
@@ -47,6 +47,7 @@ const groups: { title: string; items: Item[] }[] = [
   ] },
   { title: "Website", items: [
     { label: "Blog", href: "/admin/blog", icon: Files },
+    { label: "Cars", href: "/admin/cars", icon: Car },
     { label: "Content", href: "/admin/content", icon: Files, links: contentLinks },
   ] },
 ];

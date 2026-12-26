@@ -163,6 +163,42 @@ export function breadcrumbJsonLd(items: { name: string; path: string }[]): JsonL
   };
 }
 
+export function collectionPageJsonLd({
+  name,
+  description,
+  path,
+  image,
+  items,
+}: {
+  name: string;
+  description: string;
+  path: string;
+  image?: string;
+  items: { name: string; path: string }[];
+}): JsonLd {
+  const url = siteUrl();
+  return {
+    "@type": "CollectionPage",
+    "@id": `${url}${path}#webpage`,
+    url: `${url}${path}`,
+    name,
+    description,
+    ...(image ? { primaryImageOfPage: { "@type": "ImageObject", url: image } } : {}),
+    isPartOf: { "@id": `${url}/#website` },
+    publisher: { "@id": organizationId() },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: items.length,
+      itemListElement: items.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        url: `${url}${item.path}`,
+      })),
+    },
+  };
+}
+
 export function serializeJsonLd(data: JsonLd): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
