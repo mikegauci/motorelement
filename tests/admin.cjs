@@ -25,7 +25,7 @@ const item = (product_id, line_total, unit_cost, quantity = 1) => ({
 const order = (changes) => ({
   channel: "web", status: "paid", total: 5000, amount_discount: 500, amount_refunded: 0,
   printify_order_id: "p1", payment_fee: 160, printify_cost: 1800, printify_shipping: 475,
-  channel_revenue: null, channel_fees: null,
+  channel_revenue: null, channel_fees: null, creator_commission: 0,
   order_items: [item("a", 3000, 1200), item("b", 1000, 600)], ...changes,
 });
 
@@ -41,6 +41,14 @@ test("missing costs fall back to product cost and are flagged", () => {
   assert.equal(result.productCost, 1800);
   assert.equal(result.complete, false);
 });
+test("creator commission comes off the order's profit and its products", () => {
+  const plain = orderProfit(order({}));
+  const paid = orderProfit(order({ creator_commission: 500 }));
+  assert.equal(plain.profit - paid.profit, 500);
+  const total = (result) => result.products.reduce((sum, product) => sum + product.profit, 0);
+  assert.ok(Math.abs(total(plain) - total(paid) - 500) < 0.01);
+});
+
 test("a cancelled, refunded order loses only the payment fee", () => {
   const result = orderProfit(order({ status: "cancelled", amount_refunded: 4500 }));
   assert.equal(result.profit, -160);

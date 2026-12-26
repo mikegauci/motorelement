@@ -10,7 +10,7 @@ import { isPrintifyDryRun } from "@/lib/printify/client";
 import { cancelPrintifyOrder, isPrintifyCancellable } from "@/lib/printify/helpers";
 import { recordOrderCardRefund, refundOrderGiftCards } from "@/lib/giftCards/orderPayments";
 import { getOrderRefundState, splitRefund, type OrderRefundState } from "@/lib/orders/refundState";
-import { settleReferralSafely } from "@/lib/referrals/settle";
+import { settleOrderRewards } from "@/lib/orders/settleRewards";
 import { createOrderRefund } from "@/lib/stripe/refunds";
 import { EXPRESS_SHIPPING_COUNTRY } from "@/lib/shop/shipping";
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
@@ -66,6 +66,10 @@ export function canRefundOrder(order: Order): boolean {
     (!!order.stripePaymentId || order.giftCardAmount > 0) &&
     REFUNDABLE_STATUSES.includes(order.status)
   );
+}
+
+export function canMarkDelivered(order: Order): boolean {
+  return order.channel === "web" && order.status === "shipped";
 }
 
 type Admin = { email: string };
@@ -388,7 +392,7 @@ export async function refundOrder(
     await transitionOrderStatus(order.id, REFUNDABLE_STATUSES, "refunded");
     await sendOrderEmail(order.id, "order_refunded", { refundAmount: totalRefunded });
   }
-  await settleReferralSafely(order.id);
+  await settleOrderRewards(order.id);
 
   return ok(null, `Refunded ${money(input.amount)}`);
 }
@@ -448,7 +452,7 @@ export async function cancelOrder(
     "cancelled"
   );
   if (error) return fail(error);
-  await settleReferralSafely(order.id);
+  await settleOrderRewards(order.id);
 
   await addOrderEvent({
     orderId: order.id,
@@ -462,6 +466,35 @@ export async function cancelOrder(
   }
 
   return ok(null, refundedNow ? `Cancelled and refunded ${money(refundedNow)}` : "Order cancelled");
+}
+
+export async function markOrderDelivered(
+  input: { orderId: string; deliveredOn: string },
+  admin: Admin
+): Promise<ActionResult<null>> {
+  const order = await loadOrder(input.orderId);
+  if (!order) return fail("Order not found.");
+  if (!canMarkDelivered(order)) return fail("Only shipped website orders can be marked as delivered.");
+  const wrongDate = (message: string) => fail(message, { deliveredOn: [message] });
+  if (order.shippedAt && input.deliveredOn < order.shippedAt.slice(0, 10)) {
+    return wrongDate("That's before the order was shipped.");
+  }
+  const noon = Date.parse(`${input.deliveredOn}T12:00:00Z`);
+  if (input.deliveredOn > new Date().toISOString().slice(0, 10)) return wrongDate("That date is in the future.");
+
+  const { updated, error } = await transitionOrderStatus(order.id, ["shipped"], "delivered", {
+    deliveredAt: new Date(Math.min(noon, Date.now())).toISOString(),
+  });
+  if (error) return fail(error);
+  if (!updated) return fail("The order changed. Refresh and try again.");
+  await addOrderEvent({
+    orderId: order.id,
+    type: "delivered",
+    message: `Marked as delivered from admin, on ${input.deliveredOn}`,
+    data: { admin: admin.email, deliveredOn: input.deliveredOn },
+  });
+  await settleOrderRewards(order.id);
+  return ok(null, "Marked as delivered");
 }
 
 export async function resendOrderEmail(

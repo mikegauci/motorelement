@@ -14,7 +14,7 @@ import {
   type PrintifyEventOutcome,
 } from "@/lib/orders/applyPrintifyEvent";
 import { sendOrderEmail } from "@/lib/email/sendOrderEmail";
-import { settleReferralSafely } from "@/lib/referrals/settle";
+import { settleOrderRewards } from "@/lib/orders/settleRewards";
 import type { OrderEmailType } from "@/lib/email/templates/orderEmails";
 import type { OrderStatus } from "@/types/order";
 import { captureServerError, withErrorCapture } from "@/lib/observability/server";
@@ -32,7 +32,7 @@ async function onOrderStatusChanged(outcome: PrintifyEventOutcome) {
   console.log(
     `[printify-webhook] Order ${outcome.orderId} ${outcome.statusChange.from} → ${outcome.statusChange.to}`
   );
-  if (outcome.statusChange.to === "delivered") await settleReferralSafely(outcome.orderId);
+  if (outcome.statusChange.to === "delivered") await settleOrderRewards(outcome.orderId);
   const emailType = STATUS_EMAILS[outcome.statusChange.to];
   if (emailType) await sendOrderEmail(outcome.orderId, emailType);
 }

@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run knip` — detect unused files / exports / deps (`knip@^6`)
 - `npm run test:gift-cards` — gift card balance, purchase, delivery, spending, refund and dispute tests on a disposable local PostgreSQL (starts its own cluster, or uses a local `PGHOST`)
 - `npm run test:referrals` — refer a friend tests: claiming, checkout, credit release, refunds, limits, review and emails, on the same kind of disposable database
-- `npm run test:creators` — creator programme tests: applying, approving, links, checkout and attribution, on the same kind of disposable database
+- `npm run test:creators` — creator programme tests: applying, approving, links, checkout, attribution, commission, refunds, payouts, PayPal changes and erasing, on the same kind of disposable database
 - `npm run test:gift-reminders` — gift reminder tests: holiday dates, confirming, sending, editing, stopping, limits and cleanup, on the same kind of disposable database
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
@@ -77,7 +77,7 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 
 ### Reviews, marketing and Etsy import
 
-- **Scheduled jobs** are in [vercel.json](vercel.json) under `schedules`: `marketing-emails` runs every 15 minutes at `/api/cron/marketing-emails` (it sends due gift card emails and releases abandoned gift card holds first, settles referrals that a missed webhook left behind, and sends due gift reminders), `supabase-heartbeat` runs daily at `/api/cron/heartbeat`, `order-costs` runs every 6 hours at `/api/cron/order-costs`, and `weekly-summary` runs on Mondays at 07:00 UTC at `/api/cron/weekly-summary`. All need `CRON_SECRET`.
+- **Scheduled jobs** are in [vercel.json](vercel.json) under `schedules`: `marketing-emails` runs every 15 minutes at `/api/cron/marketing-emails` (it sends due gift card emails and releases abandoned gift card holds first, settles referrals and creator commission that a missed webhook left behind, sends the monthly creator payout list, and sends due gift reminders), `supabase-heartbeat` runs daily at `/api/cron/heartbeat`, `order-costs` runs every 6 hours at `/api/cron/order-costs`, and `weekly-summary` runs on Mondays at 07:00 UTC at `/api/cron/weekly-summary`. All need `CRON_SECRET`.
 - **Order costs and profit**: `lib/orders/syncCosts.ts` stores the actual Stripe fee, Printify cost and shipping, and Etsy revenue and fees (converted to USD with ECB rates) on `orders`, in US cents. `lib/orders/profit.ts` is the only place that calculates profit. Etsy covers only orders entered in Studio, and cancelled Etsy orders count as zero because they can be entered again.
 - **Shop owner emails**: every paid order (`lib/email/sendNewOrderAlert.ts`) and the weekly summary go to `ADMIN_ALERT_EMAIL`. Without it neither is sent.
 - **Marketing** lives in `lib/marketing/`: `queue.ts` builds and sends the lifecycle emails, `suppression.ts` honours unsubscribes, and `unsubscribeToken.ts` / `reviewToken.ts` sign links with `MARKETING_UNSUBSCRIBE_SECRET` (32+ chars). If that secret is missing, marketing sends pause and an error is captured under `marketing_cron`.
@@ -113,13 +113,19 @@ A customer shares `/r/<code>`. The friend enters an email there and gets a singl
 
 ### Creator programme
 
-People who post about cars apply at `/creators`, staff approve them at `/admin/creators`, and their own code then gives anyone 15% off every order. The code is in `lib/creators/`; the plan, including commission and payouts, is in [docs/creator-programme-plan.md](docs/creator-programme-plan.md).
+People who post about cars apply at `/creators`, staff approve them at `/admin/creators`, and their own code then gives anyone 15% off every order. They earn 10% commission, which the owner pays by hand in PayPal. The code is in `lib/creators/`; the plan is in [docs/creator-programme-plan.md](docs/creator-programme-plan.md).
 
 - **Off switch**: `creator_settings.enabled`, off by default and changed at `/admin/creators`. While it is off, only signed-in staff see the page and can apply. Codes and links of approved creators keep working until the creator is paused. Preview deployments are always staff only.
 - **Codes** (`lib/stripe/creatorCode.ts`, coupon `me-creator-15`): created in Stripe on approval, switched off by pausing. A creator code is 4 to 15 letters and numbers with no dash, checked by `lib/creators/codes.ts`. `?code=` links ignore them.
 - **Link**: `/c/<code>` saves the code for 30 days in the same cookie as other saved codes, and the last link wins. The cart and checkout also have a field for it.
 - **Attribution**: `orders.creator_id` is set at checkout from the saved or entered code, even when a better bundle price replaces the discount. The Stripe webhook overwrites it when another code was used on Stripe. With a creator code saved, Stripe's own code box is hidden so nothing can be added on top.
-- **Test data**: `creators.test_mode` comes from the Stripe key, and staff can only decide applications from the same mode.
+- **Commission**: `settle_creator_commission(order)` is the only place that records commission, follows refunds and sets the payable date (30 days after `delivered_at`). It is safe to repeat and to run out of order. `lib/orders/settleRewards.ts` calls it with the referral settling from the Stripe and Printify webhooks and staff actions, and `sweepCreators` catches the rest in the `marketing-emails` schedule. The rate is kept on each `creator_commissions` row. Orders with the creator's own email earn nothing. Refunds come off products first.
+- **Payouts** (`lib/creators/payouts.ts`, `/admin/creators/payouts`): opening one fixes the amount and PayPal address, the owner sends the money by hand, then marks it as paid. One open payout per creator. The app never sends money. `amount` below `paid_out` on a commission means the difference comes off the next payout. The minimum is $25, or over $5 once paused. The owner gets the list on the first Monday, at `ADMIN_ALERT_EMAIL`.
+- **Profit**: `orders.creator_commission` is a copy kept by a database trigger. Never write it.
+- **Money tables** can only be read by the service role, apart from the email columns. Everything else changes through the database functions.
+- **PayPal changes** wait in `new_paypal_*` until the creator confirms at `/creators/paypal?t=`. That page is left out of PostHog and GA4.
+- **Personal data**: `erase_creator` keeps payout records and the code. The sweep deletes rejected applications after 6 months. Creator emails never include customer details.
+- **Test data**: `creators.test_mode` comes from the Stripe key, and staff can only decide applications and payouts from the same mode. An order only earns commission for a creator from its own mode.
 
 ### Gift page and reminders
 

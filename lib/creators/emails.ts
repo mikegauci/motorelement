@@ -24,14 +24,19 @@ function render(creator: CreatorRow) {
   }
 }
 
-async function deliver(creator: CreatorRow): Promise<string | null> {
-  const email = render(creator);
-  if (!email) return "There is no email for this status";
+export const NO_ADDRESS = "There is no address to send to";
+export const UNDELIVERABLE = "This address can't receive email";
+
+export async function deliverCreatorEmail(
+  to: string,
+  email: { subject: string; html: string; text: string },
+  idempotencyKey?: string
+): Promise<string | null> {
   try {
-    if (await isUndeliverable(creator.email)) return "This address can't receive email";
+    if (await isUndeliverable(to)) return UNDELIVERABLE;
     const { error } = await getResend().emails.send(
-      { from: emailFrom(), to: creator.email, replyTo: emailReplyTo(), ...email },
-      { idempotencyKey: `creator/${creator.id}/${creator.status}/${creator.email_sent_at ?? "first"}` }
+      { from: emailFrom(), to, replyTo: emailReplyTo(), ...email },
+      idempotencyKey ? { idempotencyKey } : undefined
     );
     if (!error) return null;
     await reportEmailFailure("creator", error);
@@ -43,7 +48,13 @@ async function deliver(creator: CreatorRow): Promise<string | null> {
 }
 
 export async function sendCreatorStatusEmail(creator: CreatorRow): Promise<boolean> {
-  const problem = await deliver(creator);
+  const email = render(creator);
+  const key = `creator/${creator.id}/${creator.status}/${creator.email_sent_at ?? "first"}`;
+  const problem = !email
+    ? "There is no email for this status"
+    : creator.email
+      ? await deliverCreatorEmail(creator.email, email, key)
+      : NO_ADDRESS;
   const { error } = await requireServiceClient()
     .from("creators")
     .update(problem ? { email_error: problem } : { email_sent_at: new Date().toISOString(), email_error: null })

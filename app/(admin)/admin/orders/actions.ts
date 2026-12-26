@@ -11,6 +11,7 @@ import {
   cancelOrder,
   editOrderItem,
   editShippingAddress,
+  markOrderDelivered,
   prepareDesignerUpload,
   refundOrder,
   resendOrderEmail,
@@ -79,6 +80,13 @@ export const cancelOrderAction = adminFormAction(
   z.object({ orderId: orderIdSchema, reason: reasonSchema }),
   async (input, { user }) =>
     withRevalidate(input.orderId, cancelOrder(input, adminOf(user)))
+);
+
+export const markOrderDeliveredAction = adminFormAction(
+  "markOrderDelivered",
+  z.object({ orderId: orderIdSchema, deliveredOn: z.iso.date("Choose a date.") }),
+  async (input, { user }) =>
+    withRevalidate(input.orderId, markOrderDelivered(input, adminOf(user)))
 );
 
 export const resendOrderEmailAction = adminAction(

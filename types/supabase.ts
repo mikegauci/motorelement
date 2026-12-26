@@ -918,22 +918,189 @@ export type Database = {
           },
         ]
       }
+      creator_commissions: {
+        Row: {
+          amount: number
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          creator_id: string
+          delivered_at: string | null
+          earned: number
+          email_error: string | null
+          email_sent_at: string | null
+          id: string
+          order_id: string | null
+          paid_out: number
+          payable_at: string | null
+          rate: number
+          test_mode: boolean
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          creator_id: string
+          delivered_at?: string | null
+          earned: number
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          order_id?: string | null
+          paid_out?: number
+          payable_at?: string | null
+          rate: number
+          test_mode: boolean
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          creator_id?: string
+          delivered_at?: string | null
+          earned?: number
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          order_id?: string | null
+          paid_out?: number
+          payable_at?: string | null
+          rate?: number
+          test_mode?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_commissions_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "creator_commissions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      creator_payout_items: {
+        Row: {
+          amount: number
+          commission_id: string
+          payout_id: string
+        }
+        Insert: {
+          amount: number
+          commission_id: string
+          payout_id: string
+        }
+        Update: {
+          amount?: number
+          commission_id?: string
+          payout_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_payout_items_commission_id_fkey"
+            columns: ["commission_id"]
+            isOneToOne: false
+            referencedRelation: "creator_commissions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "creator_payout_items_payout_id_fkey"
+            columns: ["payout_id"]
+            isOneToOne: false
+            referencedRelation: "creator_payouts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      creator_payouts: {
+        Row: {
+          amount: number
+          created_at: string
+          creator_id: string
+          email_error: string | null
+          email_sent_at: string | null
+          id: string
+          opened_by: string
+          paid_at: string | null
+          paid_by: string | null
+          paypal_email: string | null
+          paypal_reference: string | null
+          status: string
+          test_mode: boolean
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          creator_id: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          opened_by: string
+          paid_at?: string | null
+          paid_by?: string | null
+          paypal_email?: string | null
+          paypal_reference?: string | null
+          status?: string
+          test_mode: boolean
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          creator_id?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          opened_by?: string
+          paid_at?: string | null
+          paid_by?: string | null
+          paypal_email?: string | null
+          paypal_reference?: string | null
+          status?: string
+          test_mode?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "creator_payouts_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       creator_settings: {
         Row: {
           enabled: boolean
           id: number
+          payout_list_sent_on: string | null
           updated_at: string
           updated_by: string | null
         }
         Insert: {
           enabled?: boolean
           id?: number
+          payout_list_sent_on?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           enabled?: boolean
           id?: number
+          payout_list_sent_on?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -946,13 +1113,17 @@ export type Database = {
           created_at: string
           decided_at: string | null
           decided_by: string | null
-          email: string
+          email: string | null
           email_error: string | null
           email_sent_at: string | null
+          erased_at: string | null
           id: string
+          new_paypal_email: string | null
+          new_paypal_expires_at: string | null
+          new_paypal_token_hash: string | null
           instagram: string | null
           name: string
-          paypal_email: string
+          paypal_email: string | null
           promotion_code_id: string | null
           status: string
           terms_accepted_at: string
@@ -966,13 +1137,17 @@ export type Database = {
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
-          email: string
+          email: string | null
           email_error?: string | null
           email_sent_at?: string | null
+          erased_at?: string | null
           id?: string
+          new_paypal_email?: string | null
+          new_paypal_expires_at?: string | null
+          new_paypal_token_hash?: string | null
           instagram?: string | null
           name: string
-          paypal_email: string
+          paypal_email: string | null
           promotion_code_id?: string | null
           status?: string
           terms_accepted_at?: string
@@ -986,13 +1161,17 @@ export type Database = {
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
-          email?: string
+          email?: string | null
           email_error?: string | null
           email_sent_at?: string | null
+          erased_at?: string | null
           id?: string
+          new_paypal_email?: string | null
+          new_paypal_expires_at?: string | null
+          new_paypal_token_hash?: string | null
           instagram?: string | null
           name?: string
-          paypal_email?: string
+          paypal_email?: string | null
           promotion_code_id?: string | null
           status?: string
           terms_accepted_at?: string
@@ -1435,6 +1614,7 @@ export type Database = {
           channel: string
           created_at: string
           creator_id: string | null
+          creator_commission: number
           customer_email: string | null
           customer_id: string | null
           delivered_at: string | null
@@ -1480,6 +1660,7 @@ export type Database = {
           channel?: string
           created_at?: string
           creator_id?: string | null
+          creator_commission?: number
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
@@ -1525,6 +1706,7 @@ export type Database = {
           channel?: string
           created_at?: string
           creator_id?: string | null
+          creator_commission?: number
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
@@ -2332,6 +2514,31 @@ export type Database = {
       referral_link_code: {
         Args: { p_email: string; p_new_code: string; p_test_mode: boolean }
         Returns: string | null
+      }
+      cancel_creator_payout: { Args: { p_payout_id: string }; Returns: boolean }
+      confirm_creator_paypal: { Args: { p_token_hash: string }; Returns: string | null }
+      creator_balances: {
+        Args: { p_creator_id?: string; p_test_mode: boolean }
+        Returns: { creator_id: string; paid: number; pending: number; ready: number; sending: number }[]
+      }
+      creator_orders_to_settle: { Args: { p_rate: number; p_test_mode: boolean }; Returns: string[] }
+      delete_old_creator_applications: { Args: never; Returns: number }
+      erase_creator: { Args: { p_actor: string; p_creator_id: string }; Returns: undefined }
+      mark_creator_payout_paid: {
+        Args: { p_actor: string; p_payout_id: string; p_reference: string }
+        Returns: string | null
+      }
+      open_creator_payout: {
+        Args: { p_actor: string; p_creator_id: string; p_leaving_minimum: number; p_minimum: number }
+        Returns: Database["public"]["Tables"]["creator_payouts"]["Row"]
+      }
+      set_creator_commission_cancelled: {
+        Args: { p_actor: string; p_order_id: string; p_reason: string | null }
+        Returns: boolean
+      }
+      settle_creator_commission: {
+        Args: { p_order_id: string; p_payable_days: number; p_rate: number }
+        Returns: Json
       }
       referral_orders_to_settle: {
         Args: { p_test_mode: boolean }

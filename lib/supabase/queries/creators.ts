@@ -3,7 +3,7 @@ import { requireServiceClient } from "@/lib/supabase/storage";
 import type { CreatorRow } from "@/lib/creators/creators";
 import type { QueryResult } from "./types";
 
-export const CREATOR_STATUSES = ["applied", "approved", "paused", "rejected"] as const;
+export const CREATOR_STATUSES = ["applied", "approved", "paused", "rejected", "erased"] as const;
 export const CREATOR_SORTABLE = ["created_at", "name"] as const;
 
 export type CreatorSummary = CreatorRow & { status: (typeof CREATOR_STATUSES)[number] };

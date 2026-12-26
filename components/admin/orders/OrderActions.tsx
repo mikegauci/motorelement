@@ -3,9 +3,10 @@
 import { useCallback, useState } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Loader2, RotateCcw, Undo2 } from "lucide-react";
+import { Ban, Loader2, PackageCheck, RotateCcw, Undo2 } from "lucide-react";
 import {
   cancelOrderAction,
+  markOrderDeliveredAction,
   refundOrderAction,
   retryFulfillmentAction,
 } from "@/app/(admin)/admin/orders/actions";
@@ -36,6 +37,8 @@ export function OrderActions({
   hasPrintifyOrder,
   refundsCustomerOnCancel,
   usesGiftCard,
+  canMarkDelivered,
+  shippedOn,
 }: {
   orderId: string;
   canRetry: boolean;
@@ -46,9 +49,11 @@ export function OrderActions({
   hasPrintifyOrder: boolean;
   refundsCustomerOnCancel: boolean;
   usesGiftCard: boolean;
+  canMarkDelivered: boolean;
+  shippedOn: string | null;
 }) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<"retry" | "refund" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"retry" | "refund" | "cancel" | "delivered" | null>(null);
   const close = useCallback(() => setDialog(null), []);
   const done = useCallback(() => {
     setDialog(null);
@@ -57,7 +62,7 @@ export function OrderActions({
 
   const retry = useAdminAction(retryFulfillmentAction, { onSuccess: done });
 
-  if (!canRetry && !canRefund && !canCancel) return null;
+  if (!canRetry && !canRefund && !canCancel && !canMarkDelivered) return null;
 
   return (
     <>
@@ -74,6 +79,12 @@ export function OrderActions({
             <RotateCcw className="h-4 w-4" aria-hidden />
           )}
           Retry Printify
+        </button>
+      )}
+      {canMarkDelivered && (
+        <button type="button" onClick={() => setDialog("delivered")} className={buttonClass.secondary}>
+          <PackageCheck className="h-4 w-4" aria-hidden />
+          Mark as delivered
         </button>
       )}
       {canRefund && (
@@ -104,6 +115,14 @@ export function OrderActions({
         onCancel={close}
       />
 
+      <Modal
+        open={dialog === "delivered"}
+        onClose={close}
+        title="Mark as delivered"
+        description="For parcels that arrived but the carrier never reported. This releases any referral credit, starts the 30 days before creator commission can be paid, and allows the usual review and referral emails. The customer doesn't get a delivery email."
+      >
+        {dialog === "delivered" && <DeliveredForm orderId={orderId} shippedOn={shippedOn} onDone={done} onCancel={close} />}
+      </Modal>
       <Modal
         open={dialog === "refund"}
         onClose={close}
@@ -145,6 +164,44 @@ export function OrderActions({
         )}
       </Modal>
     </>
+  );
+}
+
+function DeliveredForm({
+  orderId,
+  shippedOn,
+  onDone,
+  onCancel,
+}: {
+  orderId: string;
+  shippedOn: string | null;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const [state, formAction] = useActionState<FormState, FormData>(markOrderDeliveredAction, null);
+  useFormResult(state, onDone);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (
+    <form action={formAction} className="flex flex-col gap-4" noValidate>
+      <input type="hidden" name="orderId" value={orderId} />
+      <TextField
+        label="Delivered on"
+        name="deliveredOn"
+        type="date"
+        state={state}
+        min={shippedOn ?? undefined}
+        max={today}
+        defaultValue={today}
+      />
+      <FormMessage state={state} />
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="button" onClick={onCancel} className={buttonClass.secondary}>
+          Back
+        </button>
+        <SubmitButton>Mark as delivered</SubmitButton>
+      </div>
+    </form>
   );
 }
 

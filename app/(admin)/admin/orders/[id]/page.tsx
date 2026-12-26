@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { isUuid } from "@/lib/admin/list";
 import {
   canCancelOrder,
+  canMarkDelivered,
   canRefundOrder,
   canRetryFulfillment,
 } from "@/lib/orders/adminOperations";
@@ -350,6 +351,8 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             canRetry={canRetryFulfillment(order)}
             canRefund={canRefundOrder(order)}
             canCancel={canCancelOrder(order)}
+            canMarkDelivered={canMarkDelivered(order)}
+            shippedOn={order.shippedAt?.slice(0, 10) ?? null}
             refundableCents={refundable}
             hasPrintifyOrder={!!order.printifyOrderId}
             printifyCancellable={isPrintifyCancellable(order.printifyStatus)}
@@ -449,6 +452,9 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 <Row label={order.channel === "etsy" ? "Etsy fees" : "Stripe fee"}>−{formatCents(profit.fees)}</Row>
                 <Row label="Printify products">−{formatCents(profit.productCost)}</Row>
                 <Row label="Printify shipping">−{formatCents(profit.shippingCost)}</Row>
+                {profit.commission > 0 && (
+                  <Row label="Creator commission">−{formatCents(profit.commission)}</Row>
+                )}
                 <Row label="Profit">
                   <strong>{profit.known ? formatCents(profit.profit) : "Not known yet"}</strong>
                 </Row>

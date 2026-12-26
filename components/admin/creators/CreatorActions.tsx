@@ -37,6 +37,7 @@ const BY_STATUS: Record<string, Decision[]> = {
   approved: ["pause"],
   paused: ["resume"],
   rejected: [],
+  erased: [],
 };
 
 function DecisionForm({ id, decision, onDone }: { id: string; decision: Decision; onDone: () => void }) {
@@ -73,7 +74,7 @@ export function CreatorActions({
     setDecision(null);
     router.refresh();
   }, [router]);
-  const choices = [...(BY_STATUS[status] ?? []), ...(emailFailed && status !== "paused" ? (["resend"] as const) : [])];
+  const choices = [...(BY_STATUS[status] ?? []), ...(emailFailed && status !== "paused" && status !== "erased" ? (["resend"] as const) : [])];
 
   return (
     <div className="flex flex-wrap gap-2">

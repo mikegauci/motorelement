@@ -4,6 +4,10 @@ export const CREATOR_COMMISSION_PERCENT = 10;
 export const CREATOR_LINK_DAYS = 30;
 export const CREATOR_PAYABLE_DAYS = 30;
 export const CREATOR_MINIMUM_PAYOUT = "$25";
+export const CREATOR_MINIMUM_PAYOUT_CENTS = 2500;
+export const CREATOR_LEAVING_MINIMUM_CENTS = 501;
+export const CREATOR_PAYPAL_PATH = "/creators/paypal";
+export const CREATOR_PAYPAL_LINK_DAYS = 7;
 
 export const CREATOR_TERMS: { title: string; body: string }[] = [
   {
@@ -12,7 +16,7 @@ export const CREATOR_TERMS: { title: string; body: string }[] = [
   },
   {
     title: "Your code",
-    body: `Your code takes ${CREATOR_PERCENT_OFF}% off products. It replaces other codes and bundle prices, and can't be added on top of them. You can use it yourself, but your own orders earn no commission.`,
+    body: `Your code takes ${CREATOR_PERCENT_OFF}% off products. It can't be combined with another code. In our cart, the customer gets your code or the bundle price, whichever saves more. If they type your code on the payment page instead, it also comes off the bundle price. You can use it yourself, but your own orders earn no commission.`,
   },
   {
     title: "What you earn",
