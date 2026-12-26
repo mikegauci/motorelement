@@ -46,7 +46,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
-    "jiti": "^1.21.7",
+    "jiti": "^2.7.0",
     "knip": "^6.4.1",
     "postcss": "^8",
     "postcss-load-config": "^6.0.1",
