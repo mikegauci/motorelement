@@ -2,34 +2,40 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { CONSENT_COOKIE, readConsent, type ConsentChoice } from "@/lib/analytics/consent";
+import { acceptUnlessChosen, readConsent, writeConsent, type ConsentChoice } from "@/lib/analytics/consent";
 
-const CONSENT_MAX_AGE_SEC = 60 * 60 * 24 * 180;
 const OPEN_EVENT = "me:open-cookie-settings";
-export const CONSENT_CHANGE_EVENT = "me:consent-change";
 
-function writeConsent(choice: ConsentChoice) {
-  const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${CONSENT_MAX_AGE_SEC}; Path=/; SameSite=Lax${secure}`;
-  window.dispatchEvent(new CustomEvent(CONSENT_CHANGE_EVENT, { detail: choice }));
-}
+const MESSAGES = {
+  none: "Google Analytics cookies are already on, and we record how pages are used, with all text and form fields hidden. Accept, or close this, to keep both on and add our other analytics. Reject turns them off and deletes the Google cookies.",
+  accepted:
+    "Google Analytics cookies are on, and we record how pages are used, with all text and form fields hidden. Reject turns both off and deletes the Google cookies. Closing this changes nothing.",
+  rejected:
+    "Google Analytics cookies and page recordings are off, because you chose Reject. Accept turns them on, with our other analytics. Closing this changes nothing.",
+};
 
 export function CookieConsent() {
-  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<keyof typeof MESSAGES | null>(null);
 
   useEffect(() => {
-    if (!readConsent()) setOpen(true);
-    const reopen = () => setOpen(true);
+    if (!readConsent()) setShown("none");
+    const reopen = () => setShown(readConsent() ?? "none");
     window.addEventListener(OPEN_EVENT, reopen);
     return () => window.removeEventListener(OPEN_EVENT, reopen);
   }, []);
 
-  if (!open) return null;
+  if (!shown) return null;
 
   function choose(choice: ConsentChoice) {
     writeConsent(choice);
-    setOpen(false);
+    setShown(null);
+  }
+
+  function close() {
+    acceptUnlessChosen();
+    setShown(null);
   }
 
   return (
@@ -39,15 +45,20 @@ export function CookieConsent() {
       aria-label="Cookie preferences"
       className="fixed inset-x-0 bottom-0 z-[60] border-t border-border bg-obsidian/95 backdrop-blur-sm sm:inset-x-auto sm:bottom-4 sm:right-4 sm:max-w-md sm:border"
     >
+      <button
+        type="button"
+        onClick={close}
+        aria-label={shown === "none" ? "Close and accept cookies" : "Close and keep my choice"}
+        className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center text-muted transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+      >
+        <X size={18} aria-hidden />
+      </button>
       <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5">
-        <p className="font-sub text-sm font-bold uppercase tracking-widest text-white">
+        <p className="pr-10 font-sub text-sm font-bold uppercase tracking-widest text-white">
           Cookies
         </p>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          We use essential cookies to run the shop, like your cart and
-          sign-in. To improve the site we record how pages are used, with all
-          text and form fields hidden and no cookies. Reject turns this off.
-          With your OK we also use analytics cookies. See our{" "}
+          {MESSAGES[shown]} See our{" "}
           <Link
             href="/privacy#cookies"
             className="text-white underline decoration-ignition underline-offset-4 hover:text-ignition"

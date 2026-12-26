@@ -1,6 +1,8 @@
 export type ConsentChoice = "accepted" | "rejected";
 
-export const CONSENT_COOKIE = "me_consent";
+const CONSENT_COOKIE = "me_consent";
+const CONSENT_MAX_AGE_SEC = 60 * 60 * 24 * 180;
+export const CONSENT_CHANGE_EVENT = "me:consent-change";
 
 export function readConsent(): ConsentChoice | null {
   if (typeof document === "undefined") return null;
@@ -9,4 +11,25 @@ export function readConsent(): ConsentChoice | null {
     .find((part) => part.startsWith(`${CONSENT_COOKIE}=`));
   const value = match?.split("=")[1];
   return value === "accepted" || value === "rejected" ? value : null;
+}
+
+export function writeConsent(choice: ConsentChoice) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${CONSENT_COOKIE}=${choice}; Max-Age=${CONSENT_MAX_AGE_SEC}; Path=/; SameSite=Lax${secure}`;
+  window.dispatchEvent(new CustomEvent(CONSENT_CHANGE_EVENT, { detail: choice }));
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(CONSENT_CHANGE_EVENT);
+  channel.postMessage(choice);
+  channel.close();
+}
+
+export function onConsentFromOtherTab(listener: () => void): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => {};
+  const channel = new BroadcastChannel(CONSENT_CHANGE_EVENT);
+  channel.onmessage = listener;
+  return () => channel.close();
+}
+
+export function acceptUnlessChosen() {
+  if (!readConsent()) writeConsent("accepted");
 }
