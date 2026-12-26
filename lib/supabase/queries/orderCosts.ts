@@ -25,7 +25,7 @@ export async function getOrderCosts(orderId: string): Promise<(ProfitOrder & { p
   const { data, error } = await requireServiceClient()
     .from("orders")
     .select(
-      "channel, status, total, amount_discount, amount_refunded, printify_order_id, paid_at, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, order_items(product_id, quantity, unit_cost, price, line_total)"
+      "channel, status, total, amount_discount, amount_refunded, printify_order_id, paid_at, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, creator_commission, order_items(product_id, quantity, unit_cost, price, line_total)"
     )
     .eq("id", orderId)
     .maybeSingle();

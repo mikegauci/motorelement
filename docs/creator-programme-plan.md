@@ -1,6 +1,6 @@
 # Creator Programme Plan
 
-Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. This is a full rollout, not a pilot. It is separate from refer a friend, whose codes are single-use and tied to one email. Not built yet.
+Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. This is a full rollout, not a pilot. It is separate from refer a friend, whose codes are single-use and tied to one email. PR 1 and PR 2 are built; the creator dashboard (PR 3) is not.
 
 Product costs and margins are the owner's call and are not part of this plan.
 
@@ -33,7 +33,16 @@ Product costs and margins are the owner's call and are not part of this plan.
 - The owner pays by PayPal in USD on the first Monday of the month, from $25. Smaller amounts carry over and don't expire.
 - A refund reduces or cancels the commission. If it was already paid, it comes off the next payout. What can't be recovered is written off.
 - Paused creators keep what they earned, and their code stops working. A creator who leaves is paid anything over $5. Breaking the rules, such as fake orders, loses the commission from those orders.
-- PayPal details are changed by staff on request. The email the creator signed up with gets a notice.
+- PayPal details are changed by staff on request. The change takes effect once the creator confirms it from a link sent to their sign-up email, which works for 7 days. They then get a notice.
+- Refunds come off products first, then shipping.
+- Starting a payout fixes the amount and PayPal address. The owner sends the money, then marks it as paid. Refunds in between come off the next payout.
+- If the carrier never reports delivery, staff mark the order as delivered by hand. The payouts page lists orders shipped more than 30 days ago with no delivery.
+- Staff can cancel or restore the commission on one order, with a reason. A lost chargeback needs this; it isn't automatic.
+
+## Personal data
+
+- Staff can erase a paused creator. Their name, email, handles and PayPal address go. Payout amounts, dates and references, the country and the code stay, so the code can't be reused. Unpaid commission is dropped.
+- Rejected applications are deleted after 6 months.
 
 ## Emails
 
@@ -51,11 +60,11 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 2: Commission and payouts
 
-- [ ] Record commission once per paid order, including bundles, safe when webhooks repeat or arrive out of order.
-- [ ] Handle refunds, and make commission payable 30 days after delivery.
-- [ ] Monthly payout list, "mark as paid" and payout history.
-- [ ] Email for each order and payout, and the monthly list to the owner.
-- [ ] Show commission as a cost in profit reports.
+- [x] Record commission once per paid order, including bundles, safe when webhooks repeat or arrive out of order.
+- [x] Handle refunds, and make commission payable 30 days after delivery.
+- [x] Monthly payout list, "mark as paid" and payout history.
+- [x] Email for each order and payout, and the monthly list to the owner.
+- [x] Show commission as a cost in profit reports.
 
 ## PR 3: Creator dashboard
 
@@ -65,5 +74,5 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 - Turn the programme on once all three PRs are live, so every sale is tracked from the first post.
 - Have the terms and the tax treatment of payouts checked first.
-- Add creator applications and payouts to the privacy policy.
+- Add creator applications and payouts to the privacy policy. The owner approved the text on 2026-12-26; it goes into the site's content when they say so.
 - Each PR needs its SQL shown and approved before it is applied to the live project.

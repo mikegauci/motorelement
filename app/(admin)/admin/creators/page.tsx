@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
 import { countryName } from "@/lib/creators/countries";
@@ -10,24 +11,19 @@ import {
   type CreatorSummary,
 } from "@/lib/supabase/queries/creators";
 import { CreatorActions } from "@/components/admin/creators/CreatorActions";
+import { CREATOR_STATUS_LABELS, CreatorStatus } from "@/components/admin/creators/CreatorStatus";
 import { GiftCardSwitchPanel } from "@/components/admin/giftCards/GiftCardSwitchPanel";
 import { formatDate } from "@/components/admin/orders/format";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
-import { StatusBadge, type BadgeTone } from "@/components/admin/ui/StatusBadge";
+import { buttonClass } from "@/components/admin/ui/classes";
+import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
 const PATHNAME = "/admin/creators";
-
-const STATUSES: Record<CreatorSummary["status"], { label: string; tone: BadgeTone }> = {
-  applied: { label: "Needs review", tone: "attention" },
-  approved: { label: "Active", tone: "success" },
-  paused: { label: "Paused", tone: "warning" },
-  rejected: { label: "Rejected", tone: "neutral" },
-};
 
 function Handle({ href, label }: { href: string; label: string }) {
   return (
@@ -44,7 +40,9 @@ const columns: Column<CreatorSummary>[] = [
     sortKey: "name",
     cell: (row) => (
       <span className="flex flex-col">
-        <span className="text-white">{row.name}</span>
+        <Link href={`${PATHNAME}/${row.id}`} className="text-white underline hover:text-ignition">
+          {row.name}
+        </Link>
         <span className="text-xs text-muted">{row.email}</span>
         <span className="text-xs text-muted">{countryName(row.country)}</span>
       </span>
@@ -79,7 +77,7 @@ const columns: Column<CreatorSummary>[] = [
     cell: (row) => (
       <span className="flex flex-col items-start gap-1">
         <span className="flex flex-wrap gap-1">
-          <StatusBadge tone={STATUSES[row.status].tone}>{STATUSES[row.status].label}</StatusBadge>
+          <CreatorStatus status={row.status} />
           {row.test_mode && <StatusBadge>Test</StatusBadge>}
         </span>
         {row.decided_by && <span className="text-xs text-muted">By {row.decided_by}</span>}
@@ -121,7 +119,15 @@ export default async function AdminCreatorsPage({
   ]);
 
   return (
-    <AdminPage title="Creators" description="People who share a code on social media, and new applications.">
+    <AdminPage
+      title="Creators"
+      description="People who share a code on social media, and new applications."
+      actions={
+        <Link href={`${PATHNAME}/payouts`} className={buttonClass.secondary}>
+          Payouts
+        </Link>
+      }
+    >
       <div className="mb-6">
         {setting instanceof Error ? (
           <AdminError message={setting.message} />
@@ -135,7 +141,7 @@ export default async function AdminCreatorsPage({
           {
             key: "status",
             label: "Statuses",
-            options: CREATOR_STATUSES.map((status) => ({ value: status, label: STATUSES[status].label })),
+            options: CREATOR_STATUSES.map((status) => ({ value: status, label: CREATOR_STATUS_LABELS[status].label })),
           },
         ]}
       />

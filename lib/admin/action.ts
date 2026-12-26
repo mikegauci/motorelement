@@ -29,6 +29,13 @@ const RECENT_CHECK = new Set([
   "decideReferral",
   "setCreatorsEnabled",
   "decideCreator",
+  "openCreatorPayout",
+  "markCreatorPayoutPaid",
+  "cancelCreatorPayout",
+  "cancelCreatorCommission",
+  "requestCreatorPaypal",
+  "eraseCreator",
+  "markOrderDelivered",
   "setGiftReminders",
   "eraseGiftReminders",
 ]);

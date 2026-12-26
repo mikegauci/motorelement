@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { createHmac, randomUUID } = require("node:crypto");
 const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
 const { jar } = require("./support/nextStubs.cjs");
@@ -54,6 +54,17 @@ const linkRoute = load("../app/(shop)/c/[code]/route");
 const savedCode = load("../app/api/saved-code/route");
 const firstOrder = load("../app/api/first-order/route");
 const checkout = load("../app/api/checkout/route");
+const printifyWebhook = load("../app/api/webhooks/printify/route");
+const paypalRoute = load("../app/api/creators/paypal/route");
+const { refundOrder, markOrderDelivered } = load("../lib/orders/adminOperations");
+const { orderProfit } = load("../lib/orders/profit");
+const { getOrderCosts } = load("../lib/supabase/queries/orderCosts");
+const { settleCreatorCommission, setCommissionCancelled } = load("../lib/creators/commission");
+const { openPayout, markPayoutPaid, cancelPayout, listPayable } = load("../lib/creators/payouts");
+const { creatorBalance } = load("../lib/creators/balances");
+const { requestPaypalChange, findPaypalChange } = load("../lib/creators/paypal");
+const { eraseCreator } = load("../lib/creators/erase");
+const { sweepCreators, sendPayoutList, payoutListDate } = load("../lib/creators/sweep");
 const cart = load("../app/api/cart/gift-cards/route");
 const stripeWebhook = load("../app/api/webhooks/stripe/route");
 const { proxy } = load("../proxy");
@@ -74,6 +85,7 @@ let made = 0;
 const sessions = new Map();
 const coupons = new Map();
 const promotions = [];
+const intents = new Map();
 
 const one = async (query) => JSON.parse(await sql(`select coalesce(json_agg(r), '[]') from (${query}) r`))[0];
 const mailTo = (address, pattern = /./) => mails.filter((mail) => [mail.to].flat().includes(address) && pattern.test(mail.subject));
@@ -162,9 +174,53 @@ async function pay(open, email = "buyer@example.com") {
     customer_details: { email, name: "Alex Buyer" },
     collected_information: { shipping_details: { name: "Alex Buyer", address: { line1: "1 Oak St", city: "Austin", state: "TX", postal_code: "78701", country: "US" } } },
   });
-  const payload = JSON.stringify({ id: `evt_${randomUUID()}`, object: "event", type: "checkout.session.completed", data: { object: { id: open.id, object: "checkout.session" } } });
+  if (open.payment_intent && !intents.has(open.payment_intent)) {
+    intents.set(open.payment_intent, { status: "succeeded", amount: open.amount_total, currency: "usd", latest_charge: { id: `ch_${open.id}`, amount: open.amount_total, amount_refunded: 0, currency: "usd" } });
+  }
+  await stripeEvent("checkout.session.completed", { id: open.id, object: "checkout.session" });
+}
+
+async function stripeEvent(type, object, id = `evt_${randomUUID()}`) {
+  const payload = JSON.stringify({ id, object: "event", type, data: { object } });
   const signature = getStripe().webhooks.generateTestHeaderString({ payload, secret: "whsec_fixture" });
   assert.equal((await send(stripeWebhook, "/api/webhooks/stripe", payload, { "stripe-signature": signature })).status, 200);
+}
+
+function refundEvent(open, amount, id) {
+  const { latest_charge: charge } = intents.get(open.payment_intent);
+  charge.amount_refunded = amount;
+  return stripeEvent("charge.refunded", { ...charge, object: "charge", payment_intent: open.payment_intent, refunded: amount === charge.amount }, id);
+}
+
+async function deliveredEvent(orderId, deliveredAt, id = `pfe_${randomUUID()}`) {
+  const payload = JSON.stringify({
+    id,
+    type: "order:shipment:delivered",
+    created_at: new Date().toISOString(),
+    resource: { id: `pf_${orderId}`, type: "order", data: { shop_id: 1, delivered_at: deliveredAt.toISOString(), carrier: { code: "USPS", tracking_number: "1Z" }, skus: [] } },
+  });
+  const signature = `sha256=${createHmac("sha256", "printify_fixture").update(payload).digest("hex")}`;
+  assert.equal((await send(printifyWebhook, "/api/webhooks/printify", payload, { "x-pfy-signature": signature })).status, 200);
+}
+
+const daysAgo = (days) => new Date(Date.now() - days * DAY);
+const ship = (orderId, days) =>
+  sql(`update public.orders set status='shipped', shipped_at=now() - interval '${days} days', printify_order_id='pf_${orderId}', printify_status='fulfilled' where id='${orderId}'`);
+const commissionOf = (orderId) => one(`select * from public.creator_commissions where order_id='${orderId}'`);
+
+async function sale(creator, items = [item({ quantity: 10 })]) {
+  jar.clear();
+  await visit(creator.code);
+  const made = await start(items);
+  await pay(made.open);
+  return made;
+}
+
+async function readySale(creator) {
+  const made = await sale(creator);
+  await ship(made.orderId, 45);
+  await deliveredEvent(made.orderId, daysAgo(40));
+  return made;
 }
 
 function typeAtStripe(open, promotion) {
@@ -184,7 +240,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt'),('${HOODIE}','hoodie','Hoodie','hoodie');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000),('${HOODIE}','M','Black',9000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
   const offers = { ...DEFAULT_OFFER_SETTINGS, bundle: { ...DEFAULT_OFFER_SETTINGS.bundle, percent: 40 } };
   await sql(`insert into public.offer_settings values(1,'${JSON.stringify(offers).replaceAll("'", "''")}')`, "postgres");
   rest = await startRestServer(sql);
@@ -241,7 +297,11 @@ test.before(async () => {
   };
   stripe.checkout.sessions.retrieve = async (id) => structuredClone({ ...sessions.get(id), params: undefined });
   stripe.checkout.sessions.expire = async (id) => Object.assign(sessions.get(id), { status: "expired" });
-  stripe.paymentIntents.retrieve = async () => ({ status: "succeeded" });
+  stripe.paymentIntents.retrieve = async (id) => intents.get(id) ?? { status: "succeeded" };
+  stripe.refunds.create = async (params) => {
+    intents.get(params.payment_intent).latest_charge.amount_refunded += params.amount;
+    return { id: `re_${randomUUID()}`, amount: params.amount };
+  };
 });
 
 test.beforeEach(async () => {
@@ -537,6 +597,222 @@ test("only signed-in staff can decide, and tables are closed to everyone else", 
   for (const role of ["anon", "authenticated"]) {
     for (const table of ["creators", "creator_settings"]) await assert.rejects(sql(`select * from public.${table}`, role), /permission denied/);
   }
+  for (const table of ["creator_commissions", "creator_payouts", "creator_payout_items"]) {
+    for (const role of ["anon", "authenticated"]) await assert.rejects(sql(`select * from public.${table}`, role), /permission denied/);
+    await assert.rejects(sql(`delete from public.${table}`), /permission denied/);
+    await assert.rejects(sql(`update public.${table} set amount=1`), /permission denied/);
+  }
   await assert.rejects(sql(`update public.creators set paypal_email='x@example.com'`), /permission denied/);
   await assert.rejects(sql(`delete from public.creators`), /permission denied/);
+});
+
+test("an order goes from paid to payable, paid out and refunded, with repeated and late events", async () => {
+  const creator = await approved();
+  mails = [];
+  const { orderId, open } = await sale(creator);
+  await stripeEvent("checkout.session.completed", { id: open.id, object: "checkout.session" });
+  assert.deepEqual([(await commissionOf(orderId)).amount, (await commissionOf(orderId)).payable_at], [4038, null]);
+  const earned = mailTo(creator.email, /used your code/);
+  assert.equal(earned.length, 1);
+  assert.match(earned[0].text, /\$40\.38/);
+  for (const body of [earned[0].text, earned[0].html]) assert.doesNotMatch(body, /Alex|Buyer|buyer@|Oak St|Austin|78701/);
+
+  await ship(orderId, 45);
+  const event = `pfe_${randomUUID()}`;
+  await deliveredEvent(orderId, daysAgo(40), event);
+  await deliveredEvent(orderId, daysAgo(40), event);
+  assert.equal((await creatorBalance(creator)).ready, 4038);
+  assert.ok((await listPayable()).some((entry) => entry.creator.id === creator.id));
+
+  assert.ok((await Promise.all([openPayout(creator.id, STAFF), openPayout(creator.id, STAFF)])).every((result) => result.ok));
+  const payout = await one(`select * from public.creator_payouts where creator_id='${creator.id}'`);
+  assert.equal(await sql(`select count(*) from public.creator_payouts where creator_id='${creator.id}'`), "1");
+  const marked = await Promise.all([markPayoutPaid(payout.id, "PP-1", STAFF), markPayoutPaid(payout.id, "PP-1", STAFF)]);
+  assert.equal(marked.filter((result) => result.ok).length, 1);
+  const sent = mailTo(creator.email, /We sent you \$40\.38/);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, new RegExp(creator.paypal_email));
+  assert.equal((await cancelPayout(payout.id)).ok, false);
+
+  const refund = `evt_${randomUUID()}`;
+  await refundEvent(open, open.amount_total, refund);
+  await refundEvent(open, open.amount_total, refund);
+  await stripeEvent("checkout.session.completed", { id: open.id, object: "checkout.session" });
+  assert.deepEqual([(await commissionOf(orderId)).amount, (await creatorBalance(creator)).ready], [0, -4038]);
+  assert.equal(mailTo(creator.email, /used your code/).length, 1);
+
+  await readySale(creator);
+  await readySale(creator);
+  assert.equal((await creatorBalance(creator)).ready, 4038);
+});
+
+test("a refund that arrives before the payment event leaves nothing to pay", async () => {
+  const creator = await approved();
+  jar.clear();
+  await visit(creator.code);
+  const { orderId, open } = await start([item({ quantity: 10 })]);
+  open.payment_intent = `pi_${randomUUID()}`;
+  intents.set(open.payment_intent, { status: "succeeded", amount: open.amount_total, currency: "usd", latest_charge: { id: `ch_${open.id}`, amount: open.amount_total, amount_refunded: open.amount_total, currency: "usd" } });
+  await refundEvent(open, open.amount_total);
+  await pay(open);
+  await refundEvent(open, open.amount_total);
+  assert.equal((await commissionOf(orderId))?.amount ?? 0, 0);
+});
+
+test("staff refunds reduce the commission", async () => {
+  const creator = await approved();
+  const { orderId, open } = await sale(creator);
+  const refund = (amount) => refundOrder({ orderId, amount, reason: "", cancelPrintify: false }, { email: STAFF });
+  assert.equal((await refund(14000)).ok, true);
+  assert.equal((await commissionOf(orderId)).amount, 2638);
+  assert.equal((await refund(open.amount_total - 14000)).ok, true);
+  assert.equal((await commissionOf(orderId)).amount, 0);
+});
+
+test("bundles and gift card orders earn on the full amount paid for products", async () => {
+  const creator = await approved();
+  const bundled = await sale(creator, bundle());
+  const row = await orderRow(bundled.orderId);
+  assert.equal((await commissionOf(bundled.orderId)).amount, Math.round((row.total - row.amount_shipping) / 10));
+
+  jar.clear();
+  await visit(creator.code);
+  const quoted = await call(cart, "/api/cart/gift-cards", { items: [item()], shippingMethod: "standard", change: { type: "add", code: await giftCard(1000) } });
+  const paid = await start([item()], { giftCardTotal: quoted.body.quote.due });
+  await pay(paid.open);
+  assert.equal((await commissionOf(paid.orderId)).amount, 404);
+});
+
+test("the creator's own order earns nothing", async () => {
+  const creator = await approved();
+  jar.clear();
+  await visit(creator.code);
+  const { orderId, open } = await start();
+  await pay(open, creator.email.toUpperCase());
+  assert.equal((await orderRow(orderId)).creator_id, creator.id);
+  assert.equal(await commissionOf(orderId), undefined);
+});
+
+test("the sweep adds commission to older orders and retries failed emails", async () => {
+  const creator = await approved();
+  mailFails = /used your code/;
+  const { orderId } = await sale(creator);
+  assert.ok((await commissionOf(orderId)).email_error);
+  await sql(`delete from public.creator_commissions where order_id='${orderId}'`, "postgres");
+  await sweepCreators();
+  assert.equal((await commissionOf(orderId)).amount, 4038);
+  assert.equal(mailTo(creator.email, /used your code/).length, 0);
+  mailFails = null;
+  await sweepCreators();
+  await sweepCreators();
+  assert.equal(mailTo(creator.email, /used your code/).length, 1);
+  assert.ok((await commissionOf(orderId)).email_sent_at);
+});
+
+test("staff can mark a shipped order as delivered, on a sensible date only", async () => {
+  const creator = await approved();
+  const { orderId } = await sale(creator);
+  const day = (days) => daysAgo(days).toISOString().slice(0, 10);
+  const mark = (deliveredOn) => markOrderDelivered({ orderId, deliveredOn }, { email: STAFF });
+  assert.equal((await mark(day(1))).ok, false);
+  await ship(orderId, 45);
+  mails = [];
+  assert.equal((await mark(day(50))).ok, false);
+  assert.equal((await mark(day(-2))).ok, false);
+  assert.equal((await mark(day(40))).ok, true);
+  assert.equal((await mark(day(40))).ok, false);
+  assert.equal((await creatorBalance(creator)).ready, 4038);
+  assert.equal(mailTo("buyer@example.com").length, 0);
+});
+
+test("commission is a cost in the order's profit", async () => {
+  const { orderId } = await sale(await approved());
+  const costs = await getOrderCosts(orderId);
+  assert.equal(costs.creator_commission, 4038);
+  assert.equal(orderProfit({ ...costs, creator_commission: 0 }).profit - orderProfit(costs).profit, 4038);
+});
+
+test("a new PayPal email counts only after the creator confirms it", async () => {
+  const creator = await approved();
+  mails = [];
+  assert.equal((await requestPaypalChange(creator.id, "new-pay@example.com")).ok, true);
+  assert.equal(mailTo("new-pay@example.com").length, 0);
+  const [mail] = mailTo(creator.email, /Confirm your new PayPal/);
+  const token = mail.text.match(/\?t=([\w-]+)/)[1];
+  assert.equal(await findPaypalChange(token), "new-pay@example.com");
+  assert.equal((await byEmail(creator.email)).paypal_email, creator.paypal_email);
+  const confirm = (value) => call(paypalRoute, "/api/creators/paypal", { token: value });
+  assert.equal((await confirm("x".repeat(43))).status, 410);
+  const both = await Promise.all([confirm(token), confirm(token)]);
+  assert.deepEqual(both.map((result) => result.status).sort(), [200, 410]);
+  assert.equal((await byEmail(creator.email)).paypal_email, "new-pay@example.com");
+  assert.equal(mailTo(creator.email, /was changed/).length, 1);
+
+  mails = [];
+  await requestPaypalChange(creator.id, "late@example.com");
+  const late = mailTo(creator.email, /Confirm/)[0].text.match(/\?t=([\w-]+)/)[1];
+  await sql(`update public.creators set new_paypal_expires_at=now() - interval '1 minute' where id='${creator.id}'`, "postgres");
+  assert.equal(await findPaypalChange(late), null);
+  assert.equal((await confirm(late)).status, 410);
+  assert.equal((await byEmail(creator.email)).paypal_email, "new-pay@example.com");
+});
+
+test("erasing needs a paused creator and their email typed out", async () => {
+  const creator = await approved();
+  assert.equal((await eraseCreator(creator.id, creator.email, STAFF)).ok, false);
+  await decideCreator(creator.id, "pause", STAFF);
+  assert.equal((await eraseCreator(creator.id, "someone@example.com", STAFF)).ok, false);
+  assert.equal((await eraseCreator(creator.id, creator.email, STAFF)).ok, true);
+  const row = await one(`select * from public.creators where id='${creator.id}'`);
+  assert.deepEqual([row.status, row.email, row.paypal_email], ["erased", null, null]);
+  assert.equal(promotionOf(creator).active, false);
+  const { orderId } = await sale(creator);
+  assert.equal(await commissionOf(orderId), undefined);
+});
+
+test("live and test money stay apart", async () => {
+  const creator = await approved();
+  await readySale(creator);
+  await sql(`update public.creators set test_mode=false where id='${creator.id}'`, "postgres");
+  assert.ok(!(await listPayable()).some((entry) => entry.creator.id === creator.id));
+  assert.equal((await openPayout(creator.id, STAFF)).ok, false);
+  assert.equal((await requestPaypalChange(creator.id, "x@example.com")).ok, false);
+  assert.equal((await eraseCreator(creator.id, creator.email, STAFF)).ok, false);
+});
+
+test("staff can cancel one order's commission", async () => {
+  const creator = await approved();
+  const { orderId } = await readySale(creator);
+  assert.equal(await setCommissionCancelled(orderId, "Chargeback", STAFF), true);
+  await settleCreatorCommission(orderId);
+  assert.equal((await creatorBalance(creator)).ready, 0);
+  assert.equal(await setCommissionCancelled(orderId, null, STAFF), true);
+  assert.equal((await creatorBalance(creator)).ready, 4038);
+});
+
+test("the payout list goes to the owner once, on the first Monday", async () => {
+  for (const [now, date] of [
+    ["2027-01-04T06:59:00Z", null],
+    ["2027-01-04T07:00:00Z", "2027-01-04"],
+    ["2027-01-05T23:59:00Z", "2027-01-04"],
+    ["2027-01-06T00:00:00Z", null],
+    ["2027-02-01T08:00:00Z", "2027-02-01"],
+    ["2027-02-08T08:00:00Z", null],
+  ]) assert.equal(payoutListDate(new Date(now)), date, now);
+
+  const creator = await approved();
+  await readySale(creator);
+  const now = new Date("2027-01-04T08:00:00Z");
+  mails = [];
+  process.env.VERCEL_ENV = "preview";
+  assert.equal(await sendPayoutList(now), "not_due");
+  delete process.env.VERCEL_ENV;
+  mailFails = /this month/;
+  assert.equal(await sendPayoutList(now), "failed");
+  mailFails = null;
+  assert.deepEqual((await Promise.all([sendPayoutList(now), sendPayoutList(now)])).sort(), ["not_due", "sent"]);
+  assert.equal(await sendPayoutList(now), "not_due");
+  const list = mailTo("owner@example.com", /this month/);
+  assert.equal(list.length, 1);
+  assert.match(list[0].html, new RegExp(creator.code));
 });

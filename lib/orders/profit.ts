@@ -18,6 +18,7 @@ export interface ProfitOrder {
   printify_shipping: number | null;
   channel_revenue: number | null;
   channel_fees: number | null;
+  creator_commission: number;
   order_items: ProfitItem[] | null;
 }
 
@@ -33,6 +34,7 @@ interface OrderProfit {
   fees: number;
   productCost: number;
   shippingCost: number;
+  commission: number;
   profit: number;
   complete: boolean;
   known: boolean;
@@ -55,6 +57,8 @@ export function orderProfit(order: ProfitOrder): OrderProfit {
     : 0;
   const shippingCost = printed ? order.printify_shipping ?? 0 : 0;
 
+  const commission = order.creator_commission;
+
   const known = !etsy || voided || order.channel_revenue !== null;
 
   const weights = items.map((item) => item.line_total || item.price * item.quantity);
@@ -67,7 +71,7 @@ export function orderProfit(order: ProfitOrder): OrderProfit {
     const entry = products.get(item.product_id) ?? { productId: item.product_id, units: 0, revenue: 0, profit: 0 };
     entry.units += item.quantity;
     entry.revenue += revenue * share;
-    if (known) entry.profit += (revenue - fees - shippingCost) * share - productCost * costShare;
+    if (known) entry.profit += (revenue - fees - shippingCost - commission) * share - productCost * costShare;
     products.set(item.product_id, entry);
   });
 
@@ -76,7 +80,8 @@ export function orderProfit(order: ProfitOrder): OrderProfit {
     fees,
     productCost,
     shippingCost,
-    profit: known ? revenue - fees - productCost - shippingCost : 0,
+    commission,
+    profit: known ? revenue - fees - productCost - shippingCost - commission : 0,
     known,
     complete:
       (voided || (etsy ? order.channel_revenue !== null && order.channel_fees !== null : order.payment_fee !== null)) &&

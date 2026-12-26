@@ -29,7 +29,7 @@ const RELATIONS = {
       "(select row_to_json(e) from (select COLS from public.gift_card_purchases j where j.gift_card_id = t.id) e)",
   },
 };
-const LIST_FUNCTIONS = ["referral_orders_to_settle"];
+const LIST_FUNCTIONS = ["referral_orders_to_settle", "creator_orders_to_settle", "creator_balances"];
 const OPERATORS = { eq: "=", neq: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", ilike: "ilike" };
 
 const literal = (value) => {

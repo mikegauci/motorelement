@@ -19,6 +19,7 @@ const KNOWN_PAGES = new Set([
   "/review",
   "/unsubscribe",
   "/creators",
+  "/creators/paypal",
   "/gifts",
   "/gifts/reminders",
   "/gift-cards",

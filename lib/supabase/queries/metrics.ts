@@ -41,6 +41,7 @@ export interface DashboardMetrics {
   printifyCost: number;
   shippingCost: number;
   fees: number;
+  creatorCommission: number;
   ordersMissingCosts: number;
   productProfit: Array<{ id: string; name: string; units: number; revenue: number; profit: number }>;
   generationSpend: number;
@@ -190,7 +191,7 @@ export async function getDashboardMetrics(
   let ordersQuery = supabase
     .from("orders")
     .select(
-      "id, order_number, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, order_items(product_id, quantity, unit_cost, price, line_total, products(name))"
+      "id, order_number, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, creator_commission, order_items(product_id, quantity, unit_cost, price, line_total, products(name))"
     )
     .order("created_at", { ascending: false })
     .limit(ROW_LIMIT);
@@ -238,6 +239,7 @@ export async function getDashboardMetrics(
   let discounts = 0;
   let paidOrders = 0;
   let ordersMissingCosts = 0;
+  let creatorCommission = 0;
   const productProfit = new Map<string, DashboardMetrics["productProfit"][number]>();
 
   for (const order of orders) {
@@ -265,6 +267,7 @@ export async function getDashboardMetrics(
     channel.printifyCost += result.productCost;
     channel.shipping += result.shippingCost;
     channel.fees += result.fees;
+    creatorCommission += result.commission;
     channel.profit += result.profit;
     if (!result.complete) ordersMissingCosts += 1;
     for (const share of result.products) {
@@ -339,6 +342,7 @@ export async function getDashboardMetrics(
       printifyCost,
       shippingCost,
       fees,
+      creatorCommission,
       ordersMissingCosts,
       productProfit: Array.from(productProfit.values()).sort((a, b) => b.profit - a.profit),
       generationSpend,

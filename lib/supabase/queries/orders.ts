@@ -608,7 +608,7 @@ export async function transitionOrderStatus(
   orderId: string,
   from: OrderStatus[],
   to: OrderStatus,
-  extra: { customerEmail?: string | null } = {}
+  extra: { customerEmail?: string | null; deliveredAt?: string } = {}
 ): Promise<{ updated: boolean; error: string | null }> {
   const supabase = requireServiceClient();
   const { data, error } = await supabase
@@ -616,6 +616,7 @@ export async function transitionOrderStatus(
     .update({
       status: to,
       ...(extra.customerEmail && { customer_email: extra.customerEmail }),
+      ...(extra.deliveredAt && { delivered_at: extra.deliveredAt }),
     })
     .eq("id", orderId)
     .in("status", from)

@@ -3,6 +3,7 @@ import { sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
 import { sweepGiftCardHolds } from "@/lib/giftCards/orderPayments";
 import { processGiftReminders } from "@/lib/giftReminders/send";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
+import { sweepCreators } from "@/lib/creators/sweep";
 import { captureServerError } from "@/lib/observability/server";
 import { sweepReferrals } from "@/lib/referrals/settle";
 
@@ -39,6 +40,14 @@ export async function GET(request: Request) {
     await captureServerError(error, "referrals", { step: "sweep" });
   }
 
+  let creators: Awaited<ReturnType<typeof sweepCreators>> | null = null;
+  try {
+    creators = await sweepCreators();
+  } catch (error) {
+    console.error("[creators] sweep failed:", error);
+    await captureServerError(error, "creators", { step: "sweep" });
+  }
+
   let giftReminders: Awaited<ReturnType<typeof processGiftReminders>> | null = null;
   try {
     giftReminders = await processGiftReminders();
@@ -49,9 +58,9 @@ export async function GET(request: Request) {
 
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, giftReminders }));
-    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && giftReminders !== null;
-    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, giftReminders }, { status: ok ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders }));
+    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

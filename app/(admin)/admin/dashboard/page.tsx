@@ -214,7 +214,7 @@ export default async function AdminDashboardPage({
               note={
                 metrics.ordersMissingCosts > 0
                   ? `${metrics.ordersMissingCosts} order(s) still waiting for exact costs. Etsy orders count once their sale price is in`
-                  : "Web and Etsy, after fees, Printify and AI"
+                  : "Web and Etsy, after fees, Printify, creators and AI"
               }
               tone={metrics.profit < 0 ? "danger" : "default"}
             />
@@ -227,6 +227,12 @@ export default async function AdminDashboardPage({
               label="Payment and Etsy fees"
               value={formatCents(metrics.fees)}
               note={`Stripe ${formatCents(metrics.channels.web.fees)} · Etsy ${formatCents(metrics.channels.etsy.fees)}`}
+            />
+            <Stat
+              label="Creator commission"
+              value={formatCents(metrics.creatorCommission)}
+              href="/admin/creators/payouts"
+              note="On orders in this range, paid or not"
             />
             <Stat
               label="AI generation spend"
@@ -311,7 +317,7 @@ export default async function AdminDashboardPage({
 
           <Section
             title="Profit by product"
-            description="Fees and shipping are shared between the products in each order. AI spend is not included."
+            description="Fees, shipping and creator commission are shared between the products in each order. AI spend is not included."
           >
             {metrics.productProfit.length === 0 ? (
               <p className="font-body text-sm text-muted">No sales in this range.</p>
