@@ -109,7 +109,7 @@ A customer shares `/r/<code>`. The friend enters an email there and gets a singl
 - **Rules**: the order needs $30 or more of products after the discount. A refund cancels the reward unless $30 of products is still paid for. At most 10 rewards per referrer in 12 months. Past website and Shopify buyers can refer but can't be referred. An order to the referrer's address waits for staff. A refund after release freezes the unspent credit and emails the owner if some was spent.
 - **The code** (`lib/stripe/referralCode.ts`, coupon `me-referral-15`) replaces the first-order popup offer. When it is applied from the saved-code cookie or with a gift card, checkout only accepts the email it was sent to. Stripe's own code box can't check that, but such an order earns no reward for the customer's own or existing accounts.
 - **Test data**: `referrals.test_mode` comes from the Stripe key. Test referrals never earn live credit, and `is_test_gift_card` keeps their credit out of live orders.
-- **Emails**: the offer, the reward and the invite (7 days after delivery, once per customer, flow `referral_invite`) skip unsubscribed addresses. An unsubscribed referrer still gets the credit in their account.
+- **Emails**: the offer and the reward skip unsubscribed addresses. The invite (7 days after delivery, once per customer, flow `referral_invite`) goes only to buyers who ticked the marketing box on that order (`orders.marketing_opt_in`) and still have `customers.marketing_consent`, checked again when it is sent. An unsubscribed referrer still gets the credit in their account.
 
 ### Creator programme
 
