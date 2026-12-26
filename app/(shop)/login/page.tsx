@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/Button";
 import { staffDestination } from "@/lib/auth/staff";
 import { isAdminUser } from "@/lib/auth/roles";
+import { CREATOR_DASHBOARD_PATH } from "@/lib/creators/terms";
 
 const LINK_MESSAGES: Record<string, string> = {
   expired: "That sign-in link has expired or was already used. Request a new one below.",
@@ -74,6 +75,8 @@ function LoginForm() {
 
 function MagicLinkForm() {
   const searchParams = useSearchParams();
+  const next = searchParams.get("next") ?? "/account";
+  const known = next === CREATOR_DASHBOARD_PATH ? "applied with as a creator" : "ordered with";
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +90,7 @@ function MagicLinkForm() {
       const res = await fetch("/api/auth/magic-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, next: searchParams.get("next") ?? "/account" }),
+        body: JSON.stringify({ email, next }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
       if (!res.ok) {
@@ -107,7 +110,7 @@ function MagicLinkForm() {
       <div role="status" className="text-center">
         <p className="font-body text-sm text-white">{sent}</p>
         <p className="mt-4 font-body text-xs text-muted">
-          Use the email address you ordered with. Nothing there? Check spam, or{" "}
+          Use the email address you {known}. Nothing there? Check spam, or{" "}
           <button
             type="button"
             onClick={() => setSent(null)}
@@ -124,7 +127,7 @@ function MagicLinkForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p className="font-body text-sm text-muted">
-        Enter the email you ordered with and we&apos;ll send you a one-time sign-in link. No
+        Enter the email you {known} and we&apos;ll send you a one-time sign-in link. No
         password needed.
       </p>
       <div>

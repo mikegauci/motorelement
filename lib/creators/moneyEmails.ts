@@ -8,7 +8,7 @@ import { isStripeTestMode } from "@/lib/stripe/client";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Tables } from "@/types/supabase";
 import { creatorBalance } from "./balances";
-import { creatorUrl, getCreator } from "./creators";
+import { creatorDashboardUrl, creatorUrl, getCreator } from "./creators";
 import { deliverCreatorEmail, NO_ADDRESS, UNDELIVERABLE } from "./emails";
 
 const RETRY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -38,6 +38,7 @@ export async function sendCommissionEmail(commission: Tables<"creator_commission
           pending: balance.pending,
           ready: Math.max(0, balance.ready),
           url: creator.status === "approved" ? creatorUrl(creator.code) : null,
+          dashboardUrl: creatorDashboardUrl(),
         }),
         `creator-commission/${commission.id}`
       )
@@ -52,7 +53,12 @@ export async function sendPayoutEmail(payout: Tables<"creator_payouts">): Promis
     creator?.email && payout.paypal_email
       ? await deliverCreatorEmail(
           creator.email,
-          renderCreatorPayoutEmail({ name: creator.name, amount: payout.amount, paypalEmail: payout.paypal_email }),
+          renderCreatorPayoutEmail({
+            name: creator.name,
+            amount: payout.amount,
+            paypalEmail: payout.paypal_email,
+            dashboardUrl: creatorDashboardUrl(),
+          }),
           `creator-payout/${payout.id}`
         )
       : NO_ADDRESS;

@@ -1,6 +1,9 @@
 import { isAdminUser } from '@/lib/auth/roles'
+import { findCreatorByEmail } from '@/lib/creators/creators'
+import { CREATOR_DASHBOARD_PATH } from '@/lib/creators/terms'
 import { button, emailFrom, emailReplyTo, mutedParagraph, paragraph, renderLayout, siteUrl } from '@/lib/email/layout'
 import { getResend, reportEmailFailure } from '@/lib/email/resend'
+import { captureServerError } from '@/lib/observability/server'
 import { getCustomerOrdersByEmail } from '@/lib/supabase/queries/orders'
 import { requireServiceClient } from '@/lib/supabase/storage'
 
@@ -20,14 +23,17 @@ export function safeReturnPath(value: unknown) {
   return '/account'
 }
 
-function renderSignInEmail(url: string) {
+const CUSTOMER_SIGN_IN = { sees: 'your orders', details: 'your orders, tracking and artwork downloads' }
+const CREATOR_SIGN_IN = { sees: 'your creator dashboard', details: 'your clicks, orders, earnings and payouts' }
+
+function renderSignInEmail(url: string, { sees, details } = CUSTOMER_SIGN_IN) {
   const heading = 'Your sign-in link'
   const html = renderLayout({
-    preheader: 'Sign in to Motor Element to see your orders. The link works once and expires in 1 hour.',
+    preheader: `Sign in to Motor Element to see ${sees}. The link works once and expires in 1 hour.`,
     eyebrow: 'My account',
     heading,
     bodyHtml: [
-      paragraph('Use the button below to sign in and see your orders, tracking and artwork downloads.'),
+      paragraph(`Use the button below to sign in and see ${details}.`),
       button('Sign in to my account', url),
       mutedParagraph('This link works once and expires in 1 hour.'),
       mutedParagraph("If you didn't ask for this, you can ignore this email. Nobody can sign in without the link."),
@@ -36,7 +42,7 @@ function renderSignInEmail(url: string) {
   const text = [
     heading,
     '',
-    'Sign in to see your orders, tracking and artwork downloads:',
+    `Sign in to see ${details}:`,
     url,
     '',
     'This link works once and expires in 1 hour.',
@@ -70,13 +76,25 @@ function renderDesignSignInEmail(url: string) {
   return { subject: 'Your Motor Element sign-in link', html, text }
 }
 
+async function activeCreator(email: string) {
+  return findCreatorByEmail(email).catch(async (error) => {
+    console.error('[sign-in-link] creator check failed:', error instanceof Error ? error.message : error)
+    await captureServerError(error, 'creators', { step: 'sign_in' })
+    return null
+  })
+}
+
 export async function sendCustomerSignInLink(email: string, next = '/account'): Promise<SignInLinkResult> {
+  const creator = await activeCreator(email)
+  if (creator && next === CREATOR_DASHBOARD_PATH) {
+    return deliverSignInLink(email, next, (url) => renderSignInEmail(url, CREATOR_SIGN_IN))
+  }
   const { data: orders, error: ordersError } = await getCustomerOrdersByEmail(email)
   if (ordersError) {
     console.error('[sign-in-link] order check failed:', ordersError)
     return 'failed'
   }
-  if (!orders || orders.length === 0) {
+  if (!creator && (!orders || orders.length === 0)) {
     const { data: history, error: historyError } = await requireServiceClient()
       .rpc('read_shopify_history', {
         email_filter: email.trim().toLowerCase(),
@@ -90,7 +108,7 @@ export async function sendCustomerSignInLink(email: string, next = '/account'): 
     if (!history || history.total === 0) return 'no_orders'
   }
 
-  return deliverSignInLink(email, next, renderSignInEmail)
+  return deliverSignInLink(email, next, (url) => renderSignInEmail(url))
 }
 
 export async function sendDesignSignInLink(email: string, next: string): Promise<SignInLinkResult> {

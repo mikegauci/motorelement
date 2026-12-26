@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test:gift-cards` — gift card balance, purchase, delivery, spending, refund and dispute tests on a disposable local PostgreSQL (starts its own cluster, or uses a local `PGHOST`)
 - `npm run test:referrals` — refer a friend tests: claiming, checkout, credit release, refunds, limits, review and emails, on the same kind of disposable database
 - `npm run test:marketing` — marketing consent tests: win-back and abandoned checkout emails, when queueing and sending, on the same kind of disposable database
-- `npm run test:creators` — creator programme tests: applying, approving, links, checkout, attribution, commission, refunds, payouts, PayPal changes and erasing, on the same kind of disposable database
+- `npm run test:creators` — creator programme tests: applying, approving, links, checkout, attribution, commission, refunds, payouts, PayPal changes, erasing, and who can open the dashboard, on the same kind of disposable database
 - `npm run test:gift-reminders` — gift reminder tests: holiday dates, confirming, sending, editing, stopping, limits and cleanup, on the same kind of disposable database
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
@@ -125,6 +125,8 @@ People who post about cars apply at `/creators`, staff approve them at `/admin/c
 - **Profit**: `orders.creator_commission` is a copy kept by a database trigger. Never write it.
 - **Money tables** can only be read by the service role, apart from the email columns. Everything else changes through the database functions.
 - **PayPal changes** wait in `new_paypal_*` until the creator confirms at `/creators/paypal?t=`. That page is left out of PostHog and GA4.
+- **Dashboard** (`/account/creator`, `lib/creators/dashboard.ts`): `signedInCreator` in `lib/creators/session.ts` is the only way in. It matches the verified session email to an active or paused creator of the same Stripe mode, and refuses password sessions unless they are verified staff. Never look a creator up by an id, code or email from the browser. `creatorDashboard` returns only fields that are safe to show: no order ids or numbers, no cancel reasons, and a masked PayPal email. `/login` also sends links to active and paused creators who have no orders.
+- **Clicks** (`lib/creators/clicks.ts`): `/c/<code>` counts a click with `after()`, so it never delays or breaks the redirect. `creator_clicks` holds one number per creator and day, and nothing about the visitor. Bots, link previews and prefetches are skipped. `creator_settings.clicks_since` is the day counting began.
 - **Personal data**: `erase_creator` keeps payout records and the code. The sweep deletes rejected applications after 6 months. Creator emails never include customer details.
 - **Test data**: `creators.test_mode` comes from the Stripe key, and staff can only decide applications and payouts from the same mode. An order only earns commission for a creator from its own mode.
 
@@ -156,7 +158,7 @@ People who post about cars apply at `/creators`, staff approve them at `/admin/c
 - **Stripe webhook**: `/api/webhooks/stripe`, verified with `STRIPE_WEBHOOK_SECRET`. It handles `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`. Each Stripe account should have one endpoint per environment. A test endpoint pointed at production makes test checkouts create real Printify orders.
 - **Printify webhook**: `/api/webhooks/printify`, verified with `PRINTIFY_WEBHOOK_SECRET`.
 - **Site URL**: canonical, sitemap, robots, Open Graph and email links use `siteUrl()` in [lib/email/layout.ts](lib/email/layout.ts). It reads `SITE_URL`, then `NEXT_PUBLIC_SITE_URL`, then `VERCEL_PROJECT_PRODUCTION_URL`. Never hardcode a host such as `motorelement.vercel.app`.
-- **Domain**: motorelement.com is served by Vercel. The old Shopify URLs (`/pages/*`, `/policies/*`, `/collections/*`, `/products/*`, `/blogs/*`) are 301 redirects in [next.config.mjs](next.config.mjs), so keep them when editing routes.
+- **Domain**: motorelement.com is served by Vercel. The old Shopify URLs (`/pages/*`, `/policies/*`, `/collections/*`, `/products/*`, `/blogs/*`, `/account/*`) are 301 redirects in [next.config.mjs](next.config.mjs), so keep them when editing routes. A new page under `/account/` must be excluded there, as `/account/creator` is.
 - **Go-live runbook** and the remaining steps are in [docs/pending-plan.md](docs/pending-plan.md).
 
 ## Conventions

@@ -1,6 +1,6 @@
 # Creator Programme Plan
 
-Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. This is a full rollout, not a pilot. It is separate from refer a friend, whose codes are single-use and tied to one email. PR 1 and PR 2 are built; the creator dashboard (PR 3) is not.
+Agreed 2026-12-25. Creators share a public code on Instagram or TikTok and earn cash commission. This is a full rollout, not a pilot. It is separate from refer a friend, whose codes are single-use and tied to one email. All three PRs are built.
 
 Product costs and margins are the owner's call and are not part of this plan.
 
@@ -44,6 +44,13 @@ Product costs and margins are the owner's call and are not part of this plan.
 - Staff can erase a paused creator. Their name, email, handles and PayPal address go. Payout amounts, dates and references, the country and the code stay, so the code can't be reused. Unpaid commission is dropped.
 - Rejected applications are deleted after 6 months.
 
+## Dashboard
+
+- It lives at `/account/creator`, with a card on `/account` that only creators see. Creators sign in with a link sent to the email they applied with.
+- Orders show the day, commission and status only, 20 to a page. All payouts are listed. The PayPal address is masked.
+- Clicks are shown for the last 30 days and in total, with the day counting began. The same person can count more than once.
+- Paused creators see everything, with the code marked as off. People who are waiting, rejected or erased see no dashboard.
+
 ## Emails
 
 - To the creator: application received, approved or rejected, each order that earns commission (amount, total waiting and their link), payout sent, and PayPal details changed. None include customer details.
@@ -68,7 +75,10 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 3: Creator dashboard
 
-- [ ] A page for signed-in creators with their code and link, clicks, orders, earnings and payouts, without customer details.
+- [x] A page for signed-in creators with their code and link, clicks, orders, earnings and payouts, without customer details.
+- [x] Sign-in links for active and paused creators who have never ordered.
+- [x] Count clicks on creator links per day, without cookies or visitor data.
+- [x] Links to the dashboard in the approval, order and payout emails.
 
 ## Launch
 

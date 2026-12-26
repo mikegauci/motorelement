@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApplyForm } from "@/components/shop/creators/ApplyForm";
 import { Container } from "@/components/ui/Container";
@@ -6,6 +7,7 @@ import { payableCountries } from "@/lib/creators/countries";
 import { creatorAccess } from "@/lib/creators/settings";
 import {
   CREATOR_COMMISSION_PERCENT,
+  CREATOR_DASHBOARD_PATH,
   CREATOR_MINIMUM_PAYOUT,
   CREATOR_PAYABLE_DAYS,
   CREATOR_PERCENT_OFF,
@@ -54,6 +56,12 @@ export default async function CreatorsPage() {
         </h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-white/80">
           If you post about cars on Instagram or TikTok, get your own code for custom car tees, hoodies, mugs and prints.
+        </p>
+        <p className="mt-4 text-sm text-muted">
+          Already a creator?{" "}
+          <Link href={CREATOR_DASHBOARD_PATH} className="text-white underline underline-offset-2 hover:text-ignition">
+            Open your dashboard
+          </Link>
         </p>
 
         <ol className="mt-12 grid gap-8 border-t border-border pt-8 md:grid-cols-3">

@@ -7,7 +7,7 @@ import {
   CREATOR_PERCENT_OFF,
   CREATORS_PATH,
 } from "../../creators/terms";
-import { button, formatPrice, mutedParagraph, paragraph, renderLayout, siteUrl } from "../layout";
+import { button, formatPrice, htmlParagraph, link as emailLink, mutedParagraph, paragraph, renderLayout, siteUrl } from "../layout";
 import { codeLine, plainLink } from "./marketingEmails";
 
 interface Content {
@@ -17,6 +17,7 @@ interface Content {
   body: string[];
   code?: string;
   next?: string[];
+  link?: { label: string; url: string };
   action?: { label: string; url: string };
   note?: string;
   reason?: string;
@@ -25,7 +26,7 @@ interface Content {
 const REASON = "You're getting this because you applied to be a Motor Element creator.";
 const CREATOR_REASON = "You're getting this because you're a Motor Element creator.";
 
-function render({ subject, preheader, heading, body, code, next = [], action, note, reason = REASON }: Content) {
+function render({ subject, preheader, heading, body, code, link, next = [], action, note, reason = REASON }: Content) {
   return {
     subject,
     html: renderLayout({
@@ -34,6 +35,7 @@ function render({ subject, preheader, heading, body, code, next = [], action, no
       bodyHtml: [
         ...body.map(paragraph),
         code ? codeLine(code) : "",
+        link ? htmlParagraph(`${link.label}: ${emailLink(link.url, link.url)}`) : "",
         ...next.map(paragraph),
         action ? button(action.label, action.url) + plainLink(action.url) : "",
         note ? mutedParagraph(note) : "",
@@ -44,6 +46,7 @@ function render({ subject, preheader, heading, body, code, next = [], action, no
       heading,
       ...body,
       ...(code ? [code] : []),
+      ...(link ? [`${link.label}: ${link.url}`] : []),
       ...next,
       ...(action ? [`${action.label}: ${action.url}`] : []),
       ...(note ? [note] : []),
@@ -65,7 +68,17 @@ export function renderCreatorAppliedEmail({ name, code }: { name: string; code: 
   });
 }
 
-export function renderCreatorApprovedEmail({ name, code, url }: { name: string; code: string; url: string }) {
+export function renderCreatorApprovedEmail({
+  name,
+  code,
+  url,
+  dashboardUrl,
+}: {
+  name: string;
+  code: string;
+  url: string;
+  dashboardUrl: string;
+}) {
   return render({
     subject: `You're in. Your code is ${code}`,
     preheader: `${CREATOR_PERCENT_OFF}% off for your followers, ${CREATOR_COMMISSION_PERCENT}% for you.`,
@@ -75,11 +88,13 @@ export function renderCreatorApprovedEmail({ name, code, url }: { name: string; 
       `Welcome aboard. Your followers get ${CREATOR_PERCENT_OFF}% off with this code, and you earn ${CREATOR_COMMISSION_PERCENT}% of what they pay for products.`,
     ],
     code,
+    link: { label: "Your link", url },
     next: [
       `Say the code in your videos and put your link in your bio. The link adds the code for people and remembers it for ${CREATOR_LINK_DAYS} days.`,
       "Label every post as an ad, for example with #ad.",
+      "Your dashboard shows your clicks, orders and earnings. Sign in with this email address.",
     ],
-    action: { label: "Open your link", url },
+    action: { label: "Open your dashboard", url: dashboardUrl },
     note: `Commission can be paid ${CREATOR_PAYABLE_DAYS} days after delivery. We pay by PayPal at the start of each month once you're owed ${CREATOR_MINIMUM_PAYOUT}. Full terms: ${siteUrl()}${CREATORS_PATH}#terms`,
   });
 }
@@ -103,12 +118,14 @@ export function renderCreatorCommissionEmail({
   pending,
   ready,
   url,
+  dashboardUrl,
 }: {
   name: string;
   amount: number;
   pending: number;
   ready: number;
   url: string | null;
+  dashboardUrl: string;
 }) {
   return render({
     subject: `Someone used your code: ${formatPrice(amount)} pending`,
@@ -119,13 +136,24 @@ export function renderCreatorCommissionEmail({
       `Someone ordered with your code. Your commission is ${formatPrice(amount)}. It stays pending until ${CREATOR_PAYABLE_DAYS} days after the order is delivered, and a refund reduces or cancels it.`,
       `Total pending: ${formatPrice(pending)}. Ready to be paid: ${formatPrice(ready)}.`,
     ],
-    action: url ? { label: "Open your link", url } : undefined,
+    link: url ? { label: "Your link", url } : undefined,
+    action: { label: "Open your dashboard", url: dashboardUrl },
     note: `We pay by PayPal at the start of each month once ${CREATOR_MINIMUM_PAYOUT} is ready.`,
     reason: CREATOR_REASON,
   });
 }
 
-export function renderCreatorPayoutEmail({ name, amount, paypalEmail }: { name: string; amount: number; paypalEmail: string }) {
+export function renderCreatorPayoutEmail({
+  name,
+  amount,
+  paypalEmail,
+  dashboardUrl,
+}: {
+  name: string;
+  amount: number;
+  paypalEmail: string;
+  dashboardUrl: string;
+}) {
   return render({
     subject: `We sent you ${formatPrice(amount)}`,
     preheader: "Your creator commission is on its way by PayPal.",
@@ -134,6 +162,7 @@ export function renderCreatorPayoutEmail({ name, amount, paypalEmail }: { name: 
       `Hi ${name},`,
       `We sent ${formatPrice(amount)} in US dollars to ${paypalEmail} by PayPal. This is your creator commission. Thanks for sharing Motor Element.`,
     ],
+    action: { label: "Open your dashboard", url: dashboardUrl },
     note: "Can't see it in PayPal? Reply to this email.",
     reason: CREATOR_REASON,
   });

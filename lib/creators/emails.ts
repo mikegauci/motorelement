@@ -9,14 +9,14 @@ import {
 import { isUndeliverable } from "@/lib/marketing/suppression";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { countryName } from "./countries";
-import { creatorUrl, type CreatorRow } from "./creators";
+import { creatorDashboardUrl, creatorUrl, type CreatorRow } from "./creators";
 
 function render(creator: CreatorRow) {
   switch (creator.status) {
     case "applied":
       return renderCreatorAppliedEmail(creator);
     case "approved":
-      return renderCreatorApprovedEmail({ ...creator, url: creatorUrl(creator.code) });
+      return renderCreatorApprovedEmail({ ...creator, url: creatorUrl(creator.code), dashboardUrl: creatorDashboardUrl() });
     case "rejected":
       return renderCreatorRejectedEmail(creator);
     default:

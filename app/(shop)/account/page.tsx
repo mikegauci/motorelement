@@ -8,6 +8,7 @@ import {
   CustomerOrderDetails,
   OrderStatusBadge,
 } from "@/components/shop/orders/CustomerOrderDetails";
+import { AccountCreator } from "@/components/shop/creators/AccountCreator";
 import { AccountReferrals } from "@/components/shop/referrals/AccountReferrals";
 import { toCustomerOrderViews } from "@/lib/orders/customerOrderView";
 import { getCustomerOrdersByEmail } from "@/lib/supabase/queries/orders";
@@ -54,6 +55,10 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
         </p>
         <p className="mt-1 font-body text-sm text-white">{email}</p>
       </div>
+
+      <Suspense fallback={null}>
+        <AccountCreator />
+      </Suspense>
 
       <Suspense fallback={null}>
         <AccountReferrals email={email} />
