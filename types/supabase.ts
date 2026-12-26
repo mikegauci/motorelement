@@ -1658,6 +1658,7 @@ export type Database = {
           channel: string
           created_at: string
           creator_id: string | null
+          shared_design_id: string | null
           creator_commission: number
           customer_email: string | null
           customer_id: string | null
@@ -1704,6 +1705,7 @@ export type Database = {
           channel?: string
           created_at?: string
           creator_id?: string | null
+          shared_design_id?: string | null
           creator_commission?: number
           customer_email?: string | null
           customer_id?: string | null
@@ -1750,6 +1752,7 @@ export type Database = {
           channel?: string
           created_at?: string
           creator_id?: string | null
+          shared_design_id?: string | null
           creator_commission?: number
           customer_email?: string | null
           customer_id?: string | null
@@ -1792,6 +1795,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      shared_design_settings: {
+        Row: { enabled: boolean; id: number; updated_at: string; updated_by: string | null }
+        Insert: { enabled?: boolean; id?: number; updated_at?: string; updated_by?: string | null }
+        Update: { enabled?: boolean; id?: number; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
+      shared_designs: {
+        Row: {
+          created_at: string
+          customer_id: string | null
+          id: string
+          make_yours: number
+          opened_at: string | null
+          order_id: string | null
+          picture_path: string | null
+          product_id: string | null
+          remove_key_hash: string
+          removed_at: string | null
+          removed_by: string | null
+          shares: number
+          theme: string
+          token: string
+          visits: number
+        }
+        Insert: {
+          customer_id?: string | null
+          picture_path: string
+          product_id?: string | null
+          remove_key_hash: string
+          theme: string
+          token: string
+        }
+        Update: {
+          opened_at?: string | null
+          picture_path?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+        }
+        Relationships: []
       }
       print_areas: {
         Row: {
@@ -2565,6 +2608,29 @@ export type Database = {
         Args: { p_creator_id?: string; p_test_mode: boolean }
         Returns: { creator_id: string; paid: number; pending: number; ready: number; sending: number }[]
       }
+      count_shared_design: { Args: { p_event: string; p_token: string }; Returns: undefined }
+      link_shared_designs: { Args: { p_ids: string[]; p_order_id: string }; Returns: undefined }
+      list_shared_designs: {
+        Args: { p_limit: number; p_offset: number; p_token: string | null }
+        Returns: {
+          created_at: string
+          id: string
+          make_yours: number
+          orders: number
+          product_name: string | null
+          removed_at: string | null
+          removed_by: string | null
+          shares: number
+          token: string
+          visits: number
+        }[]
+      }
+      shared_design_totals: {
+        Args: never
+        Returns: { links: number; make_yours: number; orders: number; shares: number; visits: number }[]
+      }
+      clean_shared_designs: { Args: never; Returns: undefined }
+      orphaned_shared_pictures: { Args: never; Returns: string[] }
       creator_click_totals: { Args: { p_creator_id: string }; Returns: { recent: number; total: number }[] }
       creator_orders_to_settle: { Args: { p_rate: number; p_test_mode: boolean }; Returns: string[] }
       delete_old_creator_applications: { Args: never; Returns: number }

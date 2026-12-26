@@ -31,6 +31,7 @@ import { directUpload } from "@/lib/uploads/directUpload";
 import { useDesignActivity } from "@/hooks/useDesignActivity";
 import { useSavedDesignRestore } from "@/hooks/useSavedDesignRestore";
 import EmailMyDesign from "./customizer/EmailMyDesign";
+import { ShareArtwork } from "./share/ShareArtwork";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
 import {
   DESIGNER_ILLUSTRATION_PRICE_CENTS,
@@ -943,6 +944,14 @@ export default function ProductPage({
               ) : (
                 <>
                   <MockupPreview />
+                  {canEmailDesign && (
+                    <ShareArtwork
+                      productSlug={product.slug}
+                      artwork={printSourceFor(currentPrintSources())}
+                      downloadAdded={downloadArtworkEnabled}
+                      onAddDownload={() => setDownloadArtworkEnabled(true)}
+                    />
+                  )}
                   {canEmailDesign && (
                     <EmailMyDesign
                       productSlug={product.slug}

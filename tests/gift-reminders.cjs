@@ -6,7 +6,7 @@ const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
 require("./support/nextStubs.cjs");
 const { session } = require("./support/authStub.cjs");
-const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
+const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 
 const DATABASE_URL = "https://db.example";
 Object.assign(process.env, {
@@ -94,8 +94,8 @@ async function runOn(t, day, hour = 15) {
 }
 
 test.before(async () => {
-  await db.setup(SHOP_SCHEMA);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
+  await db.setup(SHOP_SCHEMA + STORAGE_SCHEMA);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226194447_shared_designs"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
   globalThis.fetch = async (target, init) => {
     const url = String(target instanceof Request ? target.url : target);

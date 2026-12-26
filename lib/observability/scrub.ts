@@ -12,7 +12,7 @@ function scrubText(value: string): string {
 }
 
 export function scrubPath(pathname: string): string {
-  return pathname.replace(/\/(designs|track-order|auth)\/[^/]+/g, `/$1/${REDACTED}`);
+  return pathname.replace(/\/(designs|track-order|auth|s)\/[^/]+/g, `/$1/${REDACTED}`);
 }
 
 export function scrubUrl(value: string): string {

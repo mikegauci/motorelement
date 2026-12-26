@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  type LucideIcon, Bell, Car, CarFront, ChevronDown, ChevronRight, ExternalLink, Files, GalleryHorizontalEnd,
+  type LucideIcon, Bell, Car, CarFront, ChevronDown, ChevronRight, ExternalLink, Files, GalleryHorizontalEnd, Share2,
   LayoutDashboard, LineChart, Mail, Menu, MessagesSquare, Package, PanelLeft, Search,
   Shield, ShoppingBag, Sparkles, Tags, Users, WandSparkles, X,
   BadgePercent, CalendarHeart, Gift, HeartHandshake, Megaphone,
@@ -44,6 +44,7 @@ const groups: { title: string; items: Item[] }[] = [
     { label: "Messages", href: "/admin/messages", icon: MessagesSquare },
     { label: "Emails", href: "/admin/emails", icon: Mail },
     { label: "Customer’s Corner", href: "/admin/customers-corner", icon: GalleryHorizontalEnd },
+    { label: "Shared artwork", href: "/admin/shared-designs", icon: Share2 },
   ] },
   { title: "Website", items: [
     { label: "Blog", href: "/admin/blog", icon: Files },

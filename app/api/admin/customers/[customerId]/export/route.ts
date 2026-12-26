@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/admin/list";
 import { listContactReplies } from "@/lib/supabase/queries/contactReplies";
 import { getContactMessagesByEmail } from "@/lib/supabase/queries/contactMessages";
 import { getRemindersByEmail } from "@/lib/giftReminders/subscribers";
+import { getSharedDesignsByCustomer } from "@/lib/sharedDesigns/designs";
 import { getPurchasesByCustomer } from "@/lib/supabase/queries/giftCards";
 import {
   addCustomerEvent,
@@ -47,8 +48,11 @@ export async function GET(
       : getContactMessagesByEmail(customer.email),
     customer.anonymisedAt ? Promise.resolve({ data: null, error: null }) : getRemindersByEmail(customer.email),
   ]);
-  const replies = await listContactReplies((messages.data ?? []).map((message) => message.id));
-  const firstError = events.error ?? orders.error ?? giftCards.error ?? messages.error ?? reminders.error ?? replies.error;
+  const [replies, sharedDesigns] = await Promise.all([
+    listContactReplies((messages.data ?? []).map((message) => message.id)),
+    getSharedDesignsByCustomer(customer.id, (orders.data ?? []).map((order) => order.id)),
+  ]);
+  const firstError = events.error ?? orders.error ?? giftCards.error ?? messages.error ?? reminders.error ?? replies.error ?? sharedDesigns.error;
   if (firstError) return NextResponse.json({ error: firstError }, { status: 500 });
 
   const orderDetails = await Promise.all(
@@ -78,6 +82,7 @@ export async function GET(
       orders: orderDetails,
       giftCardPurchases: giftCards.data,
       giftReminders: reminders.data,
+      sharedDesigns: sharedDesigns.data,
       contactMessages: messages.data,
       contactReplies: replies.data,
     },

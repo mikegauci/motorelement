@@ -53,4 +53,9 @@ const SHOP_SCHEMA = `
       stock_cap integer, background_url text, background_label text);
     create table public.stripe_events(id text primary key, type text, received_at timestamptz not null default now(), processed_at timestamptz);`;
 
-module.exports = { SHOP_SCHEMA };
+const STORAGE_SCHEMA = `
+    create schema storage;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now());`;
+
+module.exports = { SHOP_SCHEMA, STORAGE_SCHEMA };

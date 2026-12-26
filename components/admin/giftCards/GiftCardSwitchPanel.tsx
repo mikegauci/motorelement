@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
 import { setCreatorsAction } from "@/app/(admin)/admin/creators/actions";
 import { setGiftRemindersAction } from "@/app/(admin)/admin/gift-reminders/actions";
+import { setSharingAction } from "@/app/(admin)/admin/shared-designs/actions";
 import { setReferralsAction } from "@/app/(admin)/admin/referrals/actions";
 import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
 import { Modal } from "@/components/admin/ui/Modal";
@@ -75,6 +76,16 @@ const SWITCHES = {
     turnOff:
       "The form disappears for customers and reminders stop going out. Saved dates are kept, and people can still change or stop them.",
     turnOn: "Customers will see the sign-up form straight away, and reminders that are due start going out.",
+  },
+  sharing: {
+    title: "Share my artwork",
+    action: setSharingAction,
+    path: "/products",
+    link: "View products",
+    on: "Customers can share finished artwork from the product page.",
+    off: "Only signed-in staff see the share button. Links already made keep working.",
+    turnOff: "The share button disappears for customers. Links already made keep working until they are removed.",
+    turnOn: "Customers will see the share button under their finished design straight away.",
   },
 } as const;
 

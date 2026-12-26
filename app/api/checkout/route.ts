@@ -1,7 +1,7 @@
 import { verifiedBuyer } from "@/lib/offers/server";
 import { issueTerms } from "@/lib/offers/rules";
 import { getOfferSettings } from "@/lib/offers/settingsServer";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getStripe, Stripe } from "@/lib/stripe/client";
 import {
@@ -49,6 +49,7 @@ import {
 } from "@/lib/api/rateLimit";
 import { carForCheckout } from "@/lib/cars/promoted";
 import { readJsonBody } from "@/lib/api/imageInput";
+import { noteSharedDesignsOnOrder } from "@/lib/sharedDesigns/designs";
 import { captureServerError, validAnalyticsId, withErrorCapture } from "@/lib/observability/server";
 import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
 import {
@@ -208,6 +209,8 @@ async function handleCheckout(request: Request) {
     shippingCountry?: unknown;
     analyticsId?: unknown;
     car?: unknown;
+    sharedDesign?: unknown;
+    ownSharedDesigns?: unknown;
     giftCardTotal?: unknown;
   }>(request, MAX_BODY_BYTES);
   if (parsed.response) return parsed.response;
@@ -381,6 +384,11 @@ async function handleCheckout(request: Request) {
       console.error("[checkout] Failed to store session id:", sessionError);
       await captureServerError(sessionError, "checkout", { step: "store_session", orderId: order.id });
       if (giftCards) throw new Error("Gift card session was not stored");
+    }
+
+    const { sharedDesign, ownSharedDesigns } = parsed.data ?? {};
+    if (sharedDesign || ownSharedDesigns) {
+      after(() => noteSharedDesignsOnOrder(order.id, sharedDesign, ownSharedDesigns));
     }
 
     const started = NextResponse.json({ url: session.url, orderId: order.id });

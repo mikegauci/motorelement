@@ -13,6 +13,7 @@ type ErrorArea =
   | "referrals"
   | "creators"
   | "gift_reminders"
+  | "shared_designs"
   | "order_costs"
   | "weekly_summary"
   | "etsy_reviews"
