@@ -112,6 +112,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${PRODUCT}','tee','Tee','t-shirt');`);
   db.migrate("20261226194447_shared_designs.sql");
+  db.migrate("20261226210000_shared_design_ownership.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     assert.equal(url.origin, DATABASE_URL);
@@ -396,5 +397,54 @@ test("the browser remembers the last shared page for one visit, and follows the 
   } finally {
     delete globalThis.window;
     delete globalThis.document;
+  }
+});
+
+test("another customer's checkout, export and erasure leave a signed-in owner's link alone", async () => {
+  const owner = await sql("insert into public.customers(email) values('owner@example.com') returning id", "postgres");
+  const buyer = await sql("insert into public.customers(email) values('other@example.com') returning id", "postgres");
+  staff.user = { id: randomUUID(), email: "owner@example.com", email_confirmed_at: "now" };
+  const link = await share();
+  staff.user = null;
+  const id = await order({ customer_id: buyer });
+  await designs.noteSharedDesignsOnOrder(id, null, [link]);
+  assert.equal((await row(link.token)).order_id, null);
+  assert.equal((await row(link.token)).customer_id, owner);
+  // A legacy association must also be ignored by both export and erasure.
+  await sql(`update public.shared_designs set order_id='${id}' where token='${link.token}'`, "postgres");
+  assert.deepEqual((await designs.getSharedDesignsByCustomer(buyer, [id])).data, []);
+  await sql(`update public.customers set anonymised_at=now() where id='${buyer}'`, "postgres");
+  assert.equal((await picture(link.token)).status, 200);
+});
+
+test("temporary storage failure keeps the original link and removal key usable", async () => {
+  const link = await share();
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = (url, init) => String(url).includes("/storage/v1/")
+      ? Promise.resolve(Response.json({ message: "temporary failure" }, { status: 503 }))
+      : original(url, init);
+    assert.equal((await picture(link.token)).status, 503);
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal((await picture(link.token)).status, 200);
+  assert.equal((await remove(link.token, link.key)).status, 200);
+});
+
+test("a later checkout cannot attach historical browser links", () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  globalThis.window = { localStorage: storage, sessionStorage: storage };
+  try {
+    const links = load("../lib/sharedDesigns/ownLinks");
+    const link = { token: "AAAAAAAAAAAA", key: "key", artwork: "car" };
+    links.saveOwnLink(link);
+    assert.equal(links.ownLinksForCheckout().ownSharedDesigns.length, 1);
+    links.clearCheckoutLinks();
+    assert.deepEqual(links.ownLinksForCheckout(), {});
+    assert.equal(links.findOwnLink({ token: link.token }).key, link.key);
+  } finally {
+    delete globalThis.window;
   }
 });

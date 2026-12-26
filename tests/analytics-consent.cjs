@@ -173,7 +173,7 @@ test("staff browsers, admin and private pages stay out", () => {
   const pages = [
     { internal: true },
     { internal: true, cookies: { me_consent: "accepted" } },
-    ...["/admin/orders", "/auth/confirm", "/gift-cards/print", "/gifts/reminders", "/creators/paypal"].map((pathname) => ({ pathname })),
+    ...["/admin/orders", "/auth/confirm", "/s/abcDEF123456", "/api/checkout", "/gift-cards/print", "/gifts/reminders", "/creators/paypal"].map((pathname) => ({ pathname })),
   ];
   for (const options of pages) {
     const page = browser(options);
@@ -187,4 +187,31 @@ test("staff browsers, admin and private pages stay out", () => {
   page.trackPageView();
   assert.equal(window[DISABLED], true);
   assert.deepEqual(page.events(), ["page_view"]);
+});
+
+test("consent subscribers follow remote rejection, foreground changes and local choices exactly once", async () => {
+  const page = browser({ cookies: { me_consent: "accepted" } });
+  const visibility = new EventTarget();
+  document.addEventListener = visibility.addEventListener.bind(visibility);
+  document.removeEventListener = visibility.removeEventListener.bind(visibility);
+  const changes = [];
+  const remote = new BroadcastChannel(page.CONSENT_CHANGE_EVENT);
+  let heard;
+  const received = new Promise(resolve => { heard = resolve; });
+  const stop = page.subscribeConsent(choice => { changes.push(choice); heard(); });
+  try {
+    page.jar.set("me_consent", "rejected");
+    remote.postMessage("rejected");
+    await received;
+    visibility.dispatchEvent(new Event("visibilitychange"));
+    page.jar.set("me_consent", "accepted");
+    window.dispatchEvent(new Event("pageshow"));
+    page.writeConsent("rejected");
+    assert.deepEqual(changes, ["rejected", "accepted", "rejected"]);
+  } finally {
+    stop();
+    remote.close();
+  }
+  page.writeConsent("accepted");
+  assert.equal(changes.length, 3);
 });

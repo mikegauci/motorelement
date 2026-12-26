@@ -657,95 +657,69 @@ async function enqueueFirstOrderReminders() {
   return inserted?.length ?? 0
 }
 
-async function enqueueWinBacks() {
-  const now = Date.now()
-  const paidBefore = new Date(now - WIN_BACK_AFTER_PAID_MS).toISOString()
-  const paidSince = new Date(now - WIN_BACK_AFTER_PAID_MS - LATE_SEND_LIMIT_MS).toISOString()
+// Read the entire time window in stable order. Consent and duplicate checks
+// can discard a full page, so the number enqueued cannot tell us when to stop.
+async function enqueueOrderCampaign(flow: 'win_back' | 'referral_invite') {
+  const referral = flow === 'referral_invite'
+  if (referral && !(await referralsLive())) return 0
+  const delay = referral ? REFERRAL_INVITE_AFTER_DELIVERY_MS : WIN_BACK_AFTER_PAID_MS
+  const date = referral ? 'delivered_at' : 'paid_at'
+  const before = Date.now() - delay
   const supabase = requireServiceClient()
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, customer_email, paid_at')
-    .eq('channel', 'web')
-    .in('status', WIN_BACK_ORDER_STATUSES)
-    .not('customer_email', 'is', null)
-    .gte('paid_at', paidSince)
-    .lte('paid_at', paidBefore)
-    .order('paid_at', { ascending: false })
-    .limit(ENQUEUE_LIMIT)
-  if (error) throw new Error(`enqueueWinBacks: ${error.message}`)
-  const latestByEmail = new Map<string, { id: string; paid_at: string }>()
-  for (const order of data ?? []) {
-    if (!order.customer_email || !order.paid_at) continue
-    const email = normalizeEmail(order.customer_email)
-    if (!latestByEmail.has(email)) latestByEmail.set(email, { id: order.id, paid_at: order.paid_at })
-  }
-  if (latestByEmail.size === 0) return 0
-  const consented = await emailsWithMarketingConsent(Array.from(latestByEmail.keys()))
-  const agreed = Array.from(latestByEmail).filter(([email]) => consented.has(email))
-  const rows = agreed.map(([email, order]) => ({
-    flow: 'win_back' as MarketingFlow,
-    step: WIN_BACK_STEP,
-    email,
-    order_id: order.id,
-    send_after: new Date(new Date(order.paid_at).getTime() + WIN_BACK_AFTER_PAID_MS).toISOString(),
-  }))
-  if (rows.length === 0) return 0
-  const { data: inserted, error: insertError } = await supabase
-    .from('marketing_emails')
-    .upsert(rows, { onConflict: 'order_id,step', ignoreDuplicates: true })
-    .select('id')
-  if (insertError) throw new Error(`enqueueWinBacks: ${insertError.message}`)
-  return inserted?.length ?? 0
-}
+  const seen = new Set<string>()
+  let queued = 0
 
-async function enqueueReferralInvites() {
-  if (!(await referralsLive())) return 0
-  const deliveredBefore = Date.now() - REFERRAL_INVITE_AFTER_DELIVERY_MS
-  const supabase = requireServiceClient()
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, customer_email, delivered_at')
-    .eq('channel', 'web')
-    .eq('status', 'delivered')
-    .eq('amount_refunded', 0)
-    .not('customer_email', 'is', null)
-    .gte('delivered_at', new Date(deliveredBefore - LATE_SEND_LIMIT_MS).toISOString())
-    .lte('delivered_at', new Date(deliveredBefore).toISOString())
-    .order('delivered_at', { ascending: true })
-    .limit(ENQUEUE_LIMIT)
-  if (error) throw new Error(`enqueueReferralInvites: ${error.message}`)
-  const firstByEmail = new Map<string, { id: string; delivered_at: string }>()
-  for (const order of data ?? []) {
-    if (!order.customer_email || !order.delivered_at) continue
-    const email = normalizeEmail(order.customer_email)
-    if (!firstByEmail.has(email)) firstByEmail.set(email, { id: order.id, delivered_at: order.delivered_at })
+  for (let offset = 0; ; offset += ENQUEUE_LIMIT) {
+    const query = supabase
+      .from('orders')
+      .select('id, customer_email, paid_at, delivered_at')
+      .eq('channel', 'web')
+      .not('customer_email', 'is', null)
+      .gte(date, new Date(before - LATE_SEND_LIMIT_MS).toISOString())
+      .lte(date, new Date(before).toISOString())
+      .order(date, { ascending: referral })
+      .order('id')
+      .range(offset, offset + ENQUEUE_LIMIT - 1)
+    const { data, error } = await (referral
+      ? query.eq('status', 'delivered').eq('amount_refunded', 0)
+      : query.in('status', WIN_BACK_ORDER_STATUSES))
+    if (error) throw new Error(`${flow}: ${error.message}`)
+
+    const candidates = new Map<string, { id: string; at: string }>()
+    for (const order of data) {
+      const at = order[date]
+      if (!order.customer_email || !at) continue
+      const email = normalizeEmail(order.customer_email)
+      if (seen.has(email)) continue
+      seen.add(email)
+      candidates.set(email, { id: order.id, at })
+    }
+    const consented = candidates.size ? await emailsWithMarketingConsent([...candidates.keys()]) : new Set<string>()
+    if (referral && consented.size) {
+      const invited = await supabase.from('marketing_emails')
+        .select('email')
+        .eq('flow', 'referral_invite')
+        .in('email', [...consented])
+        .in('status', ['scheduled', 'sending', 'sent', 'failed'])
+      if (invited.error) throw new Error(`${flow}: ${invited.error.message}`)
+      for (const { email } of invited.data) consented.delete(email)
+    }
+    const rows = Array.from(candidates, ([email, order]) => ({
+      flow,
+      step: referral ? REFERRAL_INVITE_STEP : WIN_BACK_STEP,
+      email,
+      order_id: order.id,
+      send_after: new Date(new Date(order.at).getTime() + delay).toISOString(),
+    })).filter(({ email }) => consented.has(email))
+    if (rows.length) {
+      const inserted = await supabase.from('marketing_emails')
+        .upsert(rows, { onConflict: 'order_id,step', ignoreDuplicates: true })
+        .select('id')
+      if (inserted.error) throw new Error(`${flow}: ${inserted.error.message}`)
+      queued += inserted.data.length
+    }
+    if (data.length < ENQUEUE_LIMIT) return queued
   }
-  if (firstByEmail.size === 0) return 0
-  const consented = await emailsWithMarketingConsent(Array.from(firstByEmail.keys()))
-  for (const email of Array.from(firstByEmail.keys())) if (!consented.has(email)) firstByEmail.delete(email)
-  if (firstByEmail.size === 0) return 0
-  const { data: invited, error: invitedError } = await supabase
-    .from('marketing_emails')
-    .select('email')
-    .eq('flow', 'referral_invite')
-    .in('email', Array.from(firstByEmail.keys()))
-    .in('status', ['scheduled', 'sending', 'sent', 'failed'])
-  if (invitedError) throw new Error(`enqueueReferralInvites: ${invitedError.message}`)
-  for (const { email } of invited ?? []) firstByEmail.delete(email)
-  if (firstByEmail.size === 0) return 0
-  const rows = Array.from(firstByEmail, ([email, order]) => ({
-    flow: 'referral_invite' as MarketingFlow,
-    step: REFERRAL_INVITE_STEP,
-    email,
-    order_id: order.id,
-    send_after: new Date(new Date(order.delivered_at).getTime() + REFERRAL_INVITE_AFTER_DELIVERY_MS).toISOString(),
-  }))
-  const { data: inserted, error: insertError } = await supabase
-    .from('marketing_emails')
-    .upsert(rows, { onConflict: 'order_id,step', ignoreDuplicates: true })
-    .select('id')
-  if (insertError) throw new Error(`enqueueReferralInvites: ${insertError.message}`)
-  return inserted?.length ?? 0
 }
 
 async function runSafely(label: string, task: () => Promise<number>) {
@@ -768,8 +742,8 @@ export async function processDueMarketingEmails() {
   const queued = {
     reviewRequests: await runSafely('enqueue_review_requests', enqueueReviewRequests),
     firstOrderReminders: await runSafely('enqueue_first_order_reminders', enqueueFirstOrderReminders),
-    winBacks: await runSafely('enqueue_win_backs', enqueueWinBacks),
-    referralInvites: await runSafely('enqueue_referral_invites', enqueueReferralInvites),
+    winBacks: await runSafely('enqueue_win_backs', () => enqueueOrderCampaign('win_back')),
+    referralInvites: await runSafely('enqueue_referral_invites', () => enqueueOrderCampaign('referral_invite')),
     reviewRewardsRetried: await runSafely('retry_review_rewards', retryPendingReviewRewards),
   }
   const supabase = requireServiceClient()

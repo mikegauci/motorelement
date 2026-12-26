@@ -1,5 +1,6 @@
 import { isSharedDesignToken, OWN_LINKS_MAX, SHARED_DESIGN_KEY_HEADER } from "./path";
 
+const CHECKOUT_KEY = "me_shared_checkout";
 const STORAGE_KEY = "me_shared_links";
 
 export interface OwnLink {
@@ -38,6 +39,25 @@ export function forgetOwnLink(token: string) {
 
 export function saveOwnLink(link: OwnLink) {
   writeOwnLinks([link, ...readOwnLinks()]);
+  // Keep removal keys available after a visit, but only associate this tab's new links.
+  try {
+    const tokens = [link.token, ...checkoutTokens()].slice(0, OWN_LINKS_MAX);
+    window.sessionStorage.setItem(CHECKOUT_KEY, tokens.join(","));
+  } catch {}
+}
+
+function checkoutTokens(): string[] {
+  try {
+    return window.sessionStorage.getItem(CHECKOUT_KEY)?.split(",") ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearCheckoutLinks() {
+  try {
+    window.sessionStorage.removeItem(CHECKOUT_KEY);
+  } catch {}
 }
 
 export async function removeOwnLink({ token, key }: Pick<OwnLink, "token" | "key">) {
@@ -50,6 +70,7 @@ export async function removeOwnLink({ token, key }: Pick<OwnLink, "token" | "key
 }
 
 export function ownLinksForCheckout() {
-  const links = readOwnLinks().map(({ token, key }) => ({ token, key }));
+  const tokens = new Set(checkoutTokens());
+  const links = readOwnLinks().filter(({ token }) => tokens.has(token)).map(({ token, key }) => ({ token, key }));
   return links.length > 0 ? { ownSharedDesigns: links } : {};
 }

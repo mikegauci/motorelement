@@ -86,7 +86,8 @@ export async function findSharedDesign(token: string): Promise<SharedDesign | nu
 }
 
 export async function downloadSharedPicture({ picturePath }: Pick<SharedDesign, "picturePath">) {
-  const { data } = await bucket().download(picturePath);
+  const { data, error } = await bucket().download(picturePath);
+  if (error) return null;
   return data ? Buffer.from(await data.arrayBuffer()) : null;
 }
 
@@ -200,7 +201,7 @@ export async function listSharedDesigns(token: string | null, limit: number, off
 export type SharedDesignSummary = Awaited<ReturnType<typeof listSharedDesigns>>["rows"][number];
 
 export async function getSharedDesignsByCustomer(customerId: string, orderIds: string[]) {
-  const linked = orderIds.length > 0 ? `,order_id.in.(${orderIds.join(",")})` : "";
+  const linked = orderIds.length > 0 ? `,and(customer_id.is.null,order_id.in.(${orderIds.join(",")}))` : "";
   const { data, error } = await requireServiceClient()
     .from("shared_designs")
     .select("token,created_at,removed_at,shares,visits,make_yours")
