@@ -7,8 +7,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
 import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
-import { CONSENT_CHANGE_EVENT } from "@/components/shared/CookieConsent";
-import { readConsent } from "@/lib/analytics/consent";
+import { CONSENT_CHANGE_EVENT, readConsent } from "@/lib/analytics/consent";
 import { applyCarSourceConsent } from "@/lib/analytics/carSource";
 import {
   applyPostHogConsent,

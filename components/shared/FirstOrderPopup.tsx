@@ -5,8 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { CONSENT_CHANGE_EVENT } from "./CookieConsent";
-import { readConsent } from "@/lib/analytics/consent";
+import { CONSENT_CHANGE_EVENT, readConsent } from "@/lib/analytics/consent";
 
 const STORAGE_KEY = "me_first_order";
 const SESSION_SKIP_KEY = "me_first_order_skip";
