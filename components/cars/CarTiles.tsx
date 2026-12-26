@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { carPath, publicCarImageUrl, type CarPage } from "@/lib/cars/model";
+import { carPath, publicCarImageUrl } from "@/lib/cars/model";
+import type { CarSummary } from "@/lib/cars/promoted";
 
 export function CarTile({
   car,
@@ -11,7 +12,7 @@ export function CarTile({
   note,
   priority = false,
 }: {
-  car: CarPage;
+  car: Pick<CarSummary, "slug" | "name" | "after">;
   sizes: string;
   headingLevel?: "h2" | "h3";
   headingClass: string;
@@ -19,7 +20,7 @@ export function CarTile({
   note?: string;
   priority?: boolean;
 }) {
-  const { after } = car.images;
+  const { after } = car;
   if (!after) return null;
   return (
     <Link href={carPath(car.slug)} className="group block min-w-0 focus-visible:outline-offset-4">

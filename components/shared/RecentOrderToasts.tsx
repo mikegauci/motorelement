@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ShoppingBag, X } from "lucide-react";
 import type { RecentOrderToast } from "@/lib/conversion/recentOrders";
-import { readConsent } from "./CookieConsent";
+import { readConsent } from "@/lib/analytics/consent";
 
 const SESSION_KEY = "me_recent_toasts";
 const FIRST_DELAY_MS = 10000;

@@ -13,13 +13,14 @@ import {
   SHOP_CATEGORIES,
   categoryHref,
 } from "@/lib/shop/productCategories";
+import { CARS_PATH } from "@/lib/cars/path";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { CUSTOMERS_CORNER_ENABLED } from "@/lib/shop/customersCorner";
 
 const DESIGN_LABEL = "DESIGN YOURS";
 
-const navLinks = [
+const pageLinks = [
   ...(CUSTOMERS_CORNER_ENABLED
     ? [{ href: "/customers-corner", label: "CUSTOMER'S CORNER" }]
     : []),
@@ -143,7 +144,8 @@ function ShopMenu({ pathname, giftCards }: { pathname: string; giftCards: boolea
   );
 }
 
-export function Header({ giftCards }: { giftCards: boolean }) {
+export function Header({ giftCards, cars }: { giftCards: boolean; cars: boolean }) {
+  const navLinks = cars ? [{ href: CARS_PATH, label: "CARS" }, ...pageLinks] : pageLinks;
   const [mobileOpen, setMobileOpen] = useState(false);
   const { totalItems, openCart } = useCart();
   const pathname = usePathname() ?? "";

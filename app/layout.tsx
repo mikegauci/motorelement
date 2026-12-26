@@ -14,6 +14,7 @@ import { CartProvider } from "@/components/providers/CartProvider";
 import { OfferSettingsProvider } from "@/components/providers/OfferSettingsProvider";
 import { getOfferSettings } from "@/lib/offers/settingsServer";
 import { cartOfferSettings } from "@/lib/offers/settings";
+import { promotedCars } from "@/lib/cars/promoted";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { siteUrl } from "@/lib/email/layout";
 import { DEFAULT_SHARE_IMAGE } from "@/lib/seo/metadata";
@@ -94,7 +95,7 @@ export default async function RootLayout({
           <StorefrontOnly>
             <AnnouncementBar />
             <SavedCodeBanner />
-            <Header giftCards={await giftCardsPromoted()} />
+            <Header giftCards={await giftCardsPromoted()} cars={(await promotedCars()).length > 0} />
           </StorefrontOnly>
           <main id="main-content">{children}</main>
           <StorefrontOnly>

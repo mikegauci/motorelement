@@ -12,6 +12,7 @@ import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
 import { useCart, type CartItem } from "@/hooks/useCart";
 import { Button } from "@/components/ui/Button";
 import { dollars, trackEvent } from "@/lib/analytics/ga";
+import { carSource } from "@/lib/analytics/carSource";
 import { analyticsId } from "@/lib/observability/client";
 import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
 import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
@@ -127,6 +128,7 @@ export function CheckoutForm({ detectedCountry }: { detectedCountry: ShippingCou
           shippingMethod,
           shippingCountry,
           analyticsId: analyticsId(),
+          car: carSource(),
           ...(giftCards.quote && { giftCardTotal: giftCards.quote.due }),
         }),
       });

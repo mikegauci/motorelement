@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { adminAction, fail, ok } from "@/lib/admin/action";
 import { CARS_PATH, carDraftSchema, carPath, publishProblems } from "@/lib/cars/model";
+import { CARS_TAG } from "@/lib/cars/promoted";
 import { deleteDraftCar, getAdminCar, insertCar, reorderCars, updateCar } from "@/lib/cars/queries";
 import {
   CarImageError,
@@ -17,6 +18,7 @@ import {
 const PATHNAME = "/admin/cars";
 
 function refresh(...slugs: string[]) {
+  updateTag(CARS_TAG);
   for (const path of [PATHNAME, CARS_PATH, "/sitemap.xml", "/llms.txt", "/llms-full.txt", ...slugs.map(carPath)]) {
     revalidatePath(path);
   }

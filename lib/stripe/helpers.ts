@@ -209,6 +209,7 @@ export async function createCheckoutSession({
   recovery = false,
   promotionCodeId,
   analyticsId,
+  car,
   buyer,
   customerEmail,
   codeEntry = true,
@@ -224,6 +225,7 @@ export async function createCheckoutSession({
   recovery?: boolean;
   promotionCodeId?: string;
   analyticsId?: string | null;
+  car?: string | null;
   buyer?: {id:string; email:string} | null;
   customerEmail?: string | null;
   codeEntry?: boolean;
@@ -251,7 +253,7 @@ export async function createCheckoutSession({
       shipping_options: [shippingOption(shippingMethod, offer?.freeShipping, shippingCountry)],
       success_url: `${origin}/order-confirmation?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: offer?.cancelUrl ?? `${origin}/cart`,
-      metadata: { orderId, shippingMethod, ...(analyticsId && { analyticsId }) },
+      metadata: { orderId, shippingMethod, ...(analyticsId && { analyticsId }), ...(car && { car }) },
       ...(expiresInMinutes && {
         expires_at: Math.floor(Date.now() / 1000) + expiresInMinutes * 60,
       }),

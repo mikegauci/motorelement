@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { PRODUCT_TYPES, type ProductType } from "@/types/product";
+import { CAR_SLUG_MAX, CAR_SLUG_PATTERN, CARS_PATH, carPath, isReservedCarSlug } from "./path";
 
-export const CARS_PATH = "/cars";
+export { CARS_PATH, carPath };
 
 const UPLOADED_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
 const SITE_FILE = /^\/images\/(gallery\/builds|catalog|cars)\/[a-z0-9-]+\.(jpe?g|png|webp)$/;
@@ -14,9 +15,9 @@ export const carSlugSchema = z
   .string()
   .trim()
   .min(2, "Use at least 2 characters")
-  .max(80, "Use 80 characters or fewer")
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, numbers and single dashes")
-  .refine((slug) => slug !== "preview", "This address is reserved");
+  .max(CAR_SLUG_MAX, `Use ${CAR_SLUG_MAX} characters or fewer`)
+  .regex(CAR_SLUG_PATTERN, "Use lowercase letters, numbers and single dashes")
+  .refine((slug) => !isReservedCarSlug(slug), "This address is reserved");
 
 const imageSchema = z.object({
   src: z.string().refine((src) => UPLOADED_FILE.test(src) || SITE_FILE.test(src), "Upload this image again"),
@@ -78,10 +79,6 @@ export function publishProblems(car: CarDraft): string[] {
 export function carImages(car: Pick<CarDraft, "images">): CarImage[] {
   const { products, ...rest } = car.images;
   return [...Object.values(rest), ...Object.values(products)].filter((image): image is CarImage => !!image);
-}
-
-export function carPath(slug: string) {
-  return `${CARS_PATH}/${slug}`;
 }
 
 export type CarImageUrl = (car: Pick<CarPage, "slug">, src: string) => string;

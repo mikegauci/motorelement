@@ -3,22 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { CONSENT_COOKIE, readConsent, type ConsentChoice } from "@/lib/analytics/consent";
 
-type ConsentChoice = "accepted" | "rejected";
-
-const CONSENT_COOKIE = "me_consent";
 const CONSENT_MAX_AGE_SEC = 60 * 60 * 24 * 180;
 const OPEN_EVENT = "me:open-cookie-settings";
 export const CONSENT_CHANGE_EVENT = "me:consent-change";
-
-export function readConsent(): ConsentChoice | null {
-  if (typeof document === "undefined") return null;
-  const match = document.cookie
-    .split("; ")
-    .find((part) => part.startsWith(`${CONSENT_COOKIE}=`));
-  const value = match?.split("=")[1];
-  return value === "accepted" || value === "rejected" ? value : null;
-}
 
 function writeConsent(choice: ConsentChoice) {
   const secure = window.location.protocol === "https:" ? "; Secure" : "";

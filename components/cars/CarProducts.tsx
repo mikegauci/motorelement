@@ -1,8 +1,8 @@
 import Image from "next/image";
-import Link from "next/link";
 import { formatPrice, orderCarProducts } from "@/lib/cars/page";
 import type { CarImageUrl, CarPage } from "@/lib/cars/model";
 import type { Product, ProductType } from "@/types/product";
+import { CarProductLink } from "./CarTracking";
 
 const BLANKS: Record<ProductType, { label: string; src: string; artwork: string }> = {
   "t-shirt": {
@@ -62,12 +62,12 @@ export function CarProducts({
   car,
   products,
   imageUrl,
-  unoptimized,
+  preview,
 }: {
   car: CarPage;
   products: Product[];
   imageUrl: CarImageUrl;
-  unoptimized: boolean;
+  preview: boolean;
 }) {
   const { cutout, after, products: photos } = car.images;
   const { ordered, hasLead } = orderCarProducts(products, photos);
@@ -86,8 +86,10 @@ export function CarProducts({
           : `(min-width: 1280px) 604px, (min-width: 768px) 50vw, ${fullOnPhone ? "100vw" : "50vw"}`;
         const example = photo ?? (cutout ? undefined : after);
         return (
-          <Link
+          <CarProductLink
             key={product.id}
+            car={preview ? null : car.slug}
+            product={product.slug}
             href={`/product/${product.slug}`}
             className={`group block min-w-0 focus-visible:outline-offset-4 ${span} ${fullOnPhone ? "col-span-2" : ""}`}
           >
@@ -100,7 +102,7 @@ export function CarProducts({
                   alt={photo ? photo.alt : `${car.name} artwork for a ${label.toLowerCase()}`}
                   fill
                   sizes={sizes}
-                  unoptimized={unoptimized}
+                  unoptimized={preview}
                   className="object-cover duration-300 motion-safe:transition-transform motion-safe:group-hover:scale-[1.025]"
                 />
               )}
@@ -110,7 +112,7 @@ export function CarProducts({
                   artwork={imageUrl(car, cutout.src)}
                   alt={`White ${label.toLowerCase()} with ${car.name} artwork`}
                   sizes={sizes}
-                  unoptimized={unoptimized}
+                  unoptimized={preview}
                 />
               )}
             </div>
@@ -118,7 +120,7 @@ export function CarProducts({
               <h3 className="text-white">{label}</h3>
               <span className="text-neutral-300">{formatPrice(product.basePrice)}</span>
             </div>
-          </Link>
+          </CarProductLink>
         );
       })}
     </div>

@@ -18,7 +18,7 @@
     "test:marketing": "node --test tests/marketing-consent.cjs",
     "test:creators": "node --test --test-concurrency=1 tests/creator-payouts-db.cjs tests/creators.cjs tests/creator-dashboard.cjs",
     "test:gift-reminders": "node --test tests/gift-reminders.cjs",
-    "test:cars": "node --test tests/cars.cjs"
+    "test:cars": "node --test --test-concurrency=1 tests/cars.cjs tests/car-tracking.cjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

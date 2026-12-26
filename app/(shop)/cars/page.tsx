@@ -61,7 +61,7 @@ export default async function CarsPage() {
         {cars.map((car, index) => (
           <CarTile
             key={car.id}
-            car={car}
+            car={{ ...car, after: car.images.after }}
             note="Shirts, hoodies, mugs and wall art"
             priority={index < 3}
             headingClass="mt-2.5 text-[23px] md:mt-4 md:text-[32px]"

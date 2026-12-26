@@ -7,6 +7,8 @@ import { SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
 import { getContent } from "@/lib/content/queries";
 import { creatorsPromoted } from "@/lib/creators/settings";
 import { CREATORS_PATH } from "@/lib/creators/terms";
+import { CARS_PATH } from "@/lib/cars/path";
+import { promotedCars } from "@/lib/cars/promoted";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
@@ -33,10 +35,11 @@ const legalLinkClass =
   "text-xs text-muted uppercase tracking-widest transition-colors hover:text-white";
 
 export async function Footer() {
-  const [content, giftCards, creators] = await Promise.all([
+  const [content, giftCards, creators, cars] = await Promise.all([
     getContent("footer"),
     giftCardsPromoted(),
     creatorsPromoted(),
+    promotedCars(),
   ]);
 
   return (
@@ -54,6 +57,7 @@ export async function Footer() {
             title="Shop"
             links={[
               ...shopLinks,
+              ...(cars.length > 0 ? [{ href: CARS_PATH, label: "Cars" }] : []),
               ...(giftCards ? [{ href: GIFT_CARDS_PATH, label: "Gift cards" }] : []),
               ...(creators ? [{ href: CREATORS_PATH, label: "Creators" }] : []),
             ]}

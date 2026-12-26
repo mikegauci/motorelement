@@ -1,6 +1,9 @@
+import { carSource } from "@/lib/analytics/carSource";
 import { capturePostHogEvent, isInternalBrowser } from "@/lib/observability/client";
 
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "";
+
+const CAR_EVENTS = new Set(["add_to_cart", "begin_checkout", "purchase"]);
 
 type GtagArgs = unknown[];
 
@@ -25,7 +28,9 @@ export function dollars(cents: number): number {
 
 export function trackEvent(name: string, params: Record<string, unknown> = {}) {
   if (typeof window === "undefined" || isInternalBrowser()) return;
-  capturePostHogEvent(name, params);
+  const car = CAR_EVENTS.has(name) ? carSource() : null;
+  const properties = car ? { ...params, car } : params;
+  capturePostHogEvent(name, properties);
   if (!GA_MEASUREMENT_ID || !window.gtag) return;
-  window.gtag("event", name, params);
+  window.gtag("event", name, properties);
 }

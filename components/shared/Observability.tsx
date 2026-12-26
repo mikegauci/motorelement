@@ -7,7 +7,9 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
 import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
-import { CONSENT_CHANGE_EVENT, readConsent } from "@/components/shared/CookieConsent";
+import { CONSENT_CHANGE_EVENT } from "@/components/shared/CookieConsent";
+import { readConsent } from "@/lib/analytics/consent";
+import { applyCarSourceConsent } from "@/lib/analytics/carSource";
 import {
   applyPostHogConsent,
   capturePostHogEvent,
@@ -52,6 +54,7 @@ export function Observability() {
       const choice = (event as CustomEvent<string>).detail === "accepted" ? "accepted" : "rejected";
       setConsented(choice === "accepted");
       applyPostHogConsent(choice);
+      applyCarSourceConsent(choice);
     };
     window.addEventListener(CONSENT_CHANGE_EVENT, onChange);
     return () => window.removeEventListener(CONSENT_CHANGE_EVENT, onChange);

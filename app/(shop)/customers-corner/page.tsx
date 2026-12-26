@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Container } from "@/components/ui/Container";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { PRIMARY_BUILD_HREF, PRIMARY_BUILD_LABEL, primaryCtaClass } from "@/components/shop/homeCta";
+import { CarLinks } from "@/components/cars/CarLinks";
+import { promotedCars } from "@/lib/cars/promoted";
 import { getPublicCornerBuilds } from "@/lib/supabase/queries/customersCorner";
 import { STATIC_GALLERY_BUILDS } from "@/lib/shop/galleryBuilds";
 import { pageMetadata } from "@/lib/seo/metadata";
@@ -92,7 +94,7 @@ function BuildCard({ build }: { build: CornerCard }) {
 }
 
 export default async function CustomersCornerPage() {
-  const builds = await getPublicCornerBuilds();
+  const [builds, cars] = await Promise.all([getPublicCornerBuilds(), promotedCars()]);
   const cards: CornerCard[] =
     builds.length > 0
       ? builds.map((build) => ({
@@ -161,6 +163,13 @@ export default async function CustomersCornerPage() {
             ))}
           </ul>
         </section>
+
+        <CarLinks
+          cars={cars}
+          title="Looking for a certain car?"
+          text="See artwork by model, and the photo angle that suits each one."
+          className="mt-14"
+        />
 
         <div className="mt-16 flex flex-col items-center gap-4 border border-border bg-obsidian p-6 text-center md:p-8">
           <p className="font-heading text-3xl text-white">YOUR CAR COULD BE NEXT</p>
