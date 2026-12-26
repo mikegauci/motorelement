@@ -1,11 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { PRIMARY_BUILD_HREF, primaryCtaClass, secondaryCtaClass } from "@/components/shop/homeCta";
+import { PRIMARY_BUILD_HREF, PRIMARY_BUILD_SLUG, primaryCtaClass, secondaryCtaClass } from "@/components/shop/homeCta";
 import { Container } from "@/components/ui/Container";
 import { CARS_PATH, withArticle, type CarImage, type CarImageUrl, type CarPage } from "@/lib/cars/model";
 import { formatPrice } from "@/lib/cars/page";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import type { Product } from "@/types/product";
+import { CarProductLink, CarPageVisit } from "./CarTracking";
 import { CarProducts } from "./CarProducts";
 import { CarDisclaimer, CarTile } from "./CarTiles";
 
@@ -62,6 +63,7 @@ export function CarView({
 
   return (
     <Container className="pb-12 pt-7">
+      {!preview && <CarPageVisit key={car.slug} car={car.slug} />}
       <nav aria-label="Breadcrumb" className="text-sm text-neutral-400">
         <ol className="flex flex-wrap gap-2">
           <li>
@@ -81,9 +83,14 @@ export function CarView({
         <div>
           <p className="max-w-[540px] leading-relaxed text-neutral-300">{car.intro}</p>
           <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
-            <Link href={PRIMARY_BUILD_HREF} className={primaryCtaClass}>
+            <CarProductLink
+              car={preview ? null : car.slug}
+              product={PRIMARY_BUILD_SLUG}
+              href={PRIMARY_BUILD_HREF}
+              className={primaryCtaClass}
+            >
               Create yours
-            </Link>
+            </CarProductLink>
             {tee && <span className="text-sm text-neutral-400">T-shirts from {formatPrice(tee.basePrice)}</span>}
           </div>
         </div>
@@ -108,7 +115,7 @@ export function CarView({
           <h2 id="car-products" className={sectionTitle}>
             Put your {car.short_name} on it
           </h2>
-          <CarProducts car={car} products={products} imageUrl={imageUrl} unoptimized={preview} />
+          <CarProducts car={car} products={products} imageUrl={imageUrl} preview={preview} />
           <p className="mt-6 text-sm text-white/60">Prices are in US dollars, before shipping.</p>
         </section>
       )}
@@ -173,7 +180,7 @@ export function CarView({
             {others.slice(0, MORE_CARS).map((other) => (
               <CarTile
                 key={other.id}
-                car={other}
+                car={{ ...other, after: other.images.after }}
                 headingLevel="h3"
                 headingClass="mt-3 text-[23px] md:text-2xl"
                 imageClass="aspect-[4/3]"

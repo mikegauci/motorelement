@@ -31,6 +31,9 @@ import ProductInfoAccordion from "@/components/shop/product/ProductInfoAccordion
 import ProductHelpPanel from "@/components/shop/product/ProductHelpPanel";
 import ShopTheRest from "@/components/shop/product/ShopTheRest";
 import { ReviewsSection } from "@/components/shop/ReviewsSection";
+import { CarLinks } from "@/components/cars/CarLinks";
+import { Container } from "@/components/ui/Container";
+import { promotedCars } from "@/lib/cars/promoted";
 import { getPublishedReviews } from "@/lib/content/queries";
 import { CustomizerProvider } from "@/components/shop/customizer/CustomizerContext";
 import type { Product, ProductImage } from "@/types/product";
@@ -184,6 +187,7 @@ export default async function ProductDetailPage({
     { data: dropIds },
     reviewSummary,
     publishedReviews,
+    cars,
   ] = await Promise.all([
     getStorefrontVariants(product.id),
     getStorefrontImages(product.id),
@@ -192,6 +196,7 @@ export default async function ProductDetailPage({
     getDropProductIds(),
     getProductReviewSummary(product.id, product.etsyListingIds ?? []),
     getPublishedReviews(),
+    promotedCars(),
   ]);
   const productReviewIds = new Set(reviewSummary?.reviewIds ?? []);
   const productReviews = publishedReviews.filter((review) => productReviewIds.has(review.id));
@@ -254,6 +259,15 @@ export default async function ProductDetailPage({
               : undefined
           }
         />
+        {!drop && cars.length > 0 && (
+          <Container className="pt-12 md:pt-20">
+            <CarLinks
+              cars={cars}
+              title="See one with your car"
+              text="Finished artwork by model, with the photo angle that suits each one."
+            />
+          </Container>
+        )}
         <ShopTheRest products={otherProducts} />
         <ProductHelpPanel
           productSlug={product.slug}

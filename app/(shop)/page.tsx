@@ -15,6 +15,8 @@ import { getActiveProducts } from "@/lib/supabase/queries/products";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { organizationJsonLd, serializeJsonLd, websiteJsonLd } from "@/lib/seo/structuredData";
 import { getStorefrontDrops } from "@/lib/supabase/queries/drops";
+import { HomeCars } from "@/components/cars/HomeCars";
+import { promotedCars } from "@/lib/cars/promoted";
 import { HomeGiftCards } from "@/components/shop/giftCards/GiftCardPromos";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import LimitedDropsGrid from "@/components/shop/drops/LimitedDropsGrid";
@@ -38,11 +40,12 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function HomePage() {
-  const [builds, { data: products }, { data: drops }, giftCards] = await Promise.all([
+  const [builds, { data: products }, { data: drops }, giftCards, cars] = await Promise.all([
     getGalleryBuilds(),
     getActiveProducts(),
     getStorefrontDrops(),
     giftCardsPromoted(),
+    promotedCars(),
   ]);
 
   const schema = {
@@ -61,6 +64,7 @@ export default async function HomePage() {
       <HeroSection />
       <HowItWorksSection />
       <HomeProducts products={products ?? []} />
+      <HomeCars cars={cars} />
       <LimitedDropsGrid drops={drops ?? []} variant="home" />
       <CarGifts />
       {giftCards && <HomeGiftCards />}

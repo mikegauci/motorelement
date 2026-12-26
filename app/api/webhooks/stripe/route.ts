@@ -37,6 +37,7 @@ import {
   recordOrderCardRefund,
   releaseOrderGiftCards,
 } from "@/lib/giftCards/orderPayments";
+import { isCarSlug } from "@/lib/cars/path";
 import { attributeOrderToCode } from "@/lib/creators/creators";
 import { settleOrderRewards } from "@/lib/orders/settleRewards";
 import type { Order, OrderShippingAddress } from "@/types/order";
@@ -262,11 +263,14 @@ async function handleSessionPaid(
 
   if (updated) {
     const analyticsId = validAnalyticsId(session.metadata?.analyticsId);
+    const car = session.metadata?.car;
     if (analyticsId) {
       await captureServerEvent(analyticsId, "order_paid", {
         order_id: order.id,
         value: ((session.amount_total ?? 0) + order.giftCardAmount) / 100,
         currency: session.currency ?? "usd",
+        test_mode: !session.livemode,
+        ...(isCarSlug(car) && { car }),
       });
     }
     const violations = await findDropViolations(order);

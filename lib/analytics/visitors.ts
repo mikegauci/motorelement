@@ -352,6 +352,61 @@ export function getVisitorSummary(
   });
 }
 
+type CarResult = {
+  car: string;
+  visitors: number;
+  clicks: number;
+  carts: number;
+  checkouts: number;
+  orders: number;
+  revenue: number;
+};
+
+export function getCarResults(range: Range): Promise<AnalyticsResult<{ since: string | null; rows: CarResult[] }>> {
+  return run(async () => {
+    const values: QueryValues = {};
+    const paid = "event = 'order_paid' AND coalesce(toString(properties.test_mode), '') != 'true'";
+    const sinceValues: QueryValues = {};
+    const [rows, [first]] = await Promise.all([
+      hogql(
+        `SELECT
+           toString(properties.car) AS car,
+           uniqIf(distinct_id, event = 'view_car') AS visitors,
+           uniqIf(distinct_id, event = 'select_car_product') AS clicks,
+           uniqIf(distinct_id, event = 'add_to_cart') AS carts,
+           uniqIf(distinct_id, event = 'begin_checkout') AS checkouts,
+           countIf(event = 'order_paid') AS orders,
+           sumIf(coalesce(toFloat(properties.value), 0), event = 'order_paid') AS revenue
+         FROM events
+         WHERE event IN ('view_car', 'select_car_product', 'add_to_cart', 'begin_checkout', 'order_paid')
+           AND coalesce(toString(properties.car), '') != ''
+           AND ${rangeCondition(range, values)}
+           AND ((${paid}) OR (event != 'order_paid' AND ${hostCondition(values)}))
+         GROUP BY car
+         LIMIT 500`,
+        values
+      ),
+      hogql(
+        `SELECT toString(min(timestamp)) AS since, count() AS views
+         FROM events WHERE event = 'view_car' AND ${hostCondition(sinceValues)}`,
+        sinceValues
+      ),
+    ]);
+    return {
+      since: num(first?.views) > 0 ? text(first?.since, "").slice(0, 10) || null : null,
+      rows: rows.map((row) => ({
+        car: text(row.car, ""),
+        visitors: num(row.visitors),
+        clicks: num(row.clicks),
+        carts: num(row.carts),
+        checkouts: num(row.checkouts),
+        orders: num(row.orders),
+        revenue: Math.round(num(row.revenue) * 100),
+      })),
+    };
+  });
+}
+
 async function funnel(range: Range): Promise<FunnelStep[]> {
   const values: QueryValues = {};
   const where = `${rangeCondition(range, values)} AND (event = 'order_paid' OR ${hostCondition(values)})`;
