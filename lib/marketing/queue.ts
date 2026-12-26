@@ -179,6 +179,16 @@ async function paidWebOrderSince(email: string, since: string) {
   return (data?.length ?? 0) > 0
 }
 
+async function emailsWithMarketingConsent(emails: string[]) {
+  const { data, error } = await requireServiceClient()
+    .from('customers')
+    .select('email')
+    .in('email', emails)
+    .eq('marketing_consent', true)
+  if (error) throw new Error(`emailsWithMarketingConsent: ${error.message}`)
+  return new Set((data ?? []).map((customer) => customer.email))
+}
+
 async function recentlyMarketed(row: MarketingRow) {
   const supabase = requireServiceClient()
   const parentColumn = row.order_id
@@ -441,6 +451,9 @@ async function referralInviteEmail(row: MarketingRow) {
   if (!order) return { stop: 'missing_order' as const }
   if (order.status !== 'delivered') return { stop: `order_${order.status}` }
   if (order.amountRefunded > 0) return { stop: 'refunded' as const }
+  if (!order.marketingOptIn || !(await emailsWithMarketingConsent([row.email])).has(row.email)) {
+    return { stop: 'no_marketing_consent' as const }
+  }
   const url = await referralUrlFor(row.email)
   if (!url) return { stop: 'no_referral_link' as const }
   return {
@@ -681,6 +694,7 @@ async function enqueueReferralInvites() {
     .select('id, customer_email, delivered_at')
     .eq('channel', 'web')
     .eq('status', 'delivered')
+    .eq('marketing_opt_in', true)
     .eq('amount_refunded', 0)
     .not('customer_email', 'is', null)
     .gte('delivered_at', new Date(deliveredBefore - LATE_SEND_LIMIT_MS).toISOString())
@@ -694,6 +708,9 @@ async function enqueueReferralInvites() {
     const email = normalizeEmail(order.customer_email)
     if (!firstByEmail.has(email)) firstByEmail.set(email, { id: order.id, delivered_at: order.delivered_at })
   }
+  if (firstByEmail.size === 0) return 0
+  const consented = await emailsWithMarketingConsent(Array.from(firstByEmail.keys()))
+  for (const email of Array.from(firstByEmail.keys())) if (!consented.has(email)) firstByEmail.delete(email)
   if (firstByEmail.size === 0) return 0
   const { data: invited, error: invitedError } = await supabase
     .from('marketing_emails')

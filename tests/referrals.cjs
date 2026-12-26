@@ -448,15 +448,26 @@ test("reminders for the 10% code stop once a friend has the 15% one", async () =
   assert.equal(mailTo(email).length, 0);
 });
 
+async function delivered(email, days, changes = "") {
+  const id = randomUUID();
+  await sql(`insert into public.orders(id,total,status,customer_email,paid_at,delivered_at,stripe_session_id,marketing_opt_in)
+    values('${id}',5000,'delivered','${email}',now()-interval '20 days',now()-interval '${days} days','cs_test_${randomUUID()}',true)`);
+  if (changes) await sql(`update public.orders set ${changes} where id='${id}'`);
+  return id;
+}
+
+async function consent(email, granted = true, source = "checkout") {
+  await sql(`delete from public.customers where email='${email}'`);
+  await sql(`insert into public.customers(email,marketing_consent,marketing_consent_at,marketing_consent_source)
+    values('${email}',${granted},now(),'${source}')`);
+}
+
+const invites = (email) => mailTo(email, /Give a friend/);
+const inviteRow = (email) => one(`select status, skip_reason from public.marketing_emails where flow='referral_invite' and email='${email}'`);
+
 test("the invite goes out once, a week after delivery, and respects unsubscribes and the switch", async () => {
-  const delivered = async (email, days, changes = "") => {
-    const id = randomUUID();
-    await sql(`insert into public.orders(id,total,status,customer_email,paid_at,delivered_at,stripe_session_id)
-      values('${id}',5000,'delivered','${email}',now()-interval '20 days',now()-interval '${days} days','cs_test_${randomUUID()}')`);
-    if (changes) await sql(`update public.orders set ${changes} where id='${id}'`);
-    return id;
-  };
   const [ready, early, old, refunded, out, later] = ["ready", "early", "old", "refunded", "out", "later"].map(person);
+  for (const email of [ready, early, old, refunded, out, later]) await consent(email);
   await delivered(ready, 7.1);
   await delivered(ready, 8);
   await delivered(early, 6);
@@ -471,7 +482,6 @@ test("the invite goes out once, a week after delivery, and respects unsubscribes
   await setReferralsEnabled(true, "staff@example.com");
   await processDueMarketingEmails();
   await processDueMarketingEmails();
-  const invites = (email) => mailTo(email, /Give a friend/);
   assert.equal(invites(ready).length, 1);
   assert.ok(invites(ready)[0].text.includes(await referralUrlFor(ready)));
   for (const email of [early, old, refunded, out]) assert.equal(invites(email).length, 0, email);
@@ -482,6 +492,52 @@ test("the invite goes out once, a week after delivery, and respects unsubscribes
   await processDueMarketingEmails();
   assert.equal(invites(ready).length, 1);
   assert.equal(invites(later).length, 1);
+});
+
+test("only buyers who ticked the marketing box and still agree get the invite", async () => {
+  const [ticked, mixedCase, unticked, popupOnly, withdrawn, unknown, second] =
+    ["ticked", "mixed", "unticked", "popup", "withdrawn", "unknown", "second"].map(person);
+  for (const email of [ticked, mixedCase, second]) await consent(email);
+  await consent(popupOnly, true, "newsletter");
+  await consent(withdrawn, false, "newsletter");
+  await sql(`insert into public.customers(email) values('${unticked}')`);
+  await delivered(ticked, 7.1);
+  await delivered(mixedCase.toUpperCase(), 7.1);
+  await delivered(unticked, 7.1, "marketing_opt_in=false");
+  await delivered(popupOnly, 7.1, "marketing_opt_in=false");
+  await delivered(withdrawn, 7.1);
+  await delivered(unknown, 7.1);
+  await delivered(second, 8, "marketing_opt_in=false");
+  await delivered(second, 7.1);
+  await processDueMarketingEmails();
+  for (const email of [ticked, mixedCase, second]) assert.equal(invites(email).length, 1, email);
+  for (const email of [unticked, popupOnly, withdrawn, unknown]) {
+    assert.equal(invites(email).length, 0, email);
+    assert.equal(await sql(`select count(*) from public.marketing_emails where flow='referral_invite' and email='${email}'`), "0", email);
+  }
+});
+
+test("an invite already queued is cancelled when the buyer never agreed or changed their mind", async () => {
+  const [unticked, unknown, withdrawn, agreed] = ["unticked", "unknown", "withdrawn", "agreed"].map(person);
+  const queue = async (email, changes) => {
+    const id = await delivered(email, 7.1, changes);
+    await sql(`insert into public.marketing_emails(flow,step,email,order_id,send_after)
+      values('referral_invite',5,'${email}','${id}',now()-interval '1 minute')`);
+  };
+  await consent(unticked, true, "newsletter");
+  await queue(unticked, "marketing_opt_in=false");
+  await queue(unknown);
+  await consent(withdrawn, false, "admin");
+  await queue(withdrawn);
+  await consent(agreed);
+  await queue(agreed);
+  await processDueMarketingEmails();
+  assert.deepEqual(await inviteRow(unticked), { status: "cancelled", skip_reason: "no_marketing_consent" });
+  assert.deepEqual(await inviteRow(unknown), { status: "cancelled", skip_reason: "no_marketing_consent" });
+  assert.deepEqual(await inviteRow(withdrawn), { status: "cancelled", skip_reason: "suppressed_consent_withdrawn" });
+  assert.equal((await inviteRow(agreed)).status, "sent");
+  for (const email of [unticked, unknown, withdrawn]) assert.equal(mailTo(email).length, 0, email);
+  assert.equal(invites(agreed).length, 1);
 });
 
 test("the account shows the credit, and only its owner can add it to the cart", async () => {
