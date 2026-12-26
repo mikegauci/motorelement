@@ -87,6 +87,7 @@ export function OfferPreview({
             products={options}
             size="L"
             color="Black"
+            country={country}
             source="/images/gallery/builds/nsx-after.jpg"
             expires={expires}
             card={quick ? { last4: "4242", destination: "Sample Street, Austin, TX" } : undefined}

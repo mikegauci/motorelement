@@ -21,6 +21,7 @@ import {
   EXPRESS_SHIPPING_COUNTRY,
   shippingCents,
   shippingLabel,
+  type ShippingCountry,
   type ShippingMethod,
 } from "@/lib/shop/shipping";
 
@@ -32,10 +33,6 @@ type AllowedCountry = NonNullable<
   SessionCreateParams["shipping_address_collection"]
 >["allowed_countries"][number];
 type ShippingOption = NonNullable<SessionCreateParams["shipping_options"]>[number];
-
-const SHIPPING_COUNTRY_CODES: AllowedCountry[] = SHIPPING_COUNTRIES.map(
-  (country) => country.code
-);
 
 const SHIPPING_DELIVERY_ESTIMATES: Record<
   ShippingMethod,
@@ -51,22 +48,36 @@ const SHIPPING_DELIVERY_ESTIMATES: Record<
   },
 };
 
-function shippingOption(method: ShippingMethod, free = false): ShippingOption {
+function shippingOption(
+  method: ShippingMethod,
+  free = false,
+  country?: ShippingCountry
+): ShippingOption {
   return {
     shipping_rate_data: {
       type: "fixed_amount",
       display_name: free ? "Free " + shippingLabel(method).toLowerCase() : shippingLabel(method),
-      fixed_amount: { amount: free ? 0 : shippingCents(method), currency: "usd" },
+      fixed_amount: { amount: free ? 0 : shippingCents(method, country), currency: "usd" },
       delivery_estimate: SHIPPING_DELIVERY_ESTIMATES[method],
       metadata: { shippingMethod: method },
     },
   };
 }
 
-function shippingCountries(method: ShippingMethod, lines: PricedLine[]): AllowedCountry[] {
+function shippingCountries(
+  method: ShippingMethod,
+  lines: PricedLine[],
+  country?: ShippingCountry,
+  offer?: { freeShipping?: boolean }
+): AllowedCountry[] {
+  if (country && !offer) return [country];
   if (method === "express") return [EXPRESS_SHIPPING_COUNTRY];
   const blocked = new Set(wallArtBlockedCountries(lines.map((line) => line.product.type)));
-  return SHIPPING_COUNTRY_CODES.filter((code) => !blocked.has(code));
+  return SHIPPING_COUNTRIES.map(({ code }) => code).filter(
+    (code) =>
+      !blocked.has(code) &&
+      (offer?.freeShipping || shippingCents(method, code) === shippingCents(method, country))
+  );
 }
 
 function priceLine(name: string, unitAmount: number, quantity: number): LineItem {
@@ -167,11 +178,12 @@ interface GiftCardSession {
 async function giftCardParams(
   orderId: string,
   shippingMethod: ShippingMethod,
+  shippingCountry: ShippingCountry | undefined,
   giftCard: GiftCardSession
 ): Promise<Partial<SessionCreateParams>> {
-  const option = shippingOption(shippingMethod);
+  const option = shippingOption(shippingMethod, false, shippingCountry);
   const rate = option.shipping_rate_data;
-  if (rate && giftCard.shipping !== shippingCents(shippingMethod)) {
+  if (rate && giftCard.shipping !== shippingCents(shippingMethod, shippingCountry)) {
     rate.display_name = `${shippingLabel(shippingMethod)} (gift card applied)`;
     rate.fixed_amount = { amount: giftCard.shipping, currency: "usd" };
   }
@@ -191,6 +203,7 @@ export async function createCheckoutSession({
   orderId,
   lines,
   shippingMethod,
+  shippingCountry,
   origin,
   expiresInMinutes,
   recovery = false,
@@ -205,6 +218,7 @@ export async function createCheckoutSession({
   orderId: string;
   lines: PricedLine[];
   shippingMethod: ShippingMethod;
+  shippingCountry?: ShippingCountry;
   origin: string;
   expiresInMinutes?: number;
   recovery?: boolean;
@@ -217,7 +231,7 @@ export async function createCheckoutSession({
   giftCard?: GiftCardSession;
 }) {
   const stripe = getStripe();
-  const giftCardOverrides = giftCard && (await giftCardParams(orderId, shippingMethod, giftCard));
+  const giftCardOverrides = giftCard && (await giftCardParams(orderId, shippingMethod, shippingCountry, giftCard));
 
   return stripe.checkout.sessions.create(
     {
@@ -233,8 +247,8 @@ export async function createCheckoutSession({
         ? { discounts: [{ promotion_code: promotionCodeId }] }
         : giftCard || !codeEntry ? {} : { allow_promotion_codes: true }),
       client_reference_id: orderId,
-      shipping_address_collection: { allowed_countries: shippingCountries(shippingMethod, lines) },
-      shipping_options: [shippingOption(shippingMethod, offer?.freeShipping)],
+      shipping_address_collection: { allowed_countries: shippingCountries(shippingMethod, lines, shippingCountry, offer) },
+      shipping_options: [shippingOption(shippingMethod, offer?.freeShipping, shippingCountry)],
       success_url: `${origin}/order-confirmation?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: offer?.cancelUrl ?? `${origin}/cart`,
       metadata: { orderId, shippingMethod, ...(analyticsId && { analyticsId }) },

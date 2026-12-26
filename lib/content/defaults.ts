@@ -161,7 +161,7 @@ const shipping: ContentData<"policy_shipping"> = {
       anchor: "",
       title: "Shipping cost",
       body: [
-        "**Standard shipping** is a flat $5.99 per order, wherever we ship.",
+        "**Standard shipping** is a flat rate per order: $5.99 to the US, $8.99 to the UK, EU, Switzerland and Norway, $9.99 to Canada, and $10.99 to Australia and New Zealand.",
         "**Express shipping** is a flat $12.99 per order and delivers in under a week. It's available for US addresses when every item in your order is a t-shirt. You choose your shipping at checkout.",
       ].join("\n\n"),
     },
@@ -562,7 +562,7 @@ export const DEFAULT_FAQ_GROUPS: DefaultFaqGroup[] = [
       {
         question: "Do you offer expedited shipping?",
         answer:
-          "Yes, for US t-shirt orders. Express shipping is a flat $12.99 and delivers in under a week. You'll see it at checkout when every item in your cart is a t-shirt. Designer illustrations add 1 to 2 days for the artwork. Everything else ships with standard shipping for a flat $5.99.",
+          "Yes, for US t-shirt orders. Express shipping is a flat $12.99 and delivers in under a week. You'll see it at checkout when every item in your cart is a t-shirt. Designer illustrations add 1 to 2 days for the artwork. Everything else ships with standard shipping at a flat rate: $5.99 to the US, $8.99 to the UK, EU, Switzerland and Norway, $9.99 to Canada, and $10.99 to Australia and New Zealand.",
         homePosition: null,
       },
     ],

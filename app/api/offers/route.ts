@@ -16,6 +16,7 @@ import {
   setOrderStripeSession,
   transitionOrderStatus,
 } from "@/lib/supabase/queries/orders";
+import { toShippingCountry } from "@/lib/shop/shipping";
 import { siteUrl } from "@/lib/email/layout";
 import { withErrorCapture } from "@/lib/observability/server";
 
@@ -66,7 +67,8 @@ async function purchase(request: Request) {
   if (!line || line.drop) return conflict("Product unavailable.");
   const listPrice = line.order.price;
   const { terms } = offer.source;
-  const shipping = offerShipping(terms);
+  const country = order.shippingAddress?.country;
+  const shipping = offerShipping(terms, country);
   line.order.price = offerPrice(listPrice, terms);
   line.order.customization.listPrice = listPrice;
   if (total !== line.order.price + shipping || offer.source.expires <= Date.now())
@@ -115,6 +117,7 @@ async function purchase(request: Request) {
       orderId: child.id,
       lines: [line],
       shippingMethod: "standard",
+      shippingCountry: toShippingCountry(country) ?? undefined,
       origin,
       expiresInMinutes: 31,
       offer: {

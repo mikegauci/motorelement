@@ -1,7 +1,7 @@
 import type { Order } from "@/types/order";
 import type { UpsellProduct } from "@/types/upsell";
 import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
-import { STANDARD_SHIPPING_CENTS } from "@/lib/shop/shipping";
+import { shippingCents, toShippingCountry } from "@/lib/shop/shipping";
 import { discountedPrice, type PostPurchaseOffer } from "./settings";
 
 export type Stage = NonNullable<Order["offerStage"]>;
@@ -35,7 +35,8 @@ export function termsFor(order: Pick<Order, "offerTerms">, stage: Stage): OfferT
 }
 
 export const offerPrice = (price: number, terms: OfferTerms) => discountedPrice(price, terms.percent);
-export const offerShipping = (terms: OfferTerms) => (terms.freeShipping ? 0 : STANDARD_SHIPPING_CENTS);
+export const offerShipping = (terms: OfferTerms, country?: string | null) =>
+  terms.freeShipping ? 0 : shippingCents("standard", toShippingCountry(country) ?? undefined);
 const priority: Record<string, string[]> = {
   "t-shirt": ["mug", "poster"],
   hoodie: ["t-shirt", "mug"],

@@ -138,7 +138,7 @@ const quote = (change, items = [item()], shippingMethod = "standard") =>
 const add = (card, items, shippingMethod) => quote({ type: "add", code: card.code }, items, shippingMethod);
 
 async function start(giftCardTotal, items = [item()], shippingMethod = "standard") {
-  const result = await call(checkout, "/api/checkout", { items, shippingMethod, ...(giftCardTotal !== undefined && { giftCardTotal }) });
+  const result = await call(checkout, "/api/checkout", { items, shippingMethod, shippingCountry: "US", ...(giftCardTotal !== undefined && { giftCardTotal }) });
   return { ...result, session: sessions.get(result.body.url?.split("/").pop()), orderId: result.body.orderId };
 }
 
@@ -446,7 +446,7 @@ test("two tabs can't spend the same money", async () => {
   const results = [];
   for (let tab = 0; tab < 2; tab += 1) {
     jar.set(WALLET, wallet);
-    results.push(send(checkout, "/api/checkout", { items: [item()], giftCardTotal: due }));
+    results.push(send(checkout, "/api/checkout", { items: [item()], shippingCountry: "US", giftCardTotal: due }));
   }
   const statuses = (await Promise.all(results)).map((response) => response.status).sort();
   assert.deepEqual(statuses, [200, 409]);

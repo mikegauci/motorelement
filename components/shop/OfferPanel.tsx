@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { trackEvent } from "@/lib/analytics/ga";
 import { offerPrice, offerShipping, type OfferTerms, type Stage } from "@/lib/offers/rules";
 import { fillCopy } from "@/lib/offers/settings";
-import { STANDARD_SHIPPING_CENTS } from "@/lib/shop/shipping";
 import { formatCents } from "@/lib/shop/upsells";
 import type { UpsellProduct, UpsellVariant } from "@/types/upsell";
 import { bundleColor, unique } from "./upsell/previewCache";
@@ -22,6 +21,7 @@ type Props = {
   expires: number;
   size: string;
   color: string;
+  country?: string;
   card?: { last4: string; destination: string };
 };
 
@@ -43,7 +43,7 @@ function Product({
   const [size, setSize] = useState(offer.size);
   const variant = sizes.find((v) => v.size === size) ?? sizes[0];
   const price = offerPrice(variant.price, offer.terms);
-  const total = price + offerShipping(offer.terms);
+  const total = price + offerShipping(offer.terms, offer.country);
   const preview = useObjectUrl(
     () =>
       renderMockup(type, color, variant.size, offer.source, {
@@ -130,7 +130,7 @@ function Product({
 }
 
 export function OfferPanel(props: Props) {
-  const { stage, products, token, card, expires, terms, copy } = props;
+  const { stage, products, token, card, expires, terms, copy, country } = props;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [hidden, setHidden] = useState(false);
@@ -192,7 +192,7 @@ export function OfferPanel(props: Props) {
       <p className="mt-2 text-sm text-muted">
         {terms.freeShipping
           ? "Free standard shipping."
-          : "Each total includes " + formatCents(STANDARD_SHIPPING_CENTS) + " standard shipping."}{" "}
+          : "Each total includes " + formatCents(offerShipping(terms, country)) + " standard shipping."}{" "}
         Items may ship separately.
       </p>
       {card && (

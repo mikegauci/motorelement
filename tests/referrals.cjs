@@ -151,7 +151,7 @@ async function pay(open, email, street = `${randomUUID().slice(0, 6)} Oak St`) {
 async function order(friend, street) {
   jar.clear();
   jar.set(SAVED_CODE_COOKIE, friend.code);
-  const { status, body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard" });
+  const { status, body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard", shippingCountry: "US" });
   assert.equal(status, 200, JSON.stringify(body));
   const open = sessions.get(body.url.split("/").pop());
   await pay(open, friend.email, street);
@@ -403,7 +403,7 @@ test("the code works with a gift card, only for the email it was sent to", async
   const right = (await quote({ type: "email", email: friend.email.toUpperCase() })).body.quote;
   assert.equal(right.discount.amount, Math.round(right.subtotal * 0.15));
 
-  const { body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard", giftCardTotal: right.due });
+  const { body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard", shippingCountry: "US", giftCardTotal: right.due });
   const open = sessions.get(body.url.split("/").pop());
   assert.equal(open.params.customer_email, friend.email);
   await pay(open, friend.email);
@@ -416,7 +416,7 @@ test("a used code is dropped from the next checkout", async () => {
   const friend = await order(await invited(await referrer()));
   promotions.find((entry) => entry.code === friend.code).times_redeemed = 0;
   jar.set(SAVED_CODE_COOKIE, friend.code);
-  const { body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard" });
+  const { body } = await call(checkout, "/api/checkout", { items: [item()], shippingMethod: "standard", shippingCountry: "US" });
   const { params } = sessions.get(body.url.split("/").pop());
   assert.deepEqual([params.discounts, params.customer_email], [undefined, undefined]);
   assert.equal(jar.has(SAVED_CODE_COOKIE), false);

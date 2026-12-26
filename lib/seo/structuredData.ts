@@ -4,6 +4,7 @@ import {
   EXPRESS_SHIPPING_COUNTRY,
   isExpressEligible,
   shippingCents,
+  type ShippingCountry,
 } from "@/lib/shop/shipping";
 import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
 import type { ProductType } from "@/types/product";
@@ -28,11 +29,12 @@ function returnPolicyId() {
   return `${siteUrl()}/returns#policy`;
 }
 
-function shippingId(method: "standard" | "express", type: ProductType) {
-  return `${siteUrl()}/shipping#${method}-${type}`;
+function shippingId(method: "standard" | "express", type: ProductType, cents: number) {
+  const special = cents === shippingCents(method) ? "" : `-${cents}`;
+  return `${siteUrl()}/shipping#${method}-${type}${special}`;
 }
 
-export function shippingCountriesFor(type: ProductType, method: "standard" | "express" = "standard"): string[] {
+export function shippingCountriesFor(type: ProductType, method: "standard" | "express" = "standard"): ShippingCountry[] {
   if (method === "express") return [EXPRESS_SHIPPING_COUNTRY];
   const blocked = new Set(wallArtBlockedCountries([type]));
   return SHIPPING_COUNTRIES.map(({ code }) => code).filter((code) => !blocked.has(code));
@@ -60,14 +62,28 @@ function shippingRate(cents: number): JsonLd {
   return { "@type": "MonetaryAmount", value: (cents / 100).toFixed(2), currency: "USD" };
 }
 
-function shippingDetailsJsonLd(method: "standard" | "express", type: ProductType): JsonLd {
+function shippingRatesFor(type: ProductType) {
+  return shippingMethodsFor(type).flatMap((method) => {
+    const countries = shippingCountriesFor(type, method);
+    const rates = Array.from(new Set(countries.map((country) => shippingCents(method, country))));
+    return rates.map((cents) => ({
+      method,
+      cents,
+      countries: countries.filter((country) => shippingCents(method, country) === cents),
+    }));
+  });
+}
+
+function shippingDetailsJsonLd(
+  { method, cents, countries }: ReturnType<typeof shippingRatesFor>[number],
+  type: ProductType
+): JsonLd {
   const express = method === "express";
-  const countries = shippingCountriesFor(type, method);
   return {
     "@type": "OfferShippingDetails",
-    "@id": shippingId(method, type),
+    "@id": shippingId(method, type, cents),
     shippingLabel: express ? "Express shipping" : "Standard shipping",
-    shippingRate: shippingRate(shippingCents(method)),
+    shippingRate: shippingRate(cents),
     shippingDestination: countries.map((code) => ({ "@type": "DefinedRegion", addressCountry: code })),
     deliveryTime: {
       "@type": "ShippingDeliveryTime",
@@ -83,13 +99,13 @@ export function shippingMethodsFor(type: ProductType): ("standard" | "express")[
 
 export function offerPolicyRefs(type: ProductType): JsonLd {
   return {
-    shippingDetails: shippingMethodsFor(type).map((method) => ({ "@id": shippingId(method, type) })),
+    shippingDetails: shippingRatesFor(type).map(({ method, cents }) => ({ "@id": shippingId(method, type, cents) })),
     hasMerchantReturnPolicy: { "@id": returnPolicyId() },
   };
 }
 
 export function offerPolicyNodes(type: ProductType): JsonLd[] {
-  return [...shippingMethodsFor(type).map((method) => shippingDetailsJsonLd(method, type)), returnPolicyJsonLd()];
+  return [...shippingRatesFor(type).map((rate) => shippingDetailsJsonLd(rate, type)), returnPolicyJsonLd()];
 }
 
 export function organizationJsonLd(): JsonLd {

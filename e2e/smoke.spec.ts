@@ -57,7 +57,10 @@ async function stripeForm(page: Page): Promise<Frame> {
   throw new Error("Stripe checkout form did not load");
 }
 
-async function payOnStripe(page: Page, email: string) {
+const US_ADDRESS = { country: "US", city: "Austin", region: "TX", postalCode: "78701" };
+const CANADA_ADDRESS = { country: "CA", city: "Toronto", region: "ON", postalCode: "M5V 2T6" };
+
+async function payOnStripe(page: Page, email: string, address = US_ADDRESS) {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 });
   const form = await stripeForm(page);
   const field = (name: string | RegExp) => form.getByRole("textbox", { name });
@@ -65,13 +68,13 @@ async function payOnStripe(page: Page, email: string) {
   await field("Email").fill(email);
   await field("Full name").fill("Smoke Test");
   const country = form.getByRole("combobox", { name: "Country or region" });
-  if (await country.isEnabled().catch(() => false)) await country.selectOption("US");
+  if (await country.isEnabled().catch(() => false)) await country.selectOption(address.country);
   await field("Address line 1").fill("123 Test Street");
   await page.keyboard.press("Escape");
-  await field("City").fill("Austin");
-  const state = form.getByRole("combobox", { name: /State/ });
-  if (await state.isVisible().catch(() => false)) await state.selectOption("TX");
-  await field(/Postal code|ZIP/).fill("78701");
+  await field("City").fill(address.city);
+  const state = form.getByRole("combobox", { name: /State|Province/ });
+  if (await state.isVisible().catch(() => false)) await state.selectOption(address.region);
+  await field(/Postal code|ZIP/).fill(address.postalCode);
 
   await field("Card number").fill("4242424242424242");
   await field(/Expiration/).fill("12 / 34");
@@ -160,6 +163,13 @@ test("customiser through checkout with mocked writes", async ({ page }) => {
   expect(uploads).toContain("print");
   expect(JSON.stringify(body.items)).toContain("/api/artwork?path=print");
   expect(body.shippingMethod).toBe("express");
+  expect(body.shippingCountry).toBe("US");
+  await page.getByLabel("Ship to").selectOption("CA");
+  await expect(page.getByRole("radio", { name: /Express shipping/ })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /Standard shipping/ })).toBeChecked();
+  const canadaRequest = page.waitForRequest("**/api/checkout");
+  await page.getByRole("button", { name: "PAY SECURELY" }).click();
+  expect((await canadaRequest).postDataJSON()).toMatchObject({ shippingMethod: "standard", shippingCountry: "CA" });
 });
 
 for (const slug of [SMOKE.productSlug, SMOKE.hoodieSlug]) {
@@ -316,8 +326,12 @@ test.describe("phone", () => {
   });
 });
 
-for (const twoCars of [false, true]) {
-test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → webhook → admin`, async ({ page }) => {
+for (const { twoCars, canada } of [
+  { twoCars: false, canada: false },
+  { twoCars: true, canada: false },
+  { twoCars: false, canada: true },
+]) {
+test(`${twoCars ? "two cars" : "one car"}${canada ? " to Canada" : ""} → cart → Stripe test checkout → webhook → admin`, async ({ page }) => {
   const supabase = serviceClient();
   const runId = smokeRunId();
   const customerEmail = `delivered+smoke-${runId}@resend.dev`;
@@ -350,6 +364,10 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
       const express = page.getByRole("radio", { name: /Express shipping/ });
       await expect(express).toBeVisible();
       await express.check();
+      if (canada) {
+        await page.getByLabel("Ship to").selectOption("CA");
+        await expect(express).toHaveCount(0);
+      }
       await page.getByRole("button", { name: "PAY SECURELY" }).click();
       await expect.poll(() => checkoutBody.orderId ?? checkoutBody.error ?? null).not.toBeNull();
       expect(checkoutBody.error ?? null).toBeNull();
@@ -359,7 +377,7 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
 
     let sessionId = "";
     await test.step("pay with a Stripe test card", async () => {
-      await payOnStripe(page, customerEmail);
+      await payOnStripe(page, customerEmail, canada ? CANADA_ADDRESS : US_ADDRESS);
       await page.waitForURL(/\/order-confirmation\?session_id=cs_test_/, { timeout: 90_000 });
       sessionId = new URL(page.url()).searchParams.get("session_id") ?? "";
       expect(sessionId).toMatch(/^cs_test_/);
@@ -382,7 +400,7 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
 
       const { data: order, error } = await supabase
         .from("orders")
-        .select("id, status, customer_email, printify_order_id, shipping_method, amount_shipping")
+        .select("id, status, customer_email, printify_order_id, shipping_method, amount_shipping, shipping_address")
         .eq("id", orderId!)
         .single();
       expect(error).toBeNull();
@@ -392,8 +410,9 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
       ).toBeNull();
       expect(order?.status).toBe("paid");
       expect(order?.customer_email).toBe(customerEmail);
-      expect(order?.shipping_method).toBe("express");
-      expect(order?.amount_shipping).toBe(1299);
+      expect(order?.shipping_method).toBe(canada ? "standard" : "express");
+      expect(order?.amount_shipping).toBe(canada ? 999 : 1299);
+      expect(order?.shipping_address).toMatchObject({ country: canada ? "CA" : "US" });
 
       const { data: dryRuns } = await supabase
         .from("order_events")
@@ -403,7 +422,7 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
       const shippingMethods = (dryRuns ?? []).map(
         (event) => (event.data as { payload?: { shippingMethod?: number } } | null)?.payload?.shippingMethod
       );
-      expect(shippingMethods).toContain(3);
+      expect(shippingMethods).toContain(canada ? 1 : 3);
 
       const { data: items } = await supabase
         .from("order_items")
@@ -441,7 +460,7 @@ test(`${twoCars ? "two cars" : "one car"} → cart → Stripe test checkout → 
       await page.waitForURL(`**/admin/orders/${orderId}`, { timeout: 30_000 });
       await expect(page.getByText(orderId!.slice(0, 8), { exact: false }).first()).toBeVisible();
       await expect(page.getByText(/paid/i).first()).toBeVisible();
-      await expect(page.getByText("Express shipping").first()).toBeVisible();
+      await expect(page.getByText(canada ? "Standard shipping" : "Express shipping").first()).toBeVisible();
     });
   } finally {
     await cleanUp(supabase, { orderId, customerEmail, adminId, eventIds, uploads });

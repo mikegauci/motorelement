@@ -49,10 +49,14 @@ import {
 } from "@/lib/api/rateLimit";
 import { readJsonBody } from "@/lib/api/imageInput";
 import { captureServerError, validAnalyticsId, withErrorCapture } from "@/lib/observability/server";
+import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
 import {
+  EXPRESS_SHIPPING_COUNTRY,
   isExpressEligible,
   isShippingMethod,
   shippingCents,
+  toShippingCountry,
+  type ShippingCountry,
   type ShippingMethod,
 } from "@/lib/shop/shipping";
 
@@ -125,6 +129,7 @@ function giftCardProblem(error: string, wallet: GiftCardWallet) {
 async function startGiftCardCheckout(
   lines: PricedLine[],
   shippingMethod: ShippingMethod,
+  shippingCountry: ShippingCountry,
   expectedTotal: unknown
 ): Promise<GiftCardCheckout | NextResponse | null> {
   const requested = expectedTotal !== undefined;
@@ -150,7 +155,7 @@ async function startGiftCardCheckout(
   if (stored.orderId) await closeOpenCheckout(stored.orderId, "Replaced by a new checkout");
   if (!requested) return giftCardProblem("Your gift card is still loading. Please try again.", wallet);
 
-  const order = await priceGiftCardOrder(lines, shippingMethod, wallet);
+  const order = await priceGiftCardOrder(lines, shippingMethod, shippingCountry, wallet);
   if (order.plan.amount === 0) {
     return giftCardProblem("Your gift card has no balance to use. Remove it to continue.", wallet);
   }
@@ -199,6 +204,7 @@ async function handleCheckout(request: Request) {
     items?: unknown;
     marketingOptIn?: unknown;
     shippingMethod?: unknown;
+    shippingCountry?: unknown;
     analyticsId?: unknown;
     giftCardTotal?: unknown;
   }>(request, MAX_BODY_BYTES);
@@ -224,19 +230,44 @@ async function handleCheckout(request: Request) {
     return NextResponse.json({ error: "Invalid shipping method" }, { status: 400 });
   }
   const shippingMethod: ShippingMethod = requestedShipping;
+  const shippingCountry = toShippingCountry(parsed.data?.shippingCountry);
+  if (!shippingCountry) {
+    return NextResponse.json(
+      { error: "Choose a shipping country. Refresh the page if you don't see the option." },
+      { status: 400 }
+    );
+  }
+  const productTypes = pricedLines.map((line) => line.product.type);
+  if (wallArtBlockedCountries(productTypes).includes(shippingCountry)) {
+    return NextResponse.json(
+      { error: "An item in your cart can't ship to that country." },
+      { status: 400 }
+    );
+  }
+  if (shippingMethod === "express" && shippingCountry !== EXPRESS_SHIPPING_COUNTRY) {
+    return NextResponse.json(
+      { error: "Express shipping is only available to US addresses." },
+      { status: 400 }
+    );
+  }
   if (
     shippingMethod === "express" &&
-    !isExpressEligible(pricedLines.map((line) => line.product.type))
+    !isExpressEligible(productTypes)
   ) {
     return NextResponse.json(
       { error: "Express shipping is only available when every item is a t-shirt." },
       { status: 400 }
     );
   }
-  const amountShipping = shippingCents(shippingMethod);
+  const amountShipping = shippingCents(shippingMethod, shippingCountry);
   let giftCards: GiftCardCheckout | NextResponse | null;
   try {
-    giftCards = await startGiftCardCheckout(pricedLines, shippingMethod, parsed.data?.giftCardTotal);
+    giftCards = await startGiftCardCheckout(
+      pricedLines,
+      shippingMethod,
+      shippingCountry,
+      parsed.data?.giftCardTotal
+    );
   } catch (err) {
     console.error("[checkout] Gift card pricing failed:", err instanceof Error ? err.message : err);
     await captureServerError(err, "gift_cards", { step: "checkout_pricing" });
@@ -325,6 +356,7 @@ async function handleCheckout(request: Request) {
       orderId: order.id,
       lines,
       shippingMethod,
+      shippingCountry,
       origin,
       expiresInMinutes: hasDrop
         ? DROP_CHECKOUT_EXPIRY_MINUTES

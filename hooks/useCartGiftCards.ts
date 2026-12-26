@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCart } from "@/hooks/useCart";
 import { toCheckoutItem } from "@/lib/checkout/cartItem";
 import type { GiftCardQuote } from "@/lib/giftCards/cart";
-import type { ShippingMethod } from "@/lib/shop/shipping";
+import type { ShippingCountry, ShippingMethod } from "@/lib/shop/shipping";
 
 type GiftCardChange =
   | { type: "add"; code: string }
@@ -15,7 +15,7 @@ type GiftCardChange =
 
 const OFFLINE = "Network error. Please try again.";
 
-export function useCartGiftCards(shippingMethod: ShippingMethod) {
+export function useCartGiftCards(shippingMethod: ShippingMethod, shippingCountry?: ShippingCountry) {
   const { items, hydrated } = useCart();
   const [enabled, setEnabled] = useState(false);
   const [active, setActive] = useState(false);
@@ -41,7 +41,7 @@ export function useCartGiftCards(shippingMethod: ShippingMethod) {
         const response = await fetch("/api/cart/gift-cards", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items: items.map(toCheckoutItem), shippingMethod, change }),
+          body: JSON.stringify({ items: items.map(toCheckoutItem), shippingMethod, shippingCountry, change }),
         });
         const data = (await response.json().catch(() => ({}))) as { quote?: GiftCardQuote | null; error?: string };
         if (!response.ok) failure = data.error ?? "We couldn't check your gift card. Please try again.";
@@ -61,7 +61,7 @@ export function useCartGiftCards(shippingMethod: ShippingMethod) {
       }
       return failure;
     },
-    [items, shippingMethod]
+    [items, shippingMethod, shippingCountry]
   );
 
   useEffect(() => {

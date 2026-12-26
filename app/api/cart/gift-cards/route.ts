@@ -10,6 +10,7 @@ import { cardProblem, priceGiftCardOrder } from "@/lib/giftCards/quote";
 import { giftCardSpendingAccess } from "@/lib/giftCards/sales";
 import { readWallet, withWallet, type GiftCardWallet } from "@/lib/giftCards/wallet";
 import { withErrorCapture } from "@/lib/observability/server";
+import { toShippingCountry } from "@/lib/shop/shipping";
 import { requireServiceClient } from "@/lib/supabase/storage";
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const requestSchema = z.object({
   items: z.unknown(),
   shippingMethod: z.enum(["standard", "express"]).default("standard"),
+  shippingCountry: z.string().max(2).optional(),
   change: z
     .discriminatedUnion("type", [
       z.object({ type: z.literal("add"), code: z.string().max(100) }),
@@ -107,6 +109,10 @@ async function handlePost(request: Request) {
   const input = requestSchema.safeParse(parsed.data);
   if (!input.success) return refuse("Check what you entered and try again.");
   const { items, shippingMethod, change } = input.data;
+  const shippingCountry =
+    toShippingCountry(input.data.shippingCountry) ??
+    toShippingCountry(request.headers.get("x-vercel-ip-country")) ??
+    "US";
 
   const limited = await enforceRateLimits([
     ipRule(request, "cart-gift-cards", 120, WINDOW_SEC),
@@ -134,7 +140,7 @@ async function handlePost(request: Request) {
   }
   if (!wallet) return withWallet(NextResponse.json({ quote: null }, { headers: NO_STORE }), null);
 
-  const { quote, discountError } = await priceGiftCardOrder(lines, shippingMethod, wallet);
+  const { quote, discountError } = await priceGiftCardOrder(lines, shippingMethod, shippingCountry, wallet);
   if (discountError && (change?.type === "discount" || change?.type === "email")) return refuse(discountError);
   return withWallet(NextResponse.json({ quote }, { headers: NO_STORE }), wallet);
 }
