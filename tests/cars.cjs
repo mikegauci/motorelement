@@ -83,7 +83,7 @@ async function storage(url, method, body) {
 test.before(async () => {
   await db.setup(`create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);`);
-  db.migrate("20261226150000_car_pages.sql");
+  db.migrate("20261226131237_car_pages.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     assert.equal(url.origin, DATABASE_URL);
