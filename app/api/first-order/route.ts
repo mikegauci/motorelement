@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
+import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { enforceRateLimits, ipRule, isSameOriginRequest } from '@/lib/api/rateLimit'
 import { readJsonBody } from '@/lib/api/imageInput'
 import { getContent } from '@/lib/content/queries'
 import { getSessionUser } from '@/lib/auth/admin'
+import { SAVED_CODE_COOKIE } from '@/lib/conversion/savedCode'
+import { isCreatorCode } from '@/lib/creators/codes'
 import { hasPaidWebOrder, processFirstOrderSignup } from '@/lib/conversion/signup'
 
 export const runtime = 'nodejs'
@@ -32,7 +35,8 @@ function clientIp(request: Request) {
 
 export async function GET() {
   const content = await getContent('conversion')
-  if (!content.firstOrderPopup) {
+  const savedCode = (await cookies()).get(SAVED_CODE_COOKIE)?.value ?? ''
+  if (!content.firstOrderPopup || isCreatorCode(savedCode)) {
     return NextResponse.json({ eligible: false }, { headers: NO_STORE })
   }
   const user = await getSessionUser().catch(() => null)

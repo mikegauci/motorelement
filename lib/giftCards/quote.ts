@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { bundleSavingsCents, orderTotal, withoutBundlePricing, type PricedLine } from "@/lib/checkout/pricing";
 import { SAVED_CODE_COOKIE, normalizeSavedCode } from "@/lib/conversion/savedCode";
 import { hasPaidWebOrder } from "@/lib/conversion/signup";
+import { creatorIdForPromotion } from "@/lib/creators/creators";
 import { referralCodeProblem } from "@/lib/referrals/offers";
 import { shippingCents, type ShippingMethod } from "@/lib/shop/shipping";
 import { findCheckoutPromotion, promotionDiscount, type CheckoutPromotion } from "@/lib/stripe/checkoutCode";
@@ -18,6 +19,7 @@ export interface PricedGiftCardOrder {
   cardIds: string[];
   promotion: CheckoutPromotion | null;
   discountError: string | null;
+  creatorId: string | null;
 }
 
 interface OwnHolds {
@@ -87,12 +89,13 @@ interface Discount {
   note: string | null;
   error: string | null;
   needsEmail: boolean;
+  creatorId: string | null;
 }
 
 async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own: OwnHolds): Promise<Discount> {
   const code =
     wallet.code === undefined ? normalizeSavedCode((await cookies()).get(SAVED_CODE_COOKIE)?.value) : wallet.code;
-  const none = { code, amount: 0, promotion: null, note: null, error: null, needsEmail: false };
+  const none = { code, amount: 0, promotion: null, note: null, error: null, needsEmail: false, creatorId: null };
   if (!code) return none;
   const refuse = (error: string) => ({ ...none, note: error, error });
 
@@ -111,8 +114,9 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
     return refuse(`That discount code needs at least ${money(promotion.minimumAmount)} of products.`);
   }
   const amount = promotionDiscount(promotion, fullPrice);
+  const creatorId = promotion.creator ? await creatorIdForPromotion(promotion.id) : null;
   if (amount <= bundleSavings) {
-    return { ...none, note: "Your bundle saves more, so this code isn't used on this order." };
+    return { ...none, creatorId, note: "Your bundle saves more, so this code isn't used on this order." };
   }
   if (promotion.firstOrder) {
     if (!wallet.email) {
@@ -129,6 +133,7 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
     code: promotion.code,
     amount,
     promotion,
+    creatorId,
     note: bundleSavings > 0 ? "Saves more than your bundle, so it replaces the bundle discount." : null,
   };
 }
@@ -158,6 +163,7 @@ export async function priceGiftCardOrder(
     cardIds: usable.map((card) => card.id),
     promotion: discount.promotion,
     discountError: discount.error,
+    creatorId: discount.creatorId,
     quote: {
       cards,
       subtotal,

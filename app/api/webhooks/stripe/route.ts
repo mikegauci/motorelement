@@ -37,6 +37,7 @@ import {
   recordOrderCardRefund,
   releaseOrderGiftCards,
 } from "@/lib/giftCards/orderPayments";
+import { attributeOrderToCode } from "@/lib/creators/creators";
 import { settleReferralSafely } from "@/lib/referrals/settle";
 import type { Order, OrderShippingAddress } from "@/types/order";
 import {
@@ -55,6 +56,11 @@ function paymentIntentId(session: Stripe.Checkout.Session): string | null {
   return typeof session.payment_intent === "string"
     ? session.payment_intent
     : session.payment_intent?.id ?? null;
+}
+
+function promotionCodeId(session: Stripe.Checkout.Session): string | null {
+  const promotion = session.discounts?.find((discount) => discount.promotion_code)?.promotion_code;
+  return typeof promotion === "string" ? promotion : promotion?.id ?? null;
 }
 
 function shippingAddressFrom(
@@ -190,6 +196,8 @@ async function handleSessionPaid(
   const discountCode = usesGiftCard
     ? order.discountCode
     : amountDiscount > 0 ? await promotionCodeForSession(session) : null;
+  const usedPromotion = usesGiftCard ? null : promotionCodeId(session);
+  if (usedPromotion) await attributeOrderToCode(order.id, usedPromotion);
   const { updated, error: paidError } = await markOrderPaid(order.id, {
     stripePaymentId: paymentIntentId(session),
     customerId,

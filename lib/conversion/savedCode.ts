@@ -1,13 +1,19 @@
+import { isCreatorCode } from "@/lib/creators/codes";
+
 export const SAVED_CODE_COOKIE = "me_promo_code";
 export const SAVED_CODE_PARAM = "code";
 const SAVED_CODE_MAX_AGE_SEC = 60 * 24 * 60 * 60;
 
 const SAVED_CODE_PATTERN = /^(WELCOME|THANKS|BACK|FRIEND)-[A-HJ-NP-Z2-9]{6}$/;
 
-export function normalizeSavedCode(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const code = value.trim().toUpperCase();
+export function savedCodeFromLink(value: string | null | undefined): string | null {
+  const code = value?.trim().toUpperCase() ?? "";
   return SAVED_CODE_PATTERN.test(code) ? code : null;
+}
+
+export function normalizeSavedCode(value: string | null | undefined): string | null {
+  const code = value?.trim().toUpperCase() ?? "";
+  return SAVED_CODE_PATTERN.test(code) || isCreatorCode(code) ? code : null;
 }
 
 export function savedCodeCookieOptions(expires?: Date) {

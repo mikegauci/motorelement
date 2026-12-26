@@ -32,6 +32,7 @@ import {
 } from "@/lib/giftCards/orderPayments";
 import { priceGiftCardOrder, type PricedGiftCardOrder } from "@/lib/giftCards/quote";
 import { giftCardSpendingAccess } from "@/lib/giftCards/sales";
+import { creatorIdForPromotion } from "@/lib/creators/creators";
 import { referralCodeEmail } from "@/lib/referrals/offers";
 import { readWallet, withWallet, type GiftCardWallet } from "@/lib/giftCards/wallet";
 import { claimDropStock } from "@/lib/supabase/queries/drops";
@@ -66,6 +67,7 @@ interface SavedCodeDecision {
   promotion: SavedPromotion | null;
   clearCookie: boolean;
   friendEmail?: string | null;
+  creatorId?: string | null;
 }
 
 async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
@@ -76,12 +78,14 @@ async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
 
   let promotion: SavedPromotion | null;
   let friendEmail: string | null = null;
+  let creatorId: string | null = null;
   try {
     promotion = await findSavedPromotion(code);
     if (promotion?.referral) {
       friendEmail = await referralCodeEmail(promotion.id);
       if (!friendEmail) promotion = null;
     }
+    if (promotion?.creator) creatorId = await creatorIdForPromotion(promotion.id);
   } catch (err) {
     await captureServerError(err, "checkout", { step: "saved_code_lookup" });
     return { lines, promotion: null, clearCookie: false };
@@ -94,12 +98,13 @@ async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
     discountedSubtotalCents: orderTotal(lines),
     percentOff: promotion.percentOff,
   });
-  if (!useCode) return { lines, promotion: null, clearCookie: false };
+  if (!useCode) return { lines, promotion: null, clearCookie: false, creatorId };
   return {
     lines: bundleSavings > 0 ? withoutBundlePricing(lines) : lines,
     promotion,
     clearCookie: false,
     friendEmail,
+    creatorId,
   };
 }
 
@@ -242,9 +247,9 @@ async function handleCheckout(request: Request) {
   }
   if (giftCards instanceof NextResponse) return giftCards;
   const savedCode: SavedCodeDecision = giftCards
-    ? { lines: giftCards.order.lines, promotion: null, clearCookie: false }
+    ? { lines: giftCards.order.lines, promotion: null, clearCookie: false, creatorId: giftCards.order.creatorId }
     : await applySavedCode(pricedLines);
-  const { lines, promotion, friendEmail } = savedCode;
+  const { lines, promotion, friendEmail, creatorId } = savedCode;
 
   const { data: order, error: orderError } = await createPendingOrder({
     total: orderTotal(lines) + amountShipping,
@@ -253,6 +258,7 @@ async function handleCheckout(request: Request) {
     offerTerms: issueTerms(null, "confirmation", (await getOfferSettings()).confirmation),
     shippingMethod,
     amountShipping,
+    creatorId,
     items: lines.map((line) => line.order),
     ...(giftCards && { customerEmail: giftCards.order.quote.email }),
   });
@@ -328,6 +334,7 @@ async function handleCheckout(request: Request) {
       recovery: !hasDrop && !giftCards,
       buyer: friendEmail && buyer?.email.toLowerCase() !== friendEmail ? null : buyer,
       customerEmail: friendEmail,
+      codeEntry: !creatorId,
       analyticsId: validAnalyticsId(parsed.data?.analyticsId),
       ...(promotion && { promotionCodeId: promotion.id }),
       ...(giftCards && { giftCard: giftCardSession(giftCards.order) }),

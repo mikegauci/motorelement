@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/email/layout";
+import { creatorsPromoted } from "@/lib/creators/settings";
+import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { storefrontSlug } from "@/lib/shop/productSlugs";
@@ -17,6 +19,8 @@ interface StaticPage {
 }
 
 const GIFT_CARDS_PAGE: StaticPage = { path: GIFT_CARDS_PATH, changeFrequency: "monthly", priority: 0.7 };
+
+const CREATORS_PAGE: StaticPage = { path: CREATORS_PATH, changeFrequency: "monthly", priority: 0.4 };
 
 const STATIC_PAGES: StaticPage[] = [
   { path: "/", changeFrequency: "weekly", priority: 1 },
@@ -38,8 +42,9 @@ function latest(dates: (string | null | undefined)[]): Date | undefined {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createPublicClient();
-  const [giftCards, products, content, corner] = await Promise.all([
+  const [giftCards, creators, products, content, corner] = await Promise.all([
     giftCardsPromoted(),
+    creatorsPromoted(),
     supabase.from("products").select("slug, updated_at").eq("active", true).eq("visibility", "public").order("sort_order"),
     supabase.from("site_content").select("key, updated_at"),
     supabase.from("customers_corner_builds").select("reviewed_at").order("reviewed_at", { ascending: false, nullsFirst: false }).limit(1),
@@ -55,7 +60,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/customers-corner": latest([corner.data?.[0]?.reviewed_at]),
   };
 
-  const pages = [...STATIC_PAGES, ...(giftCards ? [GIFT_CARDS_PAGE] : [])].map(({ path, contentKey, changeFrequency, priority }) => {
+  const pages = [...STATIC_PAGES, ...(giftCards ? [GIFT_CARDS_PAGE] : []), ...(creators ? [CREATORS_PAGE] : [])].map(({ path, contentKey, changeFrequency, priority }) => {
     const lastModified = contentKey ? latest([contentUpdated.get(contentKey)]) : lastModifiedFor[path];
     return {
       url: `${siteUrl()}${path}`,

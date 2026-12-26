@@ -782,6 +782,90 @@ export type Database = {
           },
         ]
       }
+      creator_settings: {
+        Row: {
+          enabled: boolean
+          id: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      creators: {
+        Row: {
+          code: string
+          country: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          email: string
+          email_error: string | null
+          email_sent_at: string | null
+          id: string
+          instagram: string | null
+          name: string
+          paypal_email: string
+          promotion_code_id: string | null
+          status: string
+          terms_accepted_at: string
+          test_mode: boolean
+          tiktok: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          country: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          email: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          instagram?: string | null
+          name: string
+          paypal_email: string
+          promotion_code_id?: string | null
+          status?: string
+          terms_accepted_at?: string
+          test_mode: boolean
+          tiktok?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          country?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          email?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          id?: string
+          instagram?: string | null
+          name?: string
+          paypal_email?: string
+          promotion_code_id?: string | null
+          status?: string
+          terms_accepted_at?: string
+          test_mode?: boolean
+          tiktok?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       referral_links: {
         Row: {
           code: string
@@ -1214,6 +1298,7 @@ export type Database = {
           amount_refunded: number
           channel: string
           created_at: string
+          creator_id: string | null
           customer_email: string | null
           customer_id: string | null
           delivered_at: string | null
@@ -1258,6 +1343,7 @@ export type Database = {
           amount_refunded?: number
           channel?: string
           created_at?: string
+          creator_id?: string | null
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null
@@ -1302,6 +1388,7 @@ export type Database = {
           amount_refunded?: number
           channel?: string
           created_at?: string
+          creator_id?: string | null
           customer_email?: string | null
           customer_id?: string | null
           delivered_at?: string | null

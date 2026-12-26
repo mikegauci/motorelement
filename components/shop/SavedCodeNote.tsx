@@ -1,16 +1,18 @@
 "use client";
 
 import { useCart } from "@/hooks/useCart";
-import { useSavedCode } from "@/hooks/useSavedCode";
+import { useSavedCodeState } from "@/hooks/useSavedCode";
+import { CreatorCodeEntry } from "@/components/shop/creators/CreatorCodeEntry";
 import { codeBeatsBundle } from "@/lib/conversion/savedCode";
 import { cartBundleSavingsCents } from "@/lib/shop/upsells";
 import { useCartOffers } from "@/components/providers/OfferSettingsProvider";
 
 export function SavedCodeNote({ className = "" }: { className?: string }) {
   const { items, totalPrice } = useCart();
-  const saved = useSavedCode();
+  const { saved, creatorCodes } = useSavedCodeState();
   const offers = useCartOffers();
-  if (!saved || items.length === 0) return null;
+  if (items.length === 0) return null;
+  if (!saved) return creatorCodes ? <CreatorCodeEntry className={className} /> : null;
 
   const bundleSavingsCents = cartBundleSavingsCents(items, offers);
   const useCode = codeBeatsBundle({

@@ -4,6 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
+import { setCreatorsAction } from "@/app/(admin)/admin/creators/actions";
 import { setReferralsAction } from "@/app/(admin)/admin/referrals/actions";
 import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
 import { Modal } from "@/components/admin/ui/Modal";
@@ -12,6 +13,7 @@ import { buttonClass } from "@/components/admin/ui/classes";
 import { useFormResult } from "@/components/admin/ui/useFormResult";
 import { formatDateTime } from "@/components/admin/orders/format";
 import type { FormState } from "@/lib/admin/action";
+import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import type { GiftCardSwitch } from "@/lib/giftCards/sales";
 
@@ -49,6 +51,17 @@ const SWITCHES = {
       "Links stop working for new friends and invite emails stop. Codes already sent still work, and credit already promised is still paid.",
     turnOn:
       "Paying customers will see their link straight away and get one invite email 7 days after delivery. Friends get codes, and customers earn credits.",
+  },
+  creators: {
+    title: "Creator programme",
+    action: setCreatorsAction,
+    path: CREATORS_PATH,
+    link: "View page",
+    on: "Anyone can apply, and the page is linked in the footer.",
+    off: "Only signed-in staff can see the page and apply. Codes of approved creators still work.",
+    turnOff:
+      "The page disappears and applications stop. Codes and links of approved creators keep working, so pause a creator to stop theirs.",
+    turnOn: "The page is linked in the footer and anyone can apply straight away.",
   },
 } as const;
 

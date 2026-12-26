@@ -10,7 +10,7 @@ function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-function CodeForm({
+export function CodeForm({
   id,
   label,
   action,

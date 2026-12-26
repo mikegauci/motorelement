@@ -42,12 +42,12 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 1: Apply and approve
 
-- [ ] `/creators` page and application form.
-- [ ] Admin page to approve, reject and pause creators.
-- [ ] Create the 15% code on approval, and a link that saves it for checkout, with and without a gift card.
-- [ ] Application emails and the owner alert.
-- [ ] An off switch for the whole programme, off by default.
-- [ ] Draft terms, including labelling posts as ads.
+- [x] `/creators` page and application form.
+- [x] Admin page to approve, reject and pause creators.
+- [x] Create the 15% code on approval, and a link that saves it for checkout, with and without a gift card.
+- [x] Application emails and the owner alert.
+- [x] An off switch for the whole programme, off by default.
+- [x] Draft terms, including labelling posts as ads.
 
 ## PR 2: Commission and payouts
 

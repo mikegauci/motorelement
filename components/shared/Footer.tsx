@@ -5,6 +5,8 @@ import { CookieSettingsButton } from "@/components/shared/CookieConsent";
 import { PRIMARY_BUILD_HREF } from "@/components/shop/homeCta";
 import { SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
 import { getContent } from "@/lib/content/queries";
+import { creatorsPromoted } from "@/lib/creators/settings";
+import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 
@@ -28,7 +30,11 @@ const legalLinkClass =
   "text-xs text-muted uppercase tracking-widest transition-colors hover:text-white";
 
 export async function Footer() {
-  const [content, giftCards] = await Promise.all([getContent("footer"), giftCardsPromoted()]);
+  const [content, giftCards, creators] = await Promise.all([
+    getContent("footer"),
+    giftCardsPromoted(),
+    creatorsPromoted(),
+  ]);
 
   return (
     <footer className="bg-obsidian border-t border-border">
@@ -43,7 +49,11 @@ export async function Footer() {
 
           <FooterColumn
             title="Shop"
-            links={giftCards ? [...shopLinks, { href: GIFT_CARDS_PATH, label: "Gift cards" }] : shopLinks}
+            links={[
+              ...shopLinks,
+              ...(giftCards ? [{ href: GIFT_CARDS_PATH, label: "Gift cards" }] : []),
+              ...(creators ? [{ href: CREATORS_PATH, label: "Creators" }] : []),
+            ]}
           />
           <FooterColumn title="Support" links={supportLinks} />
 
