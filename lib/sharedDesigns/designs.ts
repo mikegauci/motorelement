@@ -1,9 +1,17 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { getSessionUser } from "@/lib/auth/admin";
 import { captureServerError } from "@/lib/observability/server";
+import { normalizeEmail } from "@/lib/marketing/suppression";
 import { getProductBySlug } from "@/lib/supabase/queries/products";
 import { requireServiceClient } from "@/lib/supabase/storage";
-import { isSharedDesignToken, OWN_LINKS_MAX, type SharedDesignEvent, type SharedTheme } from "./path";
+import type { Database } from "@/types/supabase";
+import {
+  isSharedDesignToken,
+  OWN_LINKS_MAX,
+  type SharedDesignEvent,
+  type SharedDesignSource,
+  type SharedTheme,
+} from "./path";
 import { renderSharePicture } from "./picture";
 
 const BUCKET = "shared-designs";
@@ -18,6 +26,8 @@ export interface SharedDesign {
   productId: string | null;
   picturePath: string;
   theme: SharedTheme;
+  customerId: string | null;
+  orderId: string | null;
 }
 
 const bucket = () => requireServiceClient().storage.from(BUCKET);
@@ -29,15 +39,23 @@ function sameKey(key: unknown, hash: string) {
   return typeof key === "string" && timingSafeEqual(Buffer.from(hashKey(key)), Buffer.from(hash));
 }
 
-async function signedInCustomerId() {
-  const user = await getSessionUser().catch(() => null);
-  if (!user?.email) return null;
+async function customerIdFor(email: string) {
   const { data } = await requireServiceClient()
     .from("customers")
     .select("id")
-    .eq("email", user.email.toLowerCase())
+    .eq("email", normalizeEmail(email))
     .maybeSingle();
   return data?.id ?? null;
+}
+
+export async function signedInEmail() {
+  const user = await getSessionUser().catch(() => null);
+  return user?.email ?? null;
+}
+
+async function signedInCustomerId() {
+  const email = await signedInEmail();
+  return email ? customerIdFor(email) : null;
 }
 
 export async function createSharedDesign(artwork: Buffer, productSlug: string) {
@@ -45,6 +63,20 @@ export async function createSharedDesign(artwork: Buffer, productSlug: string) {
   if (!product) throw new UnknownProductError("Unknown product.");
   const [{ picture, theme }, customerId] = await Promise.all([renderSharePicture(artwork), signedInCustomerId()]);
 
+  return storeSharedDesign(picture, { theme, product_id: product.id, customer_id: customerId, source: "product" });
+}
+
+export async function storeSharedDesign(
+  picture: Buffer,
+  details: {
+    theme: SharedTheme;
+    product_id: string;
+    customer_id: string | null;
+    source: SharedDesignSource;
+    order_id?: string;
+    order_item_id?: string;
+  }
+) {
   const path = `${randomUUID()}.jpg`;
   const upload = await bucket().upload(path, picture, { contentType: "image/jpeg" });
   if (upload.error) throw new Error(`Shared picture upload: ${upload.error.message}`);
@@ -54,10 +86,8 @@ export async function createSharedDesign(artwork: Buffer, productSlug: string) {
   const { error } = await requireServiceClient().from("shared_designs").insert({
     token,
     remove_key_hash: hashKey(key),
-    product_id: product.id,
     picture_path: path,
-    theme,
-    customer_id: customerId,
+    ...details,
   });
   if (error) {
     await bucket().remove([path]);
@@ -70,7 +100,7 @@ export async function findSharedDesign(token: string): Promise<SharedDesign | nu
   if (!isSharedDesignToken(token)) return null;
   const { data, error } = await requireServiceClient()
     .from("shared_designs")
-    .select("id,token,product_id,picture_path,theme")
+    .select("id,token,product_id,picture_path,theme,customer_id,order_id")
     .eq("token", token)
     .is("removed_at", null)
     .maybeSingle();
@@ -82,6 +112,8 @@ export async function findSharedDesign(token: string): Promise<SharedDesign | nu
     productId: data.product_id,
     picturePath: data.picture_path,
     theme: data.theme as SharedTheme,
+    customerId: data.customer_id,
+    orderId: data.order_id,
   };
 }
 
@@ -116,6 +148,37 @@ export async function removeOwnSharedDesign(token: string, key: string | null): 
   const [own] = await verifiedOwnDesigns([{ token, key }]);
   if (!own) return false;
   if (own.picture_path) await removeDesign(own.id, own.picture_path, "customer");
+  return true;
+}
+
+export async function accountSharedDesigns(email: string) {
+  const db = requireServiceClient();
+  const [customerId, orders] = await Promise.all([
+    customerIdFor(email),
+    db.from("orders").select("id").eq("customer_email", normalizeEmail(email)).not("paid_at", "is", null),
+  ]);
+  if (orders.error) throw new Error(`Shared design orders: ${orders.error.message}`);
+  const owners = [
+    ...(customerId ? [`customer_id.eq.${customerId}`] : []),
+    ...(orders.data.length > 0 ? [`order_id.in.(${orders.data.map(({ id }) => id).join(",")})`] : []),
+  ];
+  if (owners.length === 0) return [];
+  const { data, error } = await db
+    .from("shared_designs")
+    .select("id,token,product_id,picture_path,created_at")
+    .is("removed_at", null)
+    .or(owners.join(","))
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Account shared designs: ${error.message}`);
+  return data;
+}
+
+export async function removeAccountSharedDesign(token: string): Promise<boolean> {
+  const email = isSharedDesignToken(token) ? await signedInEmail() : null;
+  if (!email) return false;
+  const own = (await accountSharedDesigns(email)).find((design) => design.token === token);
+  if (!own?.picture_path) return false;
+  await removeDesign(own.id, own.picture_path, "customer");
   return true;
 }
 
@@ -187,16 +250,23 @@ export async function sweepSharedDesigns() {
 
 export async function listSharedDesigns(token: string | null, limit: number, offset: number) {
   const db = requireServiceClient();
-  const [list, totals, count] = await Promise.all([
+  const [list, totals, count, sources] = await Promise.all([
     db.rpc("list_shared_designs", { p_token: token, p_limit: limit, p_offset: offset }),
     db.rpc("shared_design_totals"),
     db.from("shared_designs").select("id", { count: "exact", head: true }),
+    db.rpc("shared_design_sources"),
   ]);
-  const error = list.error ?? totals.error ?? count.error;
+  const error = list.error ?? totals.error ?? count.error ?? sources.error;
   if (error) throw new Error(`Shared designs: ${error.message}`);
-  return { rows: list.data ?? [], totals: totals.data![0], total: token ? list.data!.length : count.count ?? 0 };
+  return {
+    rows: list.data ?? [],
+    totals: totals.data![0],
+    total: token ? list.data!.length : count.count ?? 0,
+    sources: (sources.data ?? []) as SharedDesignSources,
+  };
 }
 
+type SharedDesignSources = Database["public"]["Functions"]["shared_design_sources"]["Returns"];
 export type SharedDesignSummary = Awaited<ReturnType<typeof listSharedDesigns>>["rows"][number];
 
 export async function getSharedDesignsByCustomer(customerId: string, orderIds: string[]) {

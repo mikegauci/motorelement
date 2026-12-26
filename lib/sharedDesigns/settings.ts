@@ -18,14 +18,18 @@ export async function setSharingEnabled(enabled: boolean, actor: string) {
   if (error || data.length !== 1) throw new Error(`Shared design settings: ${error?.message ?? "row missing"}`);
 }
 
-export async function canShareDesigns(): Promise<boolean> {
-  const enabled = await getSharingSwitch().then(
+export async function sharingLive(): Promise<boolean> {
+  if (process.env.VERCEL_ENV === "preview") return false;
+  return getSharingSwitch().then(
     (setting) => setting.enabled,
     async (error) => {
       await captureServerError(error, "shared_designs", { step: "settings" });
       return false;
     }
   );
-  if (enabled && process.env.VERCEL_ENV !== "preview") return true;
+}
+
+export async function canShareDesigns(): Promise<boolean> {
+  if (await sharingLive()) return true;
   return !!(await staffSession().catch(() => null));
 }

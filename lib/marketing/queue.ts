@@ -25,12 +25,15 @@ import { referralUrlFor } from '@/lib/referrals/links'
 import { hasReferralOffer } from '@/lib/referrals/offers'
 import { referralsLive } from '@/lib/referrals/settings'
 import { firstNameFrom, loadReviewableOrder, reviewProductLabel } from '@/lib/reviews/orderReview'
+import { shareableItemIds } from '@/lib/sharedDesigns/orderDesigns'
+import { sharingLive } from '@/lib/sharedDesigns/settings'
 import { retryPendingReviewRewards } from '@/lib/reviews/reviewReward'
-import { reviewPageUrl } from './reviewToken'
+import { reviewPageUrl, sharePageUrl } from './orderLinks'
 import { isMarketingSuppressed, normalizeEmail } from './suppression'
 import { sendMarketingEmail } from './sendMarketingEmail'
 import { hasUnsubscribeSecret, unsubscribePageUrl } from './unsubscribeToken'
 import { captureServerError } from '@/lib/observability/server'
+import type { Order } from '@/types/order'
 
 const HOUR_MS = 60 * 60 * 1000
 const CHECKOUT_STEP_DELAYS_MS = { 1: HOUR_MS, 2: 24 * HOUR_MS } as const
@@ -410,6 +413,11 @@ async function alreadyGotFirstOrderCode(row: MarketingRow) {
   return hasReferralOffer(row.email)
 }
 
+async function shareUrlFor(order: Order) {
+  if (!(await sharingLive())) return null
+  return (await shareableItemIds([order])).size > 0 ? sharePageUrl(order.id) : null
+}
+
 async function reviewRequestEmail(row: MarketingRow) {
   if (!row.order_id) return { stop: 'missing_order' as const }
   const loaded = await loadReviewableOrder(row.order_id)
@@ -424,6 +432,7 @@ async function reviewRequestEmail(row: MarketingRow) {
       productName: reviewProductLabel(loaded.productNames),
       thumbnailUrl: loaded.thumbnailUrl,
       reviewUrl: reviewPageUrl(loaded.order.id),
+      shareUrl: await shareUrlFor(loaded.order),
       rewardPercentOff: REVIEW_REWARD_PERCENT_OFF,
       unsubscribeUrl: unsubscribePageUrl(row.email),
     }),

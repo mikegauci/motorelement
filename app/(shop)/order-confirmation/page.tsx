@@ -21,6 +21,9 @@ import type { Order } from "@/types/order";
 import { EXPRESS_DESIGNER_NOTE, shippingLabel } from "@/lib/shop/shipping";
 
 import { OrderOffers } from "@/components/shop/OrderOffers";
+import { ShareOrderItem } from "@/components/shop/share/ShareOrderItem";
+import { shareableItemIds } from "@/lib/sharedDesigns/orderDesigns";
+import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 import { OrderReferral } from "@/components/shop/referrals/OrderReferral";
 
 const SESSION_ID_PATTERN = /^(cs_(test|live)_[A-Za-z0-9]{10,200}|offer_[a-f0-9]{64})$/;
@@ -105,7 +108,10 @@ export default async function OrderConfirmationPage({
 
   const isPaid = PAID_ORDER_STATUSES.includes(order.status);
   const isRefunded = order.status === "refunded";
-  const names = await productNames(order);
+  const [names, shareable] = await Promise.all([
+    productNames(order),
+    canShareDesigns().then((allowed) => (allowed ? shareableItemIds([order]) : new Set<string>())),
+  ]);
   const items = order.items ?? [];
   const hasDesignerItems = items.some((item) => item.illustrationMode === "designer");
   const savedCode = savedCodeFromLink((await cookies()).get(SAVED_CODE_COOKIE)?.value);
@@ -187,7 +193,7 @@ export default async function OrderConfirmationPage({
                     {formatPrice(item.lineTotal)}
                   </p>
                 </div>
-                {links.length > 0 && (
+                {(links.length > 0 || shareable.has(item.id)) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {links.map((link) => (
                       <a
@@ -198,6 +204,9 @@ export default async function OrderConfirmationPage({
                         Download {link.label}
                       </a>
                     ))}
+                    {shareable.has(item.id) && (
+                      <ShareOrderItem itemId={item.id} itemName={label} access={{ via: "order", sessionId }} />
+                    )}
                   </div>
                 )}
               </div>

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { removeOwnLink, type OwnLink } from "@/lib/sharedDesigns/ownLinks";
+import { removeOwnLink } from "@/lib/sharedDesigns/ownLinks";
 
 const textButton = "underline underline-offset-4 hover:text-white disabled:opacity-50";
 
-export function RemoveOwnLink({ link, onRemoved }: { link: Pick<OwnLink, "token" | "key">; onRemoved: () => void }) {
+export function RemoveOwnLink({ link, onRemoved }: { link: { token: string; key?: string }; onRemoved: () => void }) {
   const [step, setStep] = useState<"idle" | "asking" | "removing">("idle");
   const [error, setError] = useState<string | null>(null);
 

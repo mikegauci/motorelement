@@ -6,8 +6,10 @@ import { MakeYoursLink, SharedDesignOwner } from "@/components/shop/share/Shared
 import { primaryCtaClass } from "@/components/shop/homeCta";
 import { Container } from "@/components/ui/Container";
 import { carProducts, formatPrice } from "@/lib/cars/page";
+import { REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { findSharedDesign, markSharedDesignOpened } from "@/lib/sharedDesigns/designs";
+import { friendOfferPath } from "@/lib/sharedDesigns/friendOffer";
 import { sharedDesignPath, sharedPicturePath, sharedPreviewPath } from "@/lib/sharedDesigns/path";
 import type { ProductType } from "@/types/product";
 
@@ -48,6 +50,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function SharedDesignPage(props: Props) {
   const [design, products] = await Promise.all([currentDesign(props), carProducts()]);
   after(() => markSharedDesignOpened(design.id));
+  const offer = await friendOfferPath(design);
   const { token, theme } = design;
   const same = products.find(({ id }) => id === design.productId);
   const listed = PRODUCTS.flatMap((item) => {
@@ -76,12 +79,20 @@ export default async function SharedDesignPage(props: Props) {
             <p className="mt-4 max-w-[480px] text-base text-neutral-300 md:text-lg">
               Send us a photo of yours and we&apos;ll draw it, with your wheels, your color and your plate.
             </p>
+            {offer && (
+              <div className="mt-6 max-w-[480px] border border-l-4 border-border border-l-ignition bg-obsidian px-5 py-4">
+                <h2 className="font-heading text-[28px] uppercase leading-none text-white">
+                  {REFERRAL_PERCENT_OFF}% off your first order
+                </h2>
+                <p className="mt-2 text-sm text-neutral-300">From the friend who shared this. We&apos;ll email you the code.</p>
+              </div>
+            )}
             <MakeYoursLink
               token={token}
-              href={same ? `/product/${same.slug}` : "/products"}
-              className={`${primaryCtaClass} mt-6 w-full md:w-auto md:px-10`}
+              href={offer ?? (same ? `/product/${same.slug}` : "/products")}
+              className={`${primaryCtaClass} ${offer ? "mt-4" : "mt-6"} w-full md:w-auto md:px-10`}
             >
-              Make yours
+              {offer ? `Get ${REFERRAL_PERCENT_OFF}% off and make yours` : "Make yours"}
             </MakeYoursLink>
             {products.length > 0 && (
               <p className="mt-3 text-sm text-neutral-400">

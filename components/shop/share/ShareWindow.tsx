@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Download, Link2, Loader2, Share, X } from "lucide-react";
+import { REFERRAL_CREDIT, REFERRAL_MINIMUM, REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 import { formatDownloadArtworkPrice } from "@/lib/shop/downloadArtwork";
 import { findOwnLink, forgetOwnLink, saveOwnLink, type OwnLink } from "@/lib/sharedDesigns/ownLinks";
-import { sharedDesignPath, sharedPicturePath } from "@/lib/sharedDesigns/path";
+import { sharedDesignPath, sharedPicturePath, type OrderShareAccess } from "@/lib/sharedDesigns/path";
 import { trackSharedDesign } from "@/lib/sharedDesigns/track";
 import { fingerprint, reducedArtwork } from "./artworkFile";
 import { RemoveOwnLink } from "./RemoveOwnLink";
@@ -21,7 +23,10 @@ const subscribe = () => () => undefined;
 const canUseShareSheet = () => typeof navigator.share === "function";
 const savesThroughShareSheet = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 
-type Ready = { link: OwnLink; url: string; picture: File; pictureUrl: string };
+type NewDesign = { productSlug: string; artwork: string };
+type OrderedDesign = { itemId: string; access: OrderShareAccess };
+type Design = NewDesign | OrderedDesign;
+type Ready = { link: { token: string; key?: string }; offer: boolean; url: string; picture: File; pictureUrl: string };
 type State = { status: "loading" } | { status: "failed"; error: string } | { status: "removed" } | ({ status: "ready" } & Ready);
 
 async function fetchPicture(token: string) {
@@ -44,7 +49,7 @@ async function createLink(file: Blob, productSlug: string, artwork: string): Pro
   return link;
 }
 
-async function prepare(source: string, productSlug: string): Promise<Ready> {
+async function linkForNewDesign({ artwork: source, productSlug }: NewDesign) {
   const file = await reducedArtwork(source);
   const artwork = await fingerprint(file, productSlug);
   let link = findOwnLink({ artwork });
@@ -55,8 +60,29 @@ async function prepare(source: string, productSlug: string): Promise<Ready> {
     picture = await fetchPicture(link.token);
     if (!picture) throw new Error("We couldn't load your picture. Please try again.");
   }
+  return { link, picture, offer: false };
+}
+
+async function linkForOrder({ itemId, access }: OrderedDesign) {
+  const response = await fetch("/api/shared-designs/order", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ itemId, access }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.token) throw new Error(data.error || "We couldn't make your link. Please try again.");
+  const { token, key, offer } = data as { token: string; key: string | null; offer: boolean };
+  if (key) saveOwnLink({ token, key, artwork: `order:${itemId}` });
+  const picture = await fetchPicture(token);
+  if (!picture) throw new Error("We couldn't load your picture. Please try again.");
+  return { link: { token, key: key ?? findOwnLink({ token })?.key }, picture, offer };
+}
+
+async function prepare(design: Design): Promise<Ready> {
+  const { link, picture, offer } = await ("itemId" in design ? linkForOrder(design) : linkForNewDesign(design));
   return {
     link,
+    offer,
     picture,
     pictureUrl: URL.createObjectURL(picture),
     url: `${window.location.origin}${sharedDesignPath(link.token)}`,
@@ -65,24 +91,22 @@ async function prepare(source: string, productSlug: string): Promise<Ready> {
 
 const preparing = new Map<string, Promise<Ready>>();
 
-function prepareOnce(source: string, productSlug: string) {
-  const id = `${productSlug}:${source}`;
-  const running = preparing.get(id) ?? prepare(source, productSlug).finally(() => preparing.delete(id));
+const designId = (design: Design) => ("itemId" in design ? design.itemId : `${design.productSlug}:${design.artwork}`);
+
+function prepareOnce(design: Design) {
+  const id = designId(design);
+  const running = preparing.get(id) ?? prepare(design).finally(() => preparing.delete(id));
   preparing.set(id, running);
   return running;
 }
 
 export function ShareWindow({
-  productSlug,
-  artwork,
-  downloadAdded,
-  onAddDownload,
+  design,
+  download,
   onClose,
 }: {
-  productSlug: string;
-  artwork: string;
-  downloadAdded: boolean;
-  onAddDownload: () => void;
+  design: Design;
+  download?: { added: boolean; onAdd: () => void };
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -91,10 +115,13 @@ export function ShareWindow({
   const [addedHere, setAddedHere] = useState(false);
   const canShare = useSyncExternalStore(subscribe, canUseShareSheet, () => false);
   const ready = state.status === "ready" ? state : null;
+  const id = designId(design);
+  const latestDesign = useRef(design);
+  const removable = !!ready?.link.key || ("access" in design && design.access.via === "account");
 
   const load = useCallback(() => {
     let current = true;
-    prepareOnce(artwork, productSlug).then(
+    prepareOnce(latestDesign.current).then(
       (result) => current && setState({ status: "ready", ...result }),
       (error: unknown) =>
         current &&
@@ -106,9 +133,12 @@ export function ShareWindow({
     return () => {
       current = false;
     };
-  }, [artwork, productSlug]);
+  }, []);
 
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    latestDesign.current = design;
+  });
+  useEffect(() => load(), [load, id]);
 
   function retry() {
     setState({ status: "loading" });
@@ -240,8 +270,18 @@ export function ShareWindow({
               {message}
             </p>
             <p className="mt-3 text-[13px] leading-normal text-neutral-400">
-              Anyone with the link can see your artwork. You can remove it here at any time.{" "}
-              {ready && (
+              Anyone with the link can see your artwork.{" "}
+              {ready && !removable && (
+                <>
+                  To remove it,{" "}
+                  <Link href="/account" className="underline underline-offset-4 hover:text-white">
+                    sign in to your account
+                  </Link>
+                  .
+                </>
+              )}
+              {(!ready || removable) && "You can remove it here at any time. "}
+              {ready && removable && (
                 <RemoveOwnLink
                   link={ready.link}
                   onRemoved={() => {
@@ -251,18 +291,24 @@ export function ShareWindow({
                 />
               )}
             </p>
+            {ready?.offer && (
+              <p className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-white">
+                Friends who use your link get {REFERRAL_PERCENT_OFF}% off their first order. You get {REFERRAL_CREDIT}{" "}
+                store credit once it&apos;s delivered, if they spend {REFERRAL_MINIMUM} or more.
+              </p>
+            )}
             {addedHere ? (
               <p role="status" className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-white">
                 Full-size file added. You&apos;ll get it after checkout.
               </p>
             ) : (
-              !downloadAdded && (
+              download && !download.added && (
                 <p className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-neutral-400">
                   Want the full-size file without our logo?{" "}
                   <button
                     type="button"
                     onClick={() => {
-                      onAddDownload();
+                      download.onAdd();
                       setAddedHere(true);
                     }}
                     className="text-white underline underline-offset-4"

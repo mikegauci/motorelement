@@ -6,6 +6,13 @@ export const SHARE_ARTWORK_SIZE = { width: 800, height: 1040 };
 export const SHARED_DESIGN_KEY_HEADER = "x-remove-key";
 export const OWN_LINKS_MAX = 20;
 
+export const SHARE_PAGE_PATH = "/share";
+
+export type SharedDesignSource = "product" | "order" | "account" | "email";
+export type OrderShareAccess =
+  | { via: "order"; sessionId: string }
+  | { via: "email"; token: string }
+  | { via: "account" };
 export type SharedDesignEvent = "share" | "visit" | "make_yours";
 export type SharedTheme = "dark" | "light";
 

@@ -10,6 +10,9 @@ import {
 } from "@/components/shop/orders/CustomerOrderDetails";
 import { AccountCreator } from "@/components/shop/creators/AccountCreator";
 import { AccountReferrals } from "@/components/shop/referrals/AccountReferrals";
+import { AccountSharedLinks } from "@/components/shop/share/AccountSharedLinks";
+import { shareableItemIds } from "@/lib/sharedDesigns/orderDesigns";
+import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 import { toCustomerOrderViews } from "@/lib/orders/customerOrderView";
 import { getCustomerOrdersByEmail } from "@/lib/supabase/queries/orders";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +43,12 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
   const { data: orders, error } = email
     ? await getCustomerOrdersByEmail(email)
     : { data: [], error: null };
-  const views = orders ? await toCustomerOrderViews(orders) : [];
+  const [views, shareable] = orders
+    ? await Promise.all([
+        toCustomerOrderViews(orders),
+        canShareDesigns().then((allowed) => (allowed ? shareableItemIds(orders) : undefined)),
+      ])
+    : [[], undefined];
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-24">
@@ -62,6 +70,10 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
 
       <Suspense fallback={null}>
         <AccountReferrals email={email} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <AccountSharedLinks email={email} />
       </Suspense>
 
       <div className="mt-12">
@@ -101,7 +113,7 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
                   </div>
                 </summary>
                 <div className="border-t border-border p-6">
-                  <CustomerOrderDetails order={order} />
+                  <CustomerOrderDetails order={order} shareable={shareable} />
                 </div>
               </details>
             ))}

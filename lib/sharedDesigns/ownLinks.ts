@@ -40,10 +40,10 @@ export function saveOwnLink(link: OwnLink) {
   writeOwnLinks([link, ...readOwnLinks()]);
 }
 
-export async function removeOwnLink({ token, key }: Pick<OwnLink, "token" | "key">) {
+export async function removeOwnLink({ token, key }: { token: string; key?: string }) {
   const response = await fetch(`/api/shared-designs/${token}`, {
     method: "DELETE",
-    headers: { [SHARED_DESIGN_KEY_HEADER]: key },
+    headers: key ? { [SHARED_DESIGN_KEY_HEADER]: key } : {},
   }).catch(() => null);
   if (!response?.ok) throw new Error("We couldn't remove the link. Please try again.");
   forgetOwnLink(token);

@@ -112,6 +112,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${PRODUCT}','tee','Tee','t-shirt');`);
   db.migrate("20261226194447_shared_designs.sql");
+  db.migrate("20261226221500_share_after_order.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     assert.equal(url.origin, DATABASE_URL);

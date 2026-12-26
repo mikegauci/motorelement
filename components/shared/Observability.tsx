@@ -6,7 +6,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
-import { isSharedDesignPath } from "@/lib/sharedDesigns/path";
+import { isSharedDesignPath, SHARE_PAGE_PATH } from "@/lib/sharedDesigns/path";
 import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
 import { CONSENT_CHANGE_EVENT, readConsent } from "@/lib/analytics/consent";
 import { applyCarSourceConsent } from "@/lib/analytics/carSource";
@@ -31,7 +31,8 @@ function isTrackedPath(pathname: string) {
     !isSharedDesignPath(pathname) &&
     pathname !== GIFT_CARD_PRINT_PATH &&
     pathname !== REMINDERS_PATH &&
-    pathname !== CREATOR_PAYPAL_PATH
+    pathname !== CREATOR_PAYPAL_PATH &&
+    pathname !== SHARE_PAGE_PATH
   );
 }
 
