@@ -1,12 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import styles from './styles'
 import ImageUploadZone from './parts/ImageUploadZone'
 import ImageLightbox from './parts/ImageLightbox'
 import PhotoTips from '@/components/shop/product/PhotoTips'
 import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 import type { IllustrationMode } from './CustomizerContext'
+
+const StudioLibraryButton = dynamic(() => import('@/components/admin/carLibrary/StudioLibraryButton'))
 
 interface VehicleInputFormProps {
   notesId?: string
@@ -76,7 +79,8 @@ export default function VehicleInputForm({
         )}
         {studio && !vehicleLocked && (
           <div className="mt-3 flex flex-col gap-1.5">
-            <label className={styles.label}>Or paste image URL</label>
+            <StudioLibraryButton disabled={urlDisabled} onLoadImageUrl={onLoadImageUrl} />
+            <label className={`${styles.label} mt-2`}>Or paste image URL</label>
             <div className="flex gap-2 items-stretch">
               <input
                 type="url"

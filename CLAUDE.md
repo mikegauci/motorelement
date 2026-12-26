@@ -13,6 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test:marketing` — marketing consent tests: win-back and abandoned checkout emails, when queueing and sending, on the same kind of disposable database
 - `npm run test:creators` — creator programme tests: applying, approving, links, checkout, attribution, commission, refunds, payouts, PayPal changes, erasing, and who can open the dashboard, on the same kind of disposable database
 - `npm run test:gift-reminders` — gift reminder tests: holiday dates, confirming, sending, editing, stopping, limits and cleanup, on the same kind of disposable database
+- `npm run test:cars` — car page tests: draft privacy, publish rules, staff-only actions, slugs, images and layout, on the same kind of disposable database
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
 ## Required environment variables
@@ -139,6 +140,16 @@ People who post about cars apply at `/creators`, staff approve them at `/admin/c
 - **Sending**: `processGiftReminders` runs in the `marketing-emails` schedule from 14:00 UTC. A reminder is due only if its day is after the day the date was confirmed, and at most 7 days late. `gift_reminder_emails` is unique per date, year and timing, and its id is the Resend idempotency key.
 - **Links** are signed with `MARKETING_UNSUBSCRIBE_SECRET`. The reminders page is left out of PostHog and GA4. Never put a date's name in the confirmation email.
 - **Consent** is separate from marketing: a marketing unsubscribe doesn't stop reminders, but a bounce, a complaint or a staff block does. Stopping deletes the address and its dates, and anonymising a customer does the same through a database trigger.
+
+### Car pages
+
+`/cars` lists car models and `/cars/<slug>` has one page per model, managed at `/admin/cars`. The code is in `lib/cars/`, with the page in `components/cars/`.
+
+- **Publishing**: a car is public when `car_pages.published_at` is set. `publishProblems` in `lib/cars/model.ts` and the `car_pages_ready_to_publish` constraint both require the before and after images, their descriptions, every text field and at least one generation, so change them together. RLS lets the public read published rows only, and only the service role can write.
+- **Drafts**: this repository is public, so never commit the copy of an unpublished car. Staff see a draft at `/cars/preview/<id>`.
+- **Images** are in the private `car-pages` bucket. `/cars/<slug>/images/<file>` serves a file only while a published car uses it, and `/api/admin/cars/images/<file>` serves staff. An image can also be a file in `public/images/cars`, `catalog` or `gallery/builds`. Never show a picture of another model: a product with no photo gets the car's cut-out on a blank, or its artwork.
+- **Car library**: `CarLibraryPicker` is used in the car editor and in Admin Studio. The editor copies the chosen photo into `car-pages`, so library files stay private. Watermarked photos need a second confirmation.
+- **Empty state**: with no published cars, `/cars` is not indexed and is left out of the sitemap and `llms.txt`.
 
 ### Car library
 
