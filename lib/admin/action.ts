@@ -29,6 +29,8 @@ const RECENT_CHECK = new Set([
   "decideReferral",
   "setCreatorsEnabled",
   "decideCreator",
+  "setGiftReminders",
+  "eraseGiftReminders",
 ]);
 
 async function run<S extends z.ZodType, T>(

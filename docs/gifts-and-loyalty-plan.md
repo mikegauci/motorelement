@@ -81,10 +81,15 @@ Before launch: turn on gift card spending, then turn on refer a friend at `/admi
 
 ## PR 5: Gift page and reminders
 
-- [ ] `/gifts` page by occasion and budget, with gift cards and the reminder form.
-- [ ] Email confirmation before any reminder is sent. Reminder consent is separate from marketing consent.
-- [ ] Yearly reminders at 21 and 10 days, with a signed link to edit or stop them.
-- [ ] Add the new routes to the sitemap, `llms.txt` and `lib/seo/markdownNegotiation.ts`.
+- [x] `/gifts` page by occasion and budget, with gift cards and the reminder form.
+- [x] Email confirmation before any reminder is sent. Reminder consent is separate from marketing consent.
+- [x] Yearly reminders at 21 and 10 days, with a signed link to edit or stop them.
+- [x] Add the new routes to the sitemap, `llms.txt` and `lib/seo/markdownNegotiation.ts`.
+- [x] An off switch for reminders at `/admin/gift-reminders`, off by default.
+
+Settled while building: occasions are Father's Day, Mother's Day (May), Christmas, Valentine's Day, St. Patrick's Day, 4th of July, Black Friday, birthday, anniversary and new or first car. Budgets are under $30, $30 to $40 and over $40, from live prices. Holidays are one tap and their date is worked out each year. Other dates can have a name of up to 40 characters. The `/gifts` page is live as soon as it is deployed; the switch covers only the sign-up form and the reminder emails. The 21 day email has gift ideas and an order-by date, the 10 day email says to order now or send a gift card, and neither has a discount. A date added late skips the reminders that have already passed. A missed reminder is sent up to 7 days late, then skipped. February 29 counts as February 28 in other years. Unconfirmed dates are deleted after 7 days.
+
+Before launch: apply `20261225234500_gift_reminders.sql`, add reminders to the privacy policy, then turn them on at `/admin/gift-reminders`.
 
 Target: early May 2027, ahead of Father's Day on June 20, 2027.
 

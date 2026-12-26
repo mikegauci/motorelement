@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Container } from "@/components/ui/Container";
 import { SectionLabel } from "@/components/ui/SectionLabel";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { secondaryCtaClass } from "./homeCta";
 
 export function CarGifts() {
@@ -29,7 +30,7 @@ export function CarGifts() {
           <p className="mt-3 leading-relaxed text-neutral-300">
             Unsure of their size? Try a ceramic mug for the workbench or a canvas print for the garage.
           </p>
-          <Link href="/products" className={`${secondaryCtaClass} mt-6 gap-3`}>
+          <Link href={GIFTS_PATH} className={`${secondaryCtaClass} mt-6 gap-3`}>
             Shop custom car gifts <ArrowRight size={18} aria-hidden />
           </Link>
         </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
 import { setCreatorsAction } from "@/app/(admin)/admin/creators/actions";
+import { setGiftRemindersAction } from "@/app/(admin)/admin/gift-reminders/actions";
 import { setReferralsAction } from "@/app/(admin)/admin/referrals/actions";
 import { FormMessage, SubmitButton } from "@/components/admin/ui/Form";
 import { Modal } from "@/components/admin/ui/Modal";
@@ -16,6 +17,7 @@ import type { FormState } from "@/lib/admin/action";
 import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import type { GiftCardSwitch } from "@/lib/giftCards/sales";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 
 const SWITCHES = {
   sales: {
@@ -62,6 +64,17 @@ const SWITCHES = {
     turnOff:
       "The page disappears and applications stop. Codes and links of approved creators keep working, so pause a creator to stop theirs.",
     turnOn: "The page is linked in the footer and anyone can apply straight away.",
+  },
+  reminders: {
+    title: "Gift reminders",
+    action: setGiftRemindersAction,
+    path: `${GIFTS_PATH}#reminders`,
+    link: "View page",
+    on: "Customers can sign up on the gift page, and reminders are sent every day from 14:00 UTC.",
+    off: "Only signed-in staff see the sign-up form, and no reminders are sent.",
+    turnOff:
+      "The form disappears for customers and reminders stop going out. Saved dates are kept, and people can still change or stop them.",
+    turnOn: "Customers will see the sign-up form straight away, and reminders that are due start going out.",
   },
 } as const;
 

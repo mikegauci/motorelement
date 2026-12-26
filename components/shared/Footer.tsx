@@ -9,10 +9,12 @@ import { creatorsPromoted } from "@/lib/creators/settings";
 import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 
 const shopLinks = [
   { href: PRIMARY_BUILD_HREF, label: "Design your tee" },
   { href: "/products", label: "Shop all" },
+  { href: GIFTS_PATH, label: "Gift ideas" },
   { href: "/about", label: "About" },
   { href: "/customers-corner", label: "Customer's Corner" },
 ];

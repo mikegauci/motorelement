@@ -716,6 +716,142 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_reminder_dates: {
+        Row: {
+          confirmed_at: string | null
+          created_at: string
+          day: number | null
+          id: string
+          label: string | null
+          month: number | null
+          occasion: string
+          subscriber_id: string
+        }
+        Insert: {
+          confirmed_at?: string | null
+          created_at?: string
+          day?: number | null
+          id?: string
+          label?: string | null
+          month?: number | null
+          occasion: string
+          subscriber_id: string
+        }
+        Update: {
+          confirmed_at?: string | null
+          created_at?: string
+          day?: number | null
+          id?: string
+          label?: string | null
+          month?: number | null
+          occasion?: string
+          subscriber_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_reminder_dates_subscriber_id_fkey"
+            columns: ["subscriber_id"]
+            isOneToOne: false
+            referencedRelation: "gift_reminder_subscribers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_reminder_emails: {
+        Row: {
+          attempts: number
+          created_at: string
+          date_id: string
+          days_before: number
+          error: string | null
+          id: string
+          occurs_on: string
+          resend_id: string | null
+          send_after: string
+          sent_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          date_id: string
+          days_before: number
+          error?: string | null
+          id?: string
+          occurs_on: string
+          resend_id?: string | null
+          send_after?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          date_id?: string
+          days_before?: number
+          error?: string | null
+          id?: string
+          occurs_on?: string
+          resend_id?: string | null
+          send_after?: string
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_reminder_emails_date_id_fkey"
+            columns: ["date_id"]
+            isOneToOne: false
+            referencedRelation: "gift_reminder_dates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gift_reminder_settings: {
+        Row: {
+          enabled: boolean
+          id: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      gift_reminder_subscribers: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       gift_cards: {
         Row: {
           balance: number
@@ -2176,6 +2312,11 @@ export type Database = {
         Args: { p_email: string; p_link_id: string; p_test_mode: boolean }
         Returns: string | null
       }
+      clean_gift_reminders: { Args: never; Returns: undefined }
+      confirm_gift_reminders: {
+        Args: { p_subscriber_id: string }
+        Returns: number
+      }
       decide_referral: {
         Args: { p_actor: string; p_approve: boolean; p_id: string }
         Returns: string | null
@@ -2196,9 +2337,28 @@ export type Database = {
         Args: { p_test_mode: boolean }
         Returns: string[]
       }
+      remove_gift_reminder: {
+        Args: { p_id: string; p_subscriber_id: string }
+        Returns: undefined
+      }
+      request_gift_reminders: {
+        Args: { p_dates: Json; p_email: string }
+        Returns: Json
+      }
       same_inbox: {
         Args: { p_a: string; p_b: string }
         Returns: boolean
+      }
+      save_gift_reminder: {
+        Args: {
+          p_day: number | null
+          p_id: string | null
+          p_label: string | null
+          p_month: number | null
+          p_occasion: string
+          p_subscriber_id: string
+        }
+        Returns: undefined
       }
       settle_referral: {
         Args: { p_code_encrypted: string; p_code_hash: string; p_code_last4: string; p_order_id: string }

@@ -4,6 +4,7 @@ import { creatorsPromoted } from "@/lib/creators/settings";
 import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
+import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { storefrontSlug } from "@/lib/shop/productSlugs";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -25,6 +26,7 @@ const CREATORS_PAGE: StaticPage = { path: CREATORS_PATH, changeFrequency: "month
 const STATIC_PAGES: StaticPage[] = [
   { path: "/", changeFrequency: "weekly", priority: 1 },
   { path: "/products", changeFrequency: "weekly", priority: 0.9 },
+  { path: GIFTS_PATH, changeFrequency: "weekly", priority: 0.8 },
   { path: "/customers-corner", changeFrequency: "weekly", priority: 0.6 },
   { path: "/about", contentKey: "about", changeFrequency: "monthly", priority: 0.6 },
   { path: "/faq", changeFrequency: "monthly", priority: 0.6 },

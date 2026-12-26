@@ -9,12 +9,13 @@ import {
   renderWinBackEmail,
 } from './marketingEmails'
 import { renderReferralInviteEmail, renderReferralOfferEmail, renderReferralRewardEmail } from './referralEmails'
+import { renderGiftReminder, renderReminderConfirmation } from './giftReminderEmails'
+import { addDays, utcDay } from '@/lib/giftReminders/dates'
 import { REFERRAL_CODE_DAYS, REFERRAL_CREDIT_CENTS } from '@/lib/referrals/terms'
 import { FIRST_ORDER_CODE_DAYS, FIRST_ORDER_PERCENT_OFF } from '@/lib/conversion/offer'
 import { RECOVERY_PERCENT_OFF } from '@/lib/stripe/recoveryCode'
 import { REVIEW_REWARD_PERCENT_OFF } from '@/lib/stripe/reviewRewardCode'
 import { WIN_BACK_PERCENT_OFF } from '@/lib/stripe/winBackCode'
-import type { EmailType } from '@/lib/supabase/queries/emails'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -26,7 +27,6 @@ interface RenderedEmail {
 
 interface EmailPreview {
   key: string
-  type: EmailType
   label: string
   trigger: string
   render: () => RenderedEmail
@@ -78,59 +78,62 @@ function firstOrderReminder(step: 1 | 2) {
   })
 }
 
+function giftReminder(daysLeft: 21 | 10) {
+  return renderGiftReminder({
+    date: { occasion: 'birthday', label: "Dad's birthday" },
+    occursOn: addDays(utcDay(Date.now()), daysLeft),
+    daysLeft,
+    early: daysLeft === 21,
+    giftCards: true,
+    manageUrl: `${siteUrl()}/gifts/reminders`,
+  })
+}
+
 export const EMAIL_PREVIEWS: EmailPreview[] = [
   {
     key: 'popup_code',
-    type: 'popup_code',
     label: `${FIRST_ORDER_PERCENT_OFF}% popup code`,
     trigger: 'Sent straight away when someone signs up through the first-order popup.',
     render: () => renderFirstOrderEmail({ to: 'preview@example.com', code: 'SAMPLE-CODE', expiresAt: sample().inDays(FIRST_ORDER_CODE_DAYS) }),
   },
   {
     key: 'first_order_reminder-1',
-    type: 'first_order_reminder',
     label: 'Popup code reminder 1',
     trigger: 'Three days after a popup signup, if the code has not been used.',
     render: () => firstOrderReminder(1),
   },
   {
     key: 'first_order_reminder-2',
-    type: 'first_order_reminder',
     label: 'Popup code reminder 2',
     trigger: 'Three days before the popup code expires, if it has not been used.',
     render: () => firstOrderReminder(2),
   },
   {
     key: 'checkout_recovery-1',
-    type: 'checkout_recovery',
     label: 'Abandoned checkout 1',
     trigger: 'One hour after a checkout is started but not paid.',
     render: () => checkoutRecovery(1),
   },
   {
     key: 'checkout_recovery-2',
-    type: 'checkout_recovery',
     label: 'Abandoned checkout 2',
     trigger: `24 hours after an unpaid checkout, with a ${RECOVERY_PERCENT_OFF}% code.`,
     render: () => checkoutRecovery(2),
   },
   {
     key: 'saved_design-1',
-    type: 'saved_design',
     label: 'Saved design',
     trigger: 'When a customer saves a design to come back to.',
     render: () => savedDesign(1),
   },
   {
     key: 'saved_design-2',
-    type: 'saved_design',
     label: 'Saved design reminder',
     trigger: `24 hours after saving a design that has not been ordered, with a ${RECOVERY_PERCENT_OFF}% code.`,
     render: () => savedDesign(2),
   },
   {
     key: 'review_request',
-    type: 'review_request',
     label: 'Review request',
     trigger: `Three days after delivery (or ten after shipping). Offers ${REVIEW_REWARD_PERCENT_OFF}% off for a review.`,
     render: () => {
@@ -147,7 +150,6 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
   },
   {
     key: 'review_reward',
-    type: 'review_request',
     label: 'Review reward',
     trigger: 'Right after a customer leaves a review.',
     render: () => {
@@ -161,7 +163,6 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
   },
   {
     key: 'win_back',
-    type: 'win_back',
     label: 'Win-back',
     trigger: `75 days after a customer's last paid order, with a ${WIN_BACK_PERCENT_OFF}% code.`,
     render: () => {
@@ -177,7 +178,6 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
   },
   {
     key: 'referral_offer',
-    type: 'referral_invite',
     label: 'Referral code for a friend',
     trigger: 'When a friend enters their email on a referral link page.',
     render: () => {
@@ -191,7 +191,6 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
   },
   {
     key: 'referral_reward',
-    type: 'referral_invite',
     label: 'Referral credit',
     trigger: "When a referred friend's first order is delivered.",
     render: () => {
@@ -206,7 +205,6 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
   },
   {
     key: 'referral_invite',
-    type: 'referral_invite',
     label: 'Refer a friend invite',
     trigger: 'Seven days after delivery, once per customer, while Refer a friend is on.',
     render: () => {
@@ -217,6 +215,24 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
         unsubscribeUrl: s.unsubscribeUrl,
       })
     },
+  },
+  {
+    key: 'gift_reminder_confirmation',
+    label: 'Gift reminder confirmation',
+    trigger: 'Sent when someone signs up for gift reminders. No reminder goes out until they confirm.',
+    render: () => renderReminderConfirmation({ url: `${siteUrl()}/gifts/reminders`, pending: true }),
+  },
+  {
+    key: 'gift_reminder_early',
+    label: 'Gift reminder, 21 days before',
+    trigger: 'Sent 21 days before each confirmed date, every year.',
+    render: () => giftReminder(21),
+  },
+  {
+    key: 'gift_reminder_late',
+    label: 'Gift reminder, 10 days before',
+    trigger: 'Sent 10 days before each confirmed date, every year.',
+    render: () => giftReminder(10),
   },
 ]
 
