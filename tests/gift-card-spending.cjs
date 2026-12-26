@@ -138,7 +138,7 @@ const quote = (change, items = [item()], shippingMethod = "standard") =>
 const add = (card, items, shippingMethod) => quote({ type: "add", code: card.code }, items, shippingMethod);
 
 async function start(giftCardTotal, items = [item()], shippingMethod = "standard") {
-  const result = await call(checkout, "/api/checkout", { items, shippingMethod, ...(giftCardTotal !== undefined && { giftCardTotal }) });
+  const result = await call(checkout, "/api/checkout", { items, shippingMethod, shippingCountry: "US", ...(giftCardTotal !== undefined && { giftCardTotal }) });
   return { ...result, session: sessions.get(result.body.url?.split("/").pop()), orderId: result.body.orderId };
 }
 

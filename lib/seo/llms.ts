@@ -6,7 +6,14 @@ import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { productCopy, productMetaDescription, PRODUCTION_DAYS, SHIPPING_DAYS } from "@/lib/shop/productContent";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { SHIPPING_COUNTRIES, SOCIAL_LINKS, SUPPORT_EMAIL } from "@/lib/shop/siteInfo";
-import { EXPRESS_SHIPPING_COUNTRY, shippingCents } from "@/lib/shop/shipping";
+import {
+  CANADA_SHIPPING_CENTS,
+  EXPRESS_SHIPPING_COUNTRY,
+  REST_OF_WORLD_SHIPPING_CENTS,
+  STANDARD_SHIPPING_CENTS,
+  EUROPE_SHIPPING_CENTS,
+  shippingCents,
+} from "@/lib/shop/shipping";
 import { OPPOSITE_SIDE_PRICE_CENTS, oppositeSideEligible } from "@/lib/shop/oppositeSide";
 import { DESIGNER_ILLUSTRATION_PRICE_CENTS } from "@/lib/shop/designerAddons";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
@@ -82,7 +89,7 @@ function shippingAndReturns() {
   return [
     "## Shipping",
     "",
-    `- Standard shipping: ${usd(shippingCents("standard"))} flat per order to ${SHIPPING_COUNTRIES.length} countries (${SHIPPING_COUNTRIES.map(({ name }) => name).join(", ")}). Delivery usually takes ${SHIPPING_DAYS} after production, about 1 to 2 weeks in total.`,
+    `- Standard shipping: flat rate per order. ${usd(STANDARD_SHIPPING_CENTS)} to the US, ${usd(EUROPE_SHIPPING_CENTS)} to the UK, EU, Switzerland and Norway, ${usd(CANADA_SHIPPING_CENTS)} to Canada and ${usd(REST_OF_WORLD_SHIPPING_CENTS)} to Australia and New Zealand. Ships to ${SHIPPING_COUNTRIES.length} countries (${SHIPPING_COUNTRIES.map(({ name }) => name).join(", ")}). Delivery usually takes ${SHIPPING_DAYS} after production, about 1 to 2 weeks in total.`,
     `- Express shipping: ${usd(shippingCents("express"))} flat per order, ${countryName(EXPRESS_SHIPPING_COUNTRY)} addresses only, when every item in the order is a T-shirt. Delivers in 3 to 6 business days.`,
     ...(blocked.length ? [`- Canvas prints can't ship to ${blocked.join(", ")}.`] : []),
     "- Import duties and taxes are prepaid for the UK, the EU, Switzerland and Norway.",

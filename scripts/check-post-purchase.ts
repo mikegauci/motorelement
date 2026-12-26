@@ -4,7 +4,7 @@ import createJiti from "jiti";
 import type { Order } from "../types/order";
 
 const load = createJiti(__filename, { alias: { "@": resolve(__dirname, "..") } });
-const { recommendations, offerSource, offerPrice, issueTerms, termsFor }: typeof import("../lib/offers/rules") =
+const { recommendations, offerSource, offerPrice, offerShipping, issueTerms, termsFor }: typeof import("../lib/offers/rules") =
   load("../lib/offers/rules");
 const { DEFAULT_OFFER_SETTINGS }: typeof import("../lib/offers/settings") = load("../lib/offers/settings");
 const products = ["t-shirt", "poster", "mug", "hoodie", "canvas"].map((type) => ({
@@ -27,6 +27,13 @@ assert.deepEqual(
 assert.deepEqual(recommendations(products, ["t-shirt"], "t-shirt", "NZ", ["canvas", "t-shirt"]), []);
 const legacy = termsFor({ offerTerms: null }, "confirmation")!;
 assert.equal(offerPrice(2499, legacy), 2124);
+assert.equal(offerShipping(legacy, "US"), 599);
+assert.equal(offerShipping(legacy, "CA"), 999);
+for (const country of ["GB", "IE", "DE", "FR", "IT", "ES", "PT", "NL", "BE", "AT", "SE", "DK", "FI", "MT", "CH", "NO"]) {
+  assert.equal(offerShipping(legacy, country), 899);
+}
+for (const country of ["AU", "NZ"]) assert.equal(offerShipping(legacy, country), 1099);
+assert.equal(offerShipping({ ...legacy, freeShipping: true }, "CA"), 0);
 assert.equal(offerPrice(2499, termsFor({ offerTerms: null }, "artwork")!), 1999);
 const settings = structuredClone(DEFAULT_OFFER_SETTINGS);
 settings.confirmation.percent = 30;
@@ -104,6 +111,21 @@ async function paymentChecks() {
   });
   const [rate] = (freeShipping.shipping_options ?? []) as { shipping_rate_data?: { fixed_amount?: { amount: number } } }[];
   assert.equal(rate?.shipping_rate_data?.fixed_amount?.amount, 0);
+  for (const { country, amount, canadaAllowed, usAllowed } of [
+    { country: "US" as const, amount: 599, canadaAllowed: false, usAllowed: true },
+    { country: "CA" as const, amount: 999, canadaAllowed: true, usAllowed: false },
+  ]) {
+    const session = await createCheckoutSession({
+      ...original,
+      shippingCountry: country,
+      offer: { email: "test@example.com", cancelUrl: "https://example.com/offers" },
+    });
+    const [option] = (session.shipping_options ?? []) as { shipping_rate_data?: { fixed_amount?: { amount: number } } }[];
+    const allowed: string[] = session.shipping_address_collection?.allowed_countries ?? [];
+    assert.equal(option?.shipping_rate_data?.fixed_amount?.amount, amount);
+    assert.equal(allowed.includes("CA"), canadaAllowed);
+    assert.equal(allowed.includes("US"), usAllowed);
+  }
   const signedIn = await createCheckoutSession({
     ...original,
     buyer: { id: "buyer", email: "test@example.com" },

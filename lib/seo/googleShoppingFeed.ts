@@ -41,7 +41,7 @@ function shippingBlocks(entry: CatalogEntry) {
         `<g:shipping>${[
           tag("g:country", country),
           tag("g:service", method === "express" ? "Express" : "Standard"),
-          tag("g:price", `${dollars(shippingCents(method))} USD`),
+          tag("g:price", `${dollars(shippingCents(method, country))} USD`),
           tag("g:min_transit_time", transit.min),
           tag("g:max_transit_time", transit.max),
         ].join("")}</g:shipping>`

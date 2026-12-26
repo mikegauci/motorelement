@@ -4,7 +4,7 @@ import { SAVED_CODE_COOKIE, normalizeSavedCode } from "@/lib/conversion/savedCod
 import { hasPaidWebOrder } from "@/lib/conversion/signup";
 import { creatorIdForPromotion } from "@/lib/creators/creators";
 import { referralCodeProblem } from "@/lib/referrals/offers";
-import { shippingCents, type ShippingMethod } from "@/lib/shop/shipping";
+import { shippingCents, type ShippingCountry, type ShippingMethod } from "@/lib/shop/shipping";
 import { findCheckoutPromotion, promotionDiscount, type CheckoutPromotion } from "@/lib/stripe/checkoutCode";
 import { isStripeTestMode } from "@/lib/stripe/client";
 import { requireServiceClient } from "@/lib/supabase/storage";
@@ -141,6 +141,7 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
 export async function priceGiftCardOrder(
   pricedLines: PricedLine[],
   shippingMethod: ShippingMethod,
+  shippingCountry: ShippingCountry,
   wallet: GiftCardWallet
 ): Promise<PricedGiftCardOrder> {
   const own = await ownHolds(wallet.orderId);
@@ -151,7 +152,7 @@ export async function priceGiftCardOrder(
   const lines = discount.promotion ? withoutBundlePricing(pricedLines) : pricedLines;
   const usable = cards.filter((card) => !card.problem);
   const subtotal = orderTotal(lines);
-  const shipping = shippingCents(shippingMethod);
+  const shipping = shippingCents(shippingMethod, shippingCountry);
   const plan = planGiftCardPayment({
     items: subtotal - discount.amount,
     shipping,

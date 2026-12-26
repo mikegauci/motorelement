@@ -161,7 +161,7 @@ async function approved(extra) {
 }
 
 async function start(items = [item()], extra = {}) {
-  const { status, body } = await call(checkout, "/api/checkout", { items, shippingMethod: "standard", ...extra });
+  const { status, body } = await call(checkout, "/api/checkout", { items, shippingMethod: "standard", shippingCountry: "US", ...extra });
   assert.equal(status, 200, JSON.stringify(body));
   return { orderId: body.orderId, open: sessions.get(body.url.split("/").pop()) };
 }

@@ -40,6 +40,7 @@ export async function renderOffer(offer: ActiveOffer) {
       source={"/api/offers/artwork?token=" + token}
       size={source.item.size}
       color={source.item.color ?? ""}
+      country={address.country}
       card={
         card
           ? {
