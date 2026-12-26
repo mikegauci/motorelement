@@ -6,9 +6,11 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
 import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
+import { isSharedDesignPath } from "@/lib/sharedDesigns/path";
 import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
 import { CONSENT_CHANGE_EVENT, readConsent } from "@/lib/analytics/consent";
 import { applyCarSourceConsent } from "@/lib/analytics/carSource";
+import { applySharedSourceConsent } from "@/lib/analytics/sharedSource";
 import {
   applyPostHogConsent,
   capturePostHogEvent,
@@ -26,6 +28,7 @@ function isTrackedPath(pathname: string) {
     !pathname.startsWith("/auth/") &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/api") &&
+    !isSharedDesignPath(pathname) &&
     pathname !== GIFT_CARD_PRINT_PATH &&
     pathname !== REMINDERS_PATH &&
     pathname !== CREATOR_PAYPAL_PATH
@@ -54,6 +57,7 @@ export function Observability() {
       setConsented(choice === "accepted");
       applyPostHogConsent(choice);
       applyCarSourceConsent(choice);
+      applySharedSourceConsent(choice);
     };
     window.addEventListener(CONSENT_CHANGE_EVENT, onChange);
     return () => window.removeEventListener(CONSENT_CHANGE_EVENT, onChange);

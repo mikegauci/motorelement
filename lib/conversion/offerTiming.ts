@@ -3,7 +3,7 @@ import { hasDesignedThisVisit, isDesigning } from "./designActivity";
 
 const PAUSE_AFTER_DESIGN_MS = 5000;
 
-const EXCLUDED_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/order-confirmation", "/login", "/r", "/creators"];
+const EXCLUDED_PREFIXES = ["/admin", "/account", "/cart", "/checkout", "/order-confirmation", "/login", "/r", "/s", "/creators"];
 
 function isExcluded(pathname: string) {
   return EXCLUDED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { isSharedDesignToken, sharedDesignPath } from "@/lib/sharedDesigns/path";
 
 type FieldErrors = Partial<Record<"name" | "email" | "message", string>>;
 
@@ -18,6 +19,13 @@ export function ContactForm({ supportEmail }: { supportEmail: string }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const successRef = useRef<HTMLDivElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("artwork");
+    if (!isSharedDesignToken(token) || !messageRef.current || messageRef.current.value) return;
+    messageRef.current.value = `Please remove this shared artwork: ${window.location.origin}${sharedDesignPath(token)}`;
+  }, []);
 
   useEffect(() => {
     if (status !== "sent") return;
@@ -118,6 +126,7 @@ export function ContactForm({ supportEmail }: { supportEmail: string }) {
       </div>
       <Field label="Message" htmlFor="contact-message" error={fieldErrors.message}>
         <textarea
+          ref={messageRef}
           id="contact-message"
           name="message"
           required

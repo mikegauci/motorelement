@@ -13,6 +13,8 @@ import { useCart, type CartItem } from "@/hooks/useCart";
 import { Button } from "@/components/ui/Button";
 import { dollars, trackEvent } from "@/lib/analytics/ga";
 import { carSource } from "@/lib/analytics/carSource";
+import { sharedSource } from "@/lib/analytics/sharedSource";
+import { ownLinksForCheckout } from "@/lib/sharedDesigns/ownLinks";
 import { analyticsId } from "@/lib/observability/client";
 import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
 import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
@@ -129,6 +131,8 @@ export function CheckoutForm({ detectedCountry }: { detectedCountry: ShippingCou
           shippingCountry,
           analyticsId: analyticsId(),
           car: carSource(),
+          ...(sharedSource() && { sharedDesign: sharedSource() }),
+          ...ownLinksForCheckout(),
           ...(giftCards.quote && { giftCardTotal: giftCards.quote.due }),
         }),
       });

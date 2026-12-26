@@ -20,7 +20,8 @@
     "test:gift-reminders": "node --test tests/gift-reminders.cjs",
     "test:analytics": "node --test tests/analytics-consent.cjs",
     "test:popup": "node --test tests/first-order-popup.cjs",
-    "test:cars": "node --test --test-concurrency=1 tests/cars.cjs tests/car-tracking.cjs"
+    "test:cars": "node --test --test-concurrency=1 tests/cars.cjs tests/car-tracking.cjs",
+    "test:shared-designs": "node --test tests/shared-designs.cjs"
   },
   "dependencies": {
     "@fal-ai/client": "^1.9.5",

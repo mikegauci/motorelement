@@ -6,6 +6,7 @@ import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { sweepCreators } from "@/lib/creators/sweep";
 import { captureServerError } from "@/lib/observability/server";
 import { sweepReferrals } from "@/lib/referrals/settle";
+import { sweepSharedDesigns } from "@/lib/sharedDesigns/designs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -56,11 +57,19 @@ export async function GET(request: Request) {
     await captureServerError(error, "gift_reminders");
   }
 
+  let sharedDesigns: Awaited<ReturnType<typeof sweepSharedDesigns>> | null = null;
+  try {
+    sharedDesigns = await sweepSharedDesigns();
+  } catch (error) {
+    console.error("[shared-designs] sweep failed:", error);
+    await captureServerError(error, "shared_designs", { step: "sweep" });
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders }));
-    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null;
-    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders }, { status: ok ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns }));
+    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null && sharedDesigns !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

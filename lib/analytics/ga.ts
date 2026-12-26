@@ -3,6 +3,7 @@ import { readConsent } from "@/lib/analytics/consent";
 import { capturePostHogEvent, isInternalBrowser } from "@/lib/observability/client";
 import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
 import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
+import { isSharedDesignPath } from "@/lib/sharedDesigns/path";
 import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
 
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "";
@@ -45,6 +46,7 @@ function isAllowed() {
     !isInternalBrowser() &&
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/auth/") &&
+    !isSharedDesignPath(pathname) &&
     !PRIVATE_PATHS.includes(pathname)
   );
 }

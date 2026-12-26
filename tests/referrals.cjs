@@ -6,7 +6,7 @@ const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
 const { jar } = require("./support/nextStubs.cjs");
 const { session } = require("./support/authStub.cjs");
-const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
+const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 
 const DATABASE_URL = "https://db.example";
 Object.assign(process.env, {
@@ -192,10 +192,10 @@ const cardRow = (id) => one(`select * from public.gift_cards where id='${id}'`);
 const runCron = () => cron.GET(new Request("https://shop.example/api/cron/marketing-emails", { headers: { authorization: "Bearer cron_fixture" } }));
 
 test.before(async () => {
-  await db.setup(`${SHOP_SCHEMA}
+  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226200000_shared_designs"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
 
   globalThis.fetch = async (target, init) => {

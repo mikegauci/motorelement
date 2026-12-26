@@ -88,7 +88,7 @@ const baseConfig = {
     ];
   },
   poweredByHeader: false,
-  outputFileTracingIncludes: { "/blog/*/cover": ["./public/images/hero-img2.jpg", "./public/images/catalog/*.webp", "./public/images/gallery/builds/*.jpg"] },
+  outputFileTracingIncludes: { "/blog/*/cover": ["./public/images/hero-img2.jpg", "./public/images/catalog/*.webp", "./public/images/gallery/builds/*.jpg"], "/api/shared-designs": ["./public/images/share/*.png"], "/s/*/preview.jpg": ["./public/images/share/*.png"] },
   outputFileTracingExcludes: { "/*": [".next/server/**/*.map"] },
   async headers() {
     return [{

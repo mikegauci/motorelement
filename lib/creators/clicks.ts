@@ -5,12 +5,16 @@ import type { CreatorRow } from "./creators";
 const AUTOMATED =
   /(?<!cu)bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-external|whatsapp|preview|embed|headless|lighthouse|pingdom|monitor|scan|fetch|https?:\/\//i;
 
+export function isPersonsBrowser(headers: Headers): boolean {
+  const agent = headers.get("user-agent") ?? "";
+  return agent.startsWith("Mozilla/") && !AUTOMATED.test(agent);
+}
+
 export function isPersonsClick(request: Request): boolean {
   if (request.method !== "GET") return false;
   const { headers } = request;
   if (/prefetch|prerender|preview/i.test(`${headers.get("sec-purpose")} ${headers.get("purpose")} ${headers.get("x-moz")}`)) return false;
-  const agent = headers.get("user-agent") ?? "";
-  return agent.startsWith("Mozilla/") && !AUTOMATED.test(agent);
+  return isPersonsBrowser(headers);
 }
 
 export async function recordClick(creatorId: string): Promise<void> {
