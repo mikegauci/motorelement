@@ -366,7 +366,7 @@ test("an email that keeps failing stops and alerts the owner", async () => {
   const { purchase } = await buy();
   let now = Date.now();
   for (let run = 0; run < 8; run += 1) {
-    now += 9 * 3600000;
+    now += [16, 31, 61, 121, 241, 481, 1, 1][run] * 60000;
     await at(new Date(now).toISOString(), () => deliveries.sendDueGiftCardEmails({ purchaseId: purchase.id }));
   }
   const rows = await emailRows(purchase.id);
@@ -541,4 +541,14 @@ test("customers have no access to purchases, emails or the switch", async () => 
     for (const call of calls) await assert.rejects(sql(call, role), /permission denied/, `${role}: ${call}`);
   for (const change of ["status='paid'", "amount=1000", "amount_refunded=0", "gift_card_id=null"])
     await assert.rejects(sql(`update public.gift_card_purchases set ${change}`), /permission denied/);
+});
+
+test("an interrupted delivery past the provider window requires verification instead of a duplicate", async () => {
+  const { purchase } = await at("2027-01-10T12:00:00Z", () => buy({ delivery: { at: "2027-01-15T14:00:00.000Z", timeZone: "America/New_York" } }));
+  const delivery = (await emailRows(purchase.id)).find(row => row.kind === "delivery");
+  await sql(`update public.gift_card_emails set status='sending', attempts=1, updated_at='2027-01-15T14:00:00Z' where id='${delivery.id}'`);
+  await at("2027-01-16T15:00:00Z", () => deliveries.sendDueGiftCardEmails({ purchaseId: purchase.id }));
+  assert.equal(mailTo(purchase.recipient_email).length, 0);
+  assert.equal((await emailRows(purchase.id)).find(row => row.id === delivery.id).status, "failed");
+  assert.equal(alerts(/needs verification/).length, 1);
 });

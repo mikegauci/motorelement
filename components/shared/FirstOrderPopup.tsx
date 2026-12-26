@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
+import { SignupFeedback } from "@/components/shared/SignupFeedback";
 import { Button } from "@/components/ui/Button";
 import { CONSENT_CHANGE_EVENT } from "@/lib/analytics/consent";
 import { createOfferTiming } from "@/lib/conversion/offerTiming";
@@ -188,21 +189,7 @@ export function FirstOrderPopup({ percentOff, days }: { percentOff: number; days
               aria-describedby={error ? "first-order-error" : undefined}
               className="mt-5 w-full border border-border bg-carbon px-4 py-3 text-base text-white placeholder:text-muted focus:border-ignition focus:outline-none"
             />
-            <input
-              type="text"
-              name="website"
-              tabIndex={-1}
-              autoComplete="off"
-              value={website}
-              onChange={(event) => setWebsite(event.target.value)}
-              className="hidden"
-              aria-hidden="true"
-            />
-            {error && (
-              <p id="first-order-error" role="alert" className="mt-2 text-sm text-ignition">
-                {error}
-              </p>
-            )}
+            <SignupFeedback website={website} setWebsite={setWebsite} error={error} errorId="first-order-error" compact />
             <Button type="submit" className="mt-4 w-full" disabled={status === "sending" || !email.trim()}>
               {status === "sending" ? "Sending…" : "Email my code"}
             </Button>

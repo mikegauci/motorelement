@@ -37,13 +37,23 @@ export async function getOrderCosts(orderId: string): Promise<(ProfitOrder & { p
 }
 
 export async function listOrdersNeedingCosts(): Promise<CostOrder[]> {
-  const settling = new Date(Date.now() - SETTLING_DAYS * DAY_MS).toISOString();
+  const now = Date.now();
+  const settling = new Date(now - SETTLING_DAYS * DAY_MS).toISOString();
+  // Older orders with missing provider data stay eligible, but a broken
+  // integration must not monopolise every batch. Retry them at most daily.
+  const retryBefore = new Date(now - DAY_MS).toISOString();
+  const missing = [
+    "and(channel.neq.etsy,payment_fee.is.null)",
+    "and(channel.eq.etsy,external_order_id.not.is.null,or(channel_revenue.is.null,channel_fees.is.null))",
+    "and(printify_order_id.not.is.null,or(printify_cost.is.null,printify_shipping.is.null))",
+  ].join(",");
   const { data, error } = await requireServiceClient()
     .from("orders")
     .select("id, channel, external_order_id, stripe_payment_id, printify_order_id")
     .not("paid_at", "is", null)
-    .or(`costs_synced_at.is.null,paid_at.gte.${settling}`)
+    .or(`costs_synced_at.is.null,paid_at.gte.${settling},and(costs_synced_at.lt.${retryBefore},or(${missing}))`)
     .order("costs_synced_at", { ascending: true, nullsFirst: true })
+    .order("id")
     .limit(BATCH);
   if (error) throw new Error(`Orders for cost sync failed: ${error.message}`);
   return data;

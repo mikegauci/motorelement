@@ -1,3 +1,4 @@
+import { commissionState, type CommissionState } from "./commissionState";
 import { isStripeTestMode } from "@/lib/stripe/client";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { creatorBalance } from "./balances";
@@ -8,7 +9,7 @@ import { minimumPayout } from "./payouts";
 const ORDERS_PER_PAGE = 20;
 const PAYOUT_LIMIT = 200;
 
-export type CommissionState = "pending" | "ready" | "in_payout" | "comes_off" | "refunded" | "cancelled";
+export { commissionState, type CommissionState };
 
 export interface DashboardOrder {
   day: string;
@@ -37,25 +38,10 @@ export interface CreatorDashboard {
   payouts: DashboardPayout[];
 }
 
-interface CommissionAmounts {
-  amount: number;
-  paid_out: number;
-  payable_at: string | null;
-  cancelled_at: string | null;
-}
-
 export function maskEmail(email: string | null): string | null {
   if (!email) return null;
   const at = email.lastIndexOf("@");
   return at < 1 ? "•••" : `${email[0]}•••${email.slice(at)}`;
-}
-
-export function commissionState(row: CommissionAmounts, now = Date.now()): CommissionState {
-  if (row.amount < row.paid_out) return "comes_off";
-  if (row.cancelled_at) return "cancelled";
-  if (row.amount === 0) return "refunded";
-  if (row.amount === row.paid_out) return "in_payout";
-  return row.payable_at && Date.parse(row.payable_at) <= now ? "ready" : "pending";
 }
 
 export function pageNumber(value: unknown): number {

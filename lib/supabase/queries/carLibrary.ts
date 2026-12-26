@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/supabase/pages";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { orIlike, type ListParams, type ListResult } from "@/lib/admin/list";
 import { CAR_LIBRARY_BUCKET, carThumbPath } from "@/lib/carLibrary/storage";
@@ -56,12 +57,12 @@ async function signUrls(rows: CarPhotoRow[]) {
 }
 
 export async function listCarMakes(): Promise<string[]> {
-  const { data } = await requireServiceClient()
+  const rows = await allRows("Car makes", (from, to) => requireServiceClient()
     .from(TABLE)
     .select("make")
     .not("make", "is", null)
-    .order("make");
-  return Array.from(new Set((data ?? []).map((row) => row.make as string)));
+    .order("make").order("id").range(from, to));
+  return Array.from(new Set(rows.flatMap(({ make }) => make ? [make] : [])));
 }
 
 export async function listCarPhotos(

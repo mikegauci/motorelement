@@ -631,3 +631,21 @@ test("referral invites continue beyond a full page without consent", async () =>
   assert.ok(["scheduled", "sent"].includes(invite?.status), JSON.stringify(invite));
   assert.equal(await sql("select count(*) from public.marketing_emails where flow='referral_invite' and email like 'silent%@example.com'"), "0");
 });
+
+test("skipped reward recipients do not consume referral retry slots", async () => {
+  const owner = await referrer();
+  mailFails = /store credit/;
+  const friend = await released(owner);
+  mailFails = null;
+  const row = await referralOf(friend.email);
+  await sql(`with cards as (
+    insert into public.gift_cards(kind,source,code_hash,code_encrypted,code_last4,initial_amount,balance)
+      select 'store_credit','referral','skipped-'||i,'fixture','1234',1000,1000 from generate_series(1,501) i
+      returning id
+    )
+    insert into public.referrals(link_id,test_mode,status,gift_card_id,released_at,reward_email_error)
+      select '${row.link_id}',true,'released',id,now()-interval '1 day','skipped: unsubscribed' from cards`, "postgres");
+  await sweepReferrals();
+  await sweepReferrals();
+  assert.equal(mailTo(owner.email, /store credit/).length, 1);
+});

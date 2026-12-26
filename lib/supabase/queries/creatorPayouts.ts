@@ -1,3 +1,5 @@
+import { allRows } from "@/lib/supabase/pages";
+import { payoutContribution } from "@/lib/creators/commissionState";
 import type { ListParams, ListResult } from "@/lib/admin/list";
 import type { CommissionRow, PayoutRow } from "@/lib/creators/payouts";
 import { CREATOR_PAYABLE_DAYS } from "@/lib/creators/terms";
@@ -6,7 +8,6 @@ import { requireServiceClient } from "@/lib/supabase/storage";
 import type { QueryResult } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ROW_LIMIT = 1000;
 const ORDER_COLUMNS =
   "id, order_number, status, total, amount_shipping, amount_discount, amount_refunded, discount_code, paid_at, shipped_at, delivered_at";
 
@@ -44,50 +45,41 @@ export async function listCreatorOrders(creatorId: string, params: ListParams): 
 }
 
 export async function listUnpaidCreatorOrders(creatorId: string): Promise<CreatorOrder[]> {
-  const { data, error } = await requireServiceClient()
+  const now = Date.now();
+  return allRows("Creator orders", (from, to) => requireServiceClient()
     .from("creator_commissions")
     .select(`*, orders(${ORDER_COLUMNS})`)
     .eq("creator_id", creatorId)
-    .or(`payable_at.lte.${new Date().toISOString()},paid_out.gt.0`)
-    .order("payable_at", { ascending: true })
-    .limit(ROW_LIMIT)
-    .returns<CreatorOrder[]>();
-  if (error) throw new Error(`Creator orders: ${error.message}`);
-  return data.filter((row) => row.amount !== row.paid_out);
+    .or(`payable_at.lte.${new Date(now).toISOString()},paid_out.gt.0`)
+    .order("payable_at").order("id").range(from, to)
+    .returns<CreatorOrder[]>(), { accept: row => payoutContribution(row, undefined, now) !== 0 });
 }
 
 export async function listPayoutLines(payoutId: string): Promise<PayoutLine[]> {
-  const { data, error } = await requireServiceClient()
+  return allRows("Payout orders", (from, to) => requireServiceClient()
     .from("creator_payout_items")
     .select(`amount, creator_commissions(*, orders(${ORDER_COLUMNS}))`)
     .eq("payout_id", payoutId)
-    .limit(ROW_LIMIT)
-    .returns<PayoutLine[]>();
-  if (error) throw new Error(`Payout orders: ${error.message}`);
-  return data;
+    .order("commission_id").range(from, to)
+    .returns<PayoutLine[]>());
 }
 
 export async function listCreatorPayouts(creatorId: string): Promise<PayoutRow[]> {
-  const { data, error } = await requireServiceClient()
+  return allRows("Creator payouts", (from, to) => requireServiceClient()
     .from("creator_payouts")
     .select("*")
     .eq("creator_id", creatorId)
-    .order("created_at", { ascending: false })
-    .limit(ROW_LIMIT);
-  if (error) throw new Error(`Creator payouts: ${error.message}`);
-  return data;
+    .order("created_at", { ascending: false }).order("id").range(from, to));
 }
 
 export async function listOpenPayouts(): Promise<NamedPayout[]> {
-  const { data, error } = await requireServiceClient()
+  return allRows("Open payouts", (from, to) => requireServiceClient()
     .from("creator_payouts")
     .select("*, creators(name, code)")
     .eq("status", "open")
     .eq("test_mode", isStripeTestMode())
-    .order("created_at", { ascending: true })
-    .returns<NamedPayout[]>();
-  if (error) throw new Error(`Open payouts: ${error.message}`);
-  return data;
+    .order("created_at").order("id").range(from, to)
+    .returns<NamedPayout[]>());
 }
 
 export async function listPaidPayouts(params: ListParams): Promise<ListResult<NamedPayout>> {
@@ -110,17 +102,15 @@ export type LateDelivery = CommissionRow & {
 };
 
 export async function listLateDeliveries(): Promise<LateDelivery[]> {
-  const { data, error } = await requireServiceClient()
+  const cutoff = new Date(Date.now() - CREATOR_PAYABLE_DAYS * DAY_MS).toISOString();
+  return allRows("Late deliveries", (from, to) => requireServiceClient()
     .from("creator_commissions")
     .select("*, orders!inner(id, order_number, shipped_at, status), creators(name)")
     .eq("test_mode", isStripeTestMode())
     .is("cancelled_at", null)
     .is("delivered_at", null)
     .eq("orders.status", "shipped")
-    .lt("orders.shipped_at", new Date(Date.now() - CREATOR_PAYABLE_DAYS * DAY_MS).toISOString())
-    .order("created_at", { ascending: true })
-    .limit(ROW_LIMIT)
-    .returns<LateDelivery[]>();
-  if (error) throw new Error(`Late deliveries: ${error.message}`);
-  return data;
+    .lt("orders.shipped_at", cutoff)
+    .order("created_at").order("id").range(from, to)
+    .returns<LateDelivery[]>());
 }

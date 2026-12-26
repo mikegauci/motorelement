@@ -1,3 +1,4 @@
+import { collectRows } from "@/lib/supabase/pages";
 import { orderProfit } from "@/lib/orders/profit";
 import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +31,6 @@ interface ChannelMetrics {
 }
 
 export interface DashboardMetrics {
-  truncated: boolean;
   bestSellers: Array<{ id: string; name: string; units: number }>;
   grossRevenue: number;
   refunded: number;
@@ -78,7 +78,6 @@ export interface DashboardMetrics {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ROW_LIMIT = 1000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PRESET_DAYS: Record<Exclude<RangePreset, "all">, number> = {
   "7d": 7,
@@ -194,12 +193,12 @@ export async function getDashboardMetrics(
       "id, order_number, total, status, channel, created_at, paid_at, customer_email, amount_refunded, amount_discount, discount_code, printify_order_id, payment_fee, printify_cost, printify_shipping, channel_revenue, channel_fees, creator_commission, order_items(product_id, quantity, unit_cost, price, line_total, products(name))"
     )
     .order("created_at", { ascending: false })
-    .limit(ROW_LIMIT);
+    .order("id");
   let jobsQuery = supabase
     .from("generation_jobs")
     .select("kind, status, est_cost_usd, admin")
     .order("created_at", { ascending: false })
-    .limit(ROW_LIMIT);
+    .order("id");
   if (range.from) {
     ordersQuery = ordersQuery.gte("created_at", range.from);
     jobsQuery = jobsQuery.gte("created_at", range.from);
@@ -210,8 +209,8 @@ export async function getDashboardMetrics(
   }
 
   const [ordersRes, jobsRes, failedRes] = await Promise.all([
-    ordersQuery,
-    jobsQuery,
+    collectRows((from, to) => ordersQuery.range(from, to)),
+    collectRows((from, to) => jobsQuery.range(from, to)),
     supabase
       .from("orders")
       .select("id, order_number, created_at, customer_email, total, amount_discount, channel", { count: "exact" })
@@ -332,7 +331,6 @@ export async function getDashboardMetrics(
   return {
     data: {
       bestSellers: Array.from(sales.values()).sort((a, b) => b.units - a.units).slice(0, 5),
-      truncated: orders.length >= ROW_LIMIT || jobs.length >= ROW_LIMIT,
       grossRevenue,
       refunded,
       netRevenue,

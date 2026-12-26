@@ -1,22 +1,8 @@
+import { featureSwitch } from "@/lib/shop/featureSwitch";
 import { staffSession } from "@/lib/auth/admin";
 import { hasGiftCardSecret } from "@/lib/giftCards/codes";
-import type { GiftCardSwitch } from "@/lib/giftCards/sales";
-import { requireServiceClient } from "@/lib/supabase/storage";
 
-export async function getReferralSwitch(): Promise<GiftCardSwitch> {
-  const { data, error } = await requireServiceClient().from("referral_settings").select("*").eq("id", 1).single();
-  if (error) throw new Error(`Referral settings: ${error.message}`);
-  return { enabled: data.enabled === true, updatedAt: data.updated_at, updatedBy: data.updated_by };
-}
-
-export async function setReferralsEnabled(enabled: boolean, actor: string) {
-  const { data, error } = await requireServiceClient()
-    .from("referral_settings")
-    .update({ enabled, updated_at: new Date().toISOString(), updated_by: actor })
-    .eq("id", 1)
-    .select("id");
-  if (error || data.length !== 1) throw new Error(`Referral settings: ${error?.message ?? "row missing"}`);
-}
+export const { get: getReferralSwitch, set: setReferralsEnabled } = featureSwitch("referral_settings");
 
 export async function referralsLive(): Promise<boolean> {
   if (process.env.VERCEL_ENV === "preview" || !hasGiftCardSecret()) return false;

@@ -817,3 +817,42 @@ test("the payout list goes to the owner once, on the first Monday", async () => 
   assert.equal(list.length, 1);
   assert.match(list[0].html, new RegExp(creator.code));
 });
+
+test("old orders with partial costs retry after a day and stop once complete", async () => {
+  const { listOrdersNeedingCosts, saveOrderCosts } = load("../lib/supabase/queries/orderCosts");
+  await sql("alter table public.orders add column if not exists costs_synced_at timestamptz", "postgres");
+  await sql("update public.orders set costs_synced_at=now() where paid_at is not null", "postgres");
+  const id = randomUUID();
+  await sql(`insert into public.orders(id, total, paid_at, printify_order_id, payment_fee, costs_synced_at)
+    values('${id}',4000,now()-interval '90 days','test',100,now()-interval '2 days')`, "postgres");
+  const due = async () => (await listOrdersNeedingCosts()).some(row => row.id === id);
+  assert.equal(await due(), true);
+  await saveOrderCosts(id, { printify_cost: 700 });
+  assert.equal(await due(), false);
+  await sql(`update public.orders set costs_synced_at=now()-interval '2 days' where id='${id}'`, "postgres");
+  assert.equal(await due(), true);
+  await saveOrderCosts(id, { printify_shipping: 200 });
+  await sql(`update public.orders set costs_synced_at=now()-interval '2 days' where id='${id}'`, "postgres");
+  assert.equal(await due(), false);
+});
+
+test("permanent delivery failures do not consume commission and payout retry slots", async () => {
+  const owner = await approved();
+  const { retryMoneyEmails } = load("../lib/creators/moneyEmails");
+  await sql(`
+    insert into public.creator_commissions(creator_id,test_mode,rate,earned,amount,email_error,created_at)
+      select '${owner.id}', true,10,100,100,'There is no address to send to',now()-interval '1 day'
+      from generate_series(1,501);
+    insert into public.creator_payouts(creator_id,test_mode,status,amount,opened_by,paid_at,email_error)
+      select '${owner.id}',true,'paid',3000,'test',now()-interval '1 day','This address can''t receive email'
+      from generate_series(1,501);
+    insert into public.creator_commissions(creator_id,test_mode,rate,earned,amount)
+      values ('${owner.id}',true,10,100,100);
+    insert into public.creator_payouts(creator_id,test_mode,status,amount,opened_by,paid_at,paypal_email)
+      values ('${owner.id}',true,'paid',3000,'test',now(),'paypal@example.com');
+  `, "postgres");
+  mails = [];
+  await retryMoneyEmails();
+  await retryMoneyEmails();
+  assert.equal(mailTo(owner.email).length, 2);
+});

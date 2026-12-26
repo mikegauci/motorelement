@@ -1,3 +1,4 @@
+import { commissionState, type CommissionState } from "@/lib/creators/commissionState";
 import Link from "next/link";
 import { formatCents, formatDate, humanize } from "@/components/admin/orders/format";
 import type { Column } from "@/components/admin/ui/DataTable";
@@ -6,14 +7,14 @@ import { orderRef } from "@/lib/orders/orderRef";
 import type { CreatorOrder } from "@/lib/supabase/queries/creatorPayouts";
 import { CommissionControl } from "./CreatorRecordActions";
 
-function commissionState(row: CreatorOrder, now: number): { label: string; tone: BadgeTone } {
-  if (row.amount < row.paid_out) return { label: "Comes off next payout", tone: "warning" };
-  if (row.cancelled_at) return { label: "Cancelled", tone: "danger" };
-  if (row.amount === 0) return { label: "Refunded", tone: "neutral" };
-  if (row.amount === row.paid_out) return { label: "In a payout", tone: "success" };
-  if (row.payable_at && Date.parse(row.payable_at) <= now) return { label: "Ready", tone: "attention" };
-  return { label: "Pending", tone: "info" };
-}
+const STATES: Record<CommissionState, { label: string; tone: BadgeTone }> = {
+  comes_off: { label: "Comes off next payout", tone: "warning" },
+  cancelled: { label: "Cancelled", tone: "danger" },
+  refunded: { label: "Refunded", tone: "neutral" },
+  in_payout: { label: "In a payout", tone: "success" },
+  ready: { label: "Ready", tone: "attention" },
+  pending: { label: "Pending", tone: "info" },
+};
 
 function payableText(row: CreatorOrder) {
   if (row.payable_at) return formatDate(row.payable_at);
@@ -71,7 +72,7 @@ export const orderColumns: Column<CreatorOrder>[] = [
     key: "state",
     header: "Status",
     cell: (row) => {
-      const { label, tone } = commissionState(row, Date.now());
+      const { label, tone } = STATES[commissionState(row)];
       return (
         <span className="flex flex-col items-start gap-1">
           <StatusBadge tone={tone}>{label}</StatusBadge>
