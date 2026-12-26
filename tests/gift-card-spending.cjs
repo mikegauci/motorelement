@@ -446,7 +446,7 @@ test("two tabs can't spend the same money", async () => {
   const results = [];
   for (let tab = 0; tab < 2; tab += 1) {
     jar.set(WALLET, wallet);
-    results.push(send(checkout, "/api/checkout", { items: [item()], giftCardTotal: due }));
+    results.push(send(checkout, "/api/checkout", { items: [item()], shippingCountry: "US", giftCardTotal: due }));
   }
   const statuses = (await Promise.all(results)).map((response) => response.status).sort();
   assert.deepEqual(statuses, [200, 409]);
