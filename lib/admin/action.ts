@@ -27,6 +27,8 @@ const RECENT_CHECK = new Set([
   "correctGiftCardRecipient",
   "setReferralsEnabled",
   "decideReferral",
+  "setCreatorsEnabled",
+  "decideCreator",
   "setGiftReminders",
   "eraseGiftReminders",
 ]);

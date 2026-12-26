@@ -18,6 +18,7 @@ const KNOWN_PAGES = new Set([
   "/login",
   "/review",
   "/unsubscribe",
+  "/creators",
   "/gifts",
   "/gifts/reminders",
   "/gift-cards",
@@ -30,6 +31,7 @@ const KNOWN_PAGES = new Set([
 const KNOWN_PREFIXES = [
   "/product/",
   "/r/",
+  "/c/",
   "/account",
   "/auth/",
   "/admin",

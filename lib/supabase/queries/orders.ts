@@ -415,6 +415,7 @@ export async function createPendingOrder(order: {
   customerEmail?: string | null;
   shippingMethod: OrderShippingMethod;
   amountShipping: number;
+  creatorId?: string | null;
   items: PendingOrderItemInput[];
 }): Promise<QueryResult<{ id: string }>> {
   const supabase = requireServiceClient();
@@ -429,6 +430,7 @@ export async function createPendingOrder(order: {
       ...(order.offerTerms && { offer_terms: order.offerTerms }),
       marketing_opt_in: order.marketingOptIn ?? false,
       ...(order.customerEmail && { customer_email: order.customerEmail }),
+      ...(order.creatorId && { creator_id: order.creatorId }),
       shipping_method: order.shippingMethod,
       amount_shipping: order.amountShipping,
     })

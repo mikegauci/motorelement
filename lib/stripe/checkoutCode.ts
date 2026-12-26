@@ -1,5 +1,6 @@
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { getStripe, type Stripe } from "./client";
+import { isCreatorPromotion } from "./creatorCode";
 import { isReferralPromotion } from "./referralCode";
 
 export interface CheckoutPromotion {
@@ -10,6 +11,7 @@ export interface CheckoutPromotion {
   minimumAmount: number;
   firstOrder: boolean;
   referral: boolean;
+  creator: boolean;
   usesLeft: number | null;
 }
 
@@ -48,6 +50,7 @@ export async function findCheckoutPromotion(input: string): Promise<CheckoutProm
     minimumAmount: minimum_amount ?? 0,
     firstOrder: first_time_transaction,
     referral: isReferralPromotion(promotionCode),
+    creator: isCreatorPromotion(promotionCode),
     usesLeft: smallest(
       remaining(promotionCode.max_redemptions, promotionCode.times_redeemed),
       remaining(coupon.max_redemptions, coupon.times_redeemed)

@@ -7,8 +7,8 @@ import { captureEdgeError } from "@/lib/observability/edge";
 import {
   SAVED_CODE_COOKIE,
   SAVED_CODE_PARAM,
-  normalizeSavedCode,
   savedCodeCookieOptions,
+  savedCodeFromLink,
 } from "@/lib/conversion/savedCode";
 import {
   MARKDOWN_HOME_PATH,
@@ -35,7 +35,7 @@ function captureSavedCode(request: NextRequest) {
   if (pathname.startsWith("/api/") || pathname === "/admin" || pathname.startsWith("/admin/")) {
     return null;
   }
-  const code = normalizeSavedCode(searchParams.get(SAVED_CODE_PARAM));
+  const code = savedCodeFromLink(searchParams.get(SAVED_CODE_PARAM));
   if (!code) return null;
   const cleanUrl = request.nextUrl.clone();
   cleanUrl.searchParams.delete(SAVED_CODE_PARAM);

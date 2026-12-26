@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { AnalyticsEvent } from "@/components/shared/AnalyticsEvent";
 import { ClearCartOnMount } from "@/components/shop/ClearCartOnMount";
 import { ClearSavedCodeOnMount } from "@/components/shop/ClearSavedCodeOnMount";
-import { SAVED_CODE_COOKIE, normalizeSavedCode } from "@/lib/conversion/savedCode";
+import { SAVED_CODE_COOKIE, savedCodeFromLink } from "@/lib/conversion/savedCode";
 import { RefreshWhilePending } from "@/components/shop/RefreshWhilePending";
 import { getOrderByStripeSessionId } from "@/lib/supabase/queries/orders";
 import { getStorefrontProductsByIds } from "@/lib/supabase/queries/products";
@@ -108,7 +108,7 @@ export default async function OrderConfirmationPage({
   const names = await productNames(order);
   const items = order.items ?? [];
   const hasDesignerItems = items.some((item) => item.illustrationMode === "designer");
-  const savedCode = normalizeSavedCode((await cookies()).get(SAVED_CODE_COOKIE)?.value);
+  const savedCode = savedCodeFromLink((await cookies()).get(SAVED_CODE_COOKIE)?.value);
   const usedSavedCode = isPaid && !!savedCode && order.discountCode?.toUpperCase() === savedCode;
 
   return (

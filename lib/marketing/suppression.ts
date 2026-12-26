@@ -39,6 +39,11 @@ export async function isMarketingSuppressed(rawEmail: string): Promise<string | 
   return null
 }
 
+export async function isUndeliverable(email: string) {
+  const reason = await isMarketingSuppressed(email)
+  return reason !== null && ['bounced', 'complained', 'anonymised'].includes(reason)
+}
+
 async function unsubscribeResendContact(email: string) {
   try {
     const { error } = await getResend().contacts.update({ email, unsubscribed: true })

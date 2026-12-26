@@ -7,11 +7,13 @@ export async function sendAdminAlert({
   subject,
   orderId,
   giftCardId,
+  link,
   lines,
 }: {
   subject: string
   orderId?: string | null
   giftCardId?: string | null
+  link?: { label: string; path: string }
   lines: AlertLine[]
 }): Promise<boolean> {
   const to = process.env.ADMIN_ALERT_EMAIL || process.env.DESIGNER_EMAIL
@@ -26,7 +28,9 @@ export async function sendAdminAlert({
     .filter(([, value]) => value !== null && value !== undefined && value !== '')
     .map(([label, value]) => [label, String(value)] as [string, string])
 
-  const target = giftCardId
+  const target = link
+    ? { label: link.label, url: `${siteUrl()}${link.path}` }
+    : giftCardId
     ? { label: 'Open gift card', url: `${siteUrl()}/admin/gift-cards/${giftCardId}` }
     : orderId
       ? { label: 'Open order', url: `${siteUrl()}/admin/orders/${orderId}` }

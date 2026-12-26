@@ -1,6 +1,6 @@
 import { renderReferralOfferEmail } from "@/lib/email/templates/referralEmails";
 import { sendMarketingEmail } from "@/lib/marketing/sendMarketingEmail";
-import { isMarketingSuppressed, normalizeEmail } from "@/lib/marketing/suppression";
+import { isUndeliverable, normalizeEmail } from "@/lib/marketing/suppression";
 import { hasUnsubscribeSecret, unsubscribePageUrl } from "@/lib/marketing/unsubscribeToken";
 import { getStripe, isStripeTestMode } from "@/lib/stripe/client";
 import { createReferralCode } from "@/lib/stripe/referralCode";
@@ -9,8 +9,6 @@ import type { Tables } from "@/types/supabase";
 
 type ReferralRow = Tables<"referrals">;
 type OfferOutcome = "sent" | "ineligible" | "failed";
-
-const UNDELIVERABLE = ["bounced", "complained", "anonymised"];
 
 async function loadReferral(id: string): Promise<ReferralRow> {
   const { data, error } = await requireServiceClient().from("referrals").select("*").eq("id", id).single();
@@ -61,8 +59,7 @@ async function emailOffer(row: ReferralRow): Promise<OfferOutcome> {
 
 async function canEmail(email: string) {
   if (!hasUnsubscribeSecret()) throw new Error("MARKETING_UNSUBSCRIBE_SECRET is not set");
-  const suppressed = await isMarketingSuppressed(email);
-  return suppressed === null || !UNDELIVERABLE.includes(suppressed);
+  return !(await isUndeliverable(email));
 }
 
 export async function claimReferralOffer(linkId: string, email: string): Promise<OfferOutcome> {
