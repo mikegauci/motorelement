@@ -32,6 +32,7 @@ for (const name of ["SUPABASE_SECRET_KEY", "NEXT_PUBLIC_POSTHOG_KEY", "VERCEL_EN
 const stubs = path.resolve(__dirname, "support/nextStubs.cjs");
 const load = require("jiti")(__filename, {
   alias: {
+    "next/server": path.resolve(__dirname, "support/nextServerStub.cjs"),
     "next/headers": stubs,
     "next/cache": stubs,
     "@/lib/auth/admin": path.resolve(__dirname, "support/authStub.cjs"),
@@ -240,7 +241,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt'),('${HOODIE}','hoodie','Hoodie','hoodie');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000),('${HOODIE}','M','Black',9000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
   const offers = { ...DEFAULT_OFFER_SETTINGS, bundle: { ...DEFAULT_OFFER_SETTINGS.bundle, percent: 40 } };
   await sql(`insert into public.offer_settings values(1,'${JSON.stringify(offers).replaceAll("'", "''")}')`, "postgres");
   rest = await startRestServer(sql);

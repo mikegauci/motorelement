@@ -1,4 +1,5 @@
 export const CREATORS_PATH = "/creators";
+export const CREATOR_DASHBOARD_PATH = "/account/creator";
 export const CREATOR_PERCENT_OFF = 15;
 export const CREATOR_COMMISSION_PERCENT = 10;
 export const CREATOR_LINK_DAYS = 30;
@@ -6,6 +7,7 @@ export const CREATOR_PAYABLE_DAYS = 30;
 export const CREATOR_MINIMUM_PAYOUT = "$25";
 export const CREATOR_MINIMUM_PAYOUT_CENTS = 2500;
 export const CREATOR_LEAVING_MINIMUM_CENTS = 501;
+export const CREATOR_LEAVING_MINIMUM = "$5";
 export const CREATOR_PAYPAL_PATH = "/creators/paypal";
 export const CREATOR_PAYPAL_LINK_DAYS = 7;
 

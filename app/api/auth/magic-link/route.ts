@@ -12,7 +12,7 @@ const MIN_RESPONSE_MS = 1200
 const EMAIL_PATTERN = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/
 const GENERIC_OK = {
   ok: true,
-  message: "If that email has orders with us, a sign-in link is on its way. It expires in 1 hour.",
+  message: "If that email has orders or a creator account with us, a sign-in link is on its way. It expires in 1 hour.",
 }
 
 type MagicLinkBody = { email?: unknown; next?: unknown }

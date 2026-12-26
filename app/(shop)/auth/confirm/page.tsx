@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Sign in | Motor Element",
   robots: { index: false, follow: false },
+  referrer: "same-origin",
 };
 
 export default async function ConfirmSignInPage({

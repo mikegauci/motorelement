@@ -918,6 +918,20 @@ export type Database = {
           },
         ]
       }
+      creator_clicks: {
+        Row: { clicks: number; creator_id: string; day: string }
+        Insert: { clicks: number; creator_id: string; day: string }
+        Update: { clicks?: number; creator_id?: string; day?: string }
+        Relationships: [
+          {
+            foreignKeyName: "creator_clicks_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       creator_commissions: {
         Row: {
           amount: number
@@ -1084,6 +1098,7 @@ export type Database = {
       }
       creator_settings: {
         Row: {
+          clicks_since: string
           enabled: boolean
           id: number
           payout_list_sent_on: string | null
@@ -1091,6 +1106,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          clicks_since?: string
           enabled?: boolean
           id?: number
           payout_list_sent_on?: string | null
@@ -1098,6 +1114,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          clicks_since?: string
           enabled?: boolean
           id?: number
           payout_list_sent_on?: string | null
@@ -2521,6 +2538,7 @@ export type Database = {
         Args: { p_creator_id?: string; p_test_mode: boolean }
         Returns: { creator_id: string; paid: number; pending: number; ready: number; sending: number }[]
       }
+      creator_click_totals: { Args: { p_creator_id: string }; Returns: { recent: number; total: number }[] }
       creator_orders_to_settle: { Args: { p_rate: number; p_test_mode: boolean }; Returns: string[] }
       delete_old_creator_applications: { Args: never; Returns: number }
       erase_creator: { Args: { p_actor: string; p_creator_id: string }; Returns: undefined }
@@ -2532,6 +2550,7 @@ export type Database = {
         Args: { p_actor: string; p_creator_id: string; p_leaving_minimum: number; p_minimum: number }
         Returns: Database["public"]["Tables"]["creator_payouts"]["Row"]
       }
+      record_creator_click: { Args: { p_creator_id: string }; Returns: undefined }
       set_creator_commission_cancelled: {
         Args: { p_actor: string; p_order_id: string; p_reason: string | null }
         Returns: boolean

@@ -69,7 +69,7 @@ const shopifyRedirects = [
   ["/sponsorship", "/contact"],
   ["/sponsirship", "/contact"],
   ["/motorelement.goaffpro.com/login", "/contact"],
-  ["/account/:path+", "/account"],
+  ["/account/:path((?!creator$).+)", "/account"],
   ["/blogs/:slug*", "/"],
   ["/collections", "/products"],
 ];
