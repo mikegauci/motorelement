@@ -616,3 +616,18 @@ test("a missed webhook is caught by the schedule, also with the switch off", asy
   assert.equal(response.status, 200);
   assert.equal(await creditCount(friend.orderId), "1");
 });
+
+test("referral invites continue beyond a full page without consent", async () => {
+  await setReferralsEnabled(true, "staff@example.com");
+  const email = person("later-page");
+  await consent(email);
+  await delivered(email, 7.1);
+  await sql(`insert into public.orders(total,status,customer_email,delivered_at,created_at)
+    select 4000,'delivered','silent'||i||'@example.com',now()-interval '9 days',now()-interval '12 days'
+    from generate_series(1,200) i`);
+  await processDueMarketingEmails();
+  // The separate delivery batch can be full of review requests from the same orders.
+  const invite = await inviteRow(email);
+  assert.ok(["scheduled", "sent"].includes(invite?.status), JSON.stringify(invite));
+  assert.equal(await sql("select count(*) from public.marketing_emails where flow='referral_invite' and email like 'silent%@example.com'"), "0");
+});

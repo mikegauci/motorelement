@@ -199,3 +199,14 @@ test("the review request still goes to buyers who didn't tick the box", async ()
   await processDueMarketingEmails();
   assert.match(mailTo(email)[0].subject, /How's your Tee/);
 });
+
+test("win-backs continue beyond a full page without consent", async () => {
+  const email = person("later-page");
+  await customer(email, true);
+  await paidOrder(email);
+  await sql(`insert into public.orders(total,status,customer_email,paid_at,created_at)
+    select 4000,'delivered','silent'||i||'@example.com',now()-interval '75 days 1 minute',now()-interval '80 days'
+    from generate_series(1,200) i`);
+  await processDueMarketingEmails();
+  assert.equal(mailTo(email).length, 1);
+});

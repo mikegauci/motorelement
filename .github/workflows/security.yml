@@ -32,6 +32,12 @@ jobs:
       - run: psql -h localhost -U postgres -Xqf tests/security.sql
         env:
           PGPASSWORD: local_fixture
+      - run: npm run test:analytics
+      - run: npm run test:shared-designs && npm run test:marketing && npm run test:referrals && npm run test:cars
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: local_fixture
       - run: npm run test:gift-cards
         env:
           PGHOST: localhost
