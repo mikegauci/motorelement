@@ -69,11 +69,13 @@ async function request(payload: object) {
 }
 
 export function Editor({
+  week,
   builds,
   initial,
   enabled,
 }: {
   builds: GalleryBuild[];
+  week: string;
   initial: Post[];
   enabled: boolean;
 }) {
@@ -239,6 +241,14 @@ export function Editor({
           + New post
         </button>
       </div>
+      <section className={panel + " mb-5"}>
+        <h2 className="font-semibold">Weekly articles · Week of {week}</h2>
+        <p className="mt-1 text-zinc-300">
+          {enabled
+            ? `${posts.filter((p) => p.weekly_slot?.startsWith(week + "/")).length} of 4 received. Mondays at 08:00 UTC, with a Tuesday retry for missing drafts. Only you can approve publication.`
+            : "Weekly generation is waiting for OPENAI_API_KEY on the production deployment."}
+        </p>
+      </section>
       <div
         role="status"
         className="sticky top-16 z-10 bg-zinc-950 text-amber-200"
@@ -272,6 +282,7 @@ export function Editor({
               >
                 {p.content.title}
                 <span className="mt-1 block text-xs text-zinc-400">
+                  {p.weekly_slot && "Weekly · "}
                   {clock ? state(p) : "…"}{" "}
                   {clock && p.publish_at
                     ? new Date(p.publish_at).toLocaleString()

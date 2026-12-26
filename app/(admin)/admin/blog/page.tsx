@@ -1,3 +1,4 @@
+import { weekOf } from "@/lib/blog/weekly";
 import { STATIC_GALLERY_BUILDS } from "@/lib/shop/galleryBuilds";
 import { requireAdmin } from "@/lib/auth/admin";
 import { requireServiceClient } from "@/lib/supabase/storage";
@@ -18,6 +19,7 @@ export default async function BlogAdmin() {
     <Editor
       builds={STATIC_GALLERY_BUILDS}
       initial={data}
+      week={weekOf()}
       enabled={Boolean(process.env.OPENAI_API_KEY)}
     />
   );

@@ -75,6 +75,7 @@ export const workingDraft = article.extend({
 });
 export type Article = z.infer<typeof article>;
 export type Post = {
+  weekly_slot?: string | null;
   slug: string;
   content: Article;
   publish_at: string | null;

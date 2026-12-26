@@ -123,3 +123,53 @@ test("weekly import accepts four distinct articles and always writes drafts", ()
   assert.throws(() => weeklyDrafts([input[0], ...input.slice(0, 3)]));
   assert.throws(() => weeklyDrafts(seeded));
 });
+
+test("weekly automation saves independent drafts, retries only missing slots, then skips paid calls", async () => {
+  const { fillWeek } = load("../lib/blog/weekly");
+  const date = new Date("2026-12-28T08:00:00Z");
+  const db = [];
+  let calls = 0;
+  const actions = {
+    claim: async () => true,
+    research: async (topic) => {
+      const n = calls++;
+      assert.match(topic, /2026-12-28/);
+      if (n === 1) throw new Error("upstream timeout");
+      return { ...seeded[0].content, title: "New article " + n };
+    },
+    save: async (row) => {
+      assert.equal(row.publish_at, null);
+      db.push({ ...row, title: row.content.title });
+    },
+  };
+  assert.deepEqual(await fillWeek(db, date, actions), {
+    created: 3,
+    existing: 0,
+    failed: ["2026-12-28/2"],
+  });
+  db[0].publish_at = "2026-12-28T14:00:00Z";
+  const tuesday = new Date("2026-12-29T08:00:00Z");
+  assert.deepEqual(await fillWeek(db, tuesday, actions), {
+    created: 1,
+    existing: 3,
+    failed: [],
+  });
+  assert.deepEqual(await fillWeek(db, tuesday, actions), {
+    created: 0,
+    existing: 4,
+    failed: [],
+  });
+  assert.equal(calls, 5);
+  assert.equal(db[0].publish_at, "2026-12-28T14:00:00Z");
+});
+test("a busy weekly job never makes a paid request", async () => {
+  const { fillWeek } = load("../lib/blog/weekly");
+  let calls = 0;
+  const result = await fillWeek([], new Date(), {
+    claim: async () => false,
+    research: async () => calls++,
+    save: async () => calls++,
+  });
+  assert.equal(result.failed.length, 4);
+  assert.equal(calls, 0);
+});

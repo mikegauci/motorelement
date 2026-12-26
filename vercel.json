@@ -17,6 +17,11 @@
       "path": "/api/cron/order-costs",
       "requestMethod": "GET"
     },
+    "blog-drafts": {
+      "schedule": "0 8 * * 1,2",
+      "path": "/api/cron/blog-drafts",
+      "requestMethod": "GET"
+    },
     "weekly-summary": {
       "schedule": "0 7 * * 1",
       "path": "/api/cron/weekly-summary",

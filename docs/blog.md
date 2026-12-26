@@ -14,7 +14,7 @@ Set OPENAI_API_KEY only on the server to enable paid research. BLOG_MODEL defaul
 
 ## Editorial strategy
 
-Start with one useful article per week. Alternate a shopping or photo decision with a story people will share in a car community. A [car gift discussion](https://www.reddit.com/r/askcarguys/comments/1rn1xu9/what_is_a_good_gift_for_a_car_guy/) shows the problem with buying technical parts for someone else and includes an owner-photo canvas example. A [competing photo guide](https://motosequel.com/pages/photo-guide) covers framing and file quality. Motor Element can show what changes when the same owner chooses a different view. These are qualitative leads. No search volume or ranking estimates were used.
+Review four drafts each week and publish the strongest pieces at your own pace. Alternate a shopping or photo decision with a story people will share in a car community. A [car gift discussion](https://www.reddit.com/r/askcarguys/comments/1rn1xu9/what_is_a_good_gift_for_a_car_guy/) shows the problem with buying technical parts for someone else and includes an owner-photo canvas example. A [competing photo guide](https://motosequel.com/pages/photo-guide) covers framing and file quality. Motor Element can show what changes when the same owner chooses a different view. These are qualitative leads. No search volume or ranking estimates were used.
 
 The four launch posts test four intents. Senna and the NSX lead to the T-shirt, a photo comparison to the poster, a no-size gift guide to canvas and a Land Cruiser identification guide to the mug. Test the hoodie next.
 
@@ -50,7 +50,13 @@ Compare organic impressions and clicks by article in Search Console with blog_pr
 
 Run node --test tests/blog.cjs and npx tsc --noEmit. On staging, verify a signed-out request cannot read a draft, schedule a post a few minutes ahead, then confirm the index, permalink, cover and sitemap become available. Move it back to drafts and confirm the permalink returns 404. Verify a stale editor tab cannot overwrite a newer save.
 
-## Weekly draft intake
+## Vercel weekly generation
+
+The production schedule calls /api/cron/blog-drafts at 08:00 UTC on Monday. Tuesday at the same time it checks for missing slots, including deleted drafts. The job uses CRON_SECRET and requires OPENAI_API_KEY in Production. Redeploy after adding or changing the key. Pause the blog-drafts schedule in Vercel to stop automated spending. Check run history for missing credentials or failed slots. The project sends up to 40 recent slugs for topic avoidance. Each missing slot can incur web search and model charges.
+
+This job creates drafts only. Each slot is unique for its Malta calendar week and existing posts are never overwritten. Review the suggested references, photo and product before manually publishing or scheduling. A 15-minute lock suppresses duplicate paid requests during retries. If both runs fail, the Vercel schedule can be run manually after correcting the cause.
+
+## Manual fallback for an empty week
 
 For four researched articles, use the batch importer from the repository root with the site's Supabase connection. Run `node scripts/blog-drafts.cjs` to check this week's slots and previous headlines. The week starts Monday in Malta. Skip the run if a batch already exists.
 
