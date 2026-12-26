@@ -47,6 +47,7 @@ import {
   ipRule,
   isSameOriginRequest,
 } from "@/lib/api/rateLimit";
+import { carForCheckout } from "@/lib/cars/promoted";
 import { readJsonBody } from "@/lib/api/imageInput";
 import { captureServerError, validAnalyticsId, withErrorCapture } from "@/lib/observability/server";
 import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
@@ -206,6 +207,7 @@ async function handleCheckout(request: Request) {
     shippingMethod?: unknown;
     shippingCountry?: unknown;
     analyticsId?: unknown;
+    car?: unknown;
     giftCardTotal?: unknown;
   }>(request, MAX_BODY_BYTES);
   if (parsed.response) return parsed.response;
@@ -368,6 +370,7 @@ async function handleCheckout(request: Request) {
       customerEmail: friendEmail,
       codeEntry: !creatorId,
       analyticsId: validAnalyticsId(parsed.data?.analyticsId),
+      car: await carForCheckout(parsed.data?.car),
       ...(promotion && { promotionCodeId: promotion.id }),
       ...(giftCards && { giftCard: giftCardSession(giftCards.order) }),
     });

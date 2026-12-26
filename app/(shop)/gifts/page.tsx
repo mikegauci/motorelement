@@ -6,6 +6,8 @@ import { FaqAccordion } from "@/components/shop/FaqAccordion";
 import { GiftCardTile } from "@/components/shop/giftCards/GiftCardPromos";
 import { ReminderForm } from "@/components/shop/gifts/ReminderForm";
 import { ProductCard } from "@/components/shop/product/ProductCard";
+import { CarLinks } from "@/components/cars/CarLinks";
+import { promotedCars } from "@/lib/cars/promoted";
 import { giftCardsPromoted } from "@/lib/giftCards/sales";
 import { formatReminderDay, utcDay } from "@/lib/giftReminders/dates";
 import { reminderAccess } from "@/lib/giftReminders/settings";
@@ -70,12 +72,13 @@ export default async function GiftsPage({
 }: {
   searchParams: Promise<{ for?: string | string[]; budget?: string | string[] }>;
 }) {
-  const [params, { data: allProducts }, { data: dropIds }, giftCards, reminders] = await Promise.all([
+  const [params, { data: allProducts }, { data: dropIds }, giftCards, reminders, cars] = await Promise.all([
     searchParams,
     getActiveProducts(),
     getDropProductIds(),
     giftCardsPromoted(),
     reminderAccess(),
+    promotedCars(),
   ]);
   const today = utcDay(Date.now());
   const occasions = giftOccasions(today);
@@ -173,6 +176,13 @@ export default async function GiftsPage({
           )}
           <p className="mt-8 text-sm text-white/60">Prices are in US dollars, before shipping.</p>
         </section>
+
+        <CarLinks
+          cars={cars}
+          title="Know what they drive?"
+          text="Pick their car to see finished artwork, and which photo to look for."
+          className="mt-16 border-t border-border pt-12 md:mt-24"
+        />
 
         {reminders !== "closed" && (
           <section id="reminders" className="mt-16 scroll-mt-28 border-t border-border pt-12 md:mt-24">

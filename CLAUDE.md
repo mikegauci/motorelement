@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test:marketing` — marketing consent tests: win-back and abandoned checkout emails, when queueing and sending, on the same kind of disposable database
 - `npm run test:creators` — creator programme tests: applying, approving, links, checkout, attribution, commission, refunds, payouts, PayPal changes, erasing, and who can open the dashboard, on the same kind of disposable database
 - `npm run test:gift-reminders` — gift reminder tests: holiday dates, confirming, sending, editing, stopping, limits and cleanup, on the same kind of disposable database
-- `npm run test:cars` — car page tests: draft privacy, publish rules, staff-only actions, slugs, images and layout, on the same kind of disposable database
+- `npm run test:cars` — car page tests: draft privacy, publish rules, staff-only actions, slugs, images, layout, the five-car rule for links and counting orders by car, on the same kind of disposable database
 - `npm run test:smoke` — Playwright smoke test (generate with fal mocked → cart → Stripe test checkout → signed webhook → admin). Needs a prior `npm run build` and a `sk_test_` key in `.env`. Runs `next start` on port 3100 with `PRINTIFY_DRY_RUN=true` and a local Printify stub, and deletes everything it creates. See `e2e/README.md`.
 
 ## Required environment variables
@@ -150,6 +150,8 @@ People who post about cars apply at `/creators`, staff approve them at `/admin/c
 - **Images** are in the private `car-pages` bucket. `/cars/<slug>/images/<file>` serves a file only while a published car uses it, and `/api/admin/cars/images/<file>` serves staff. An image can also be a file in `public/images/cars`, `catalog` or `gallery/builds`. Never show a picture of another model: a product with no photo gets the car's cut-out on a blank, or its artwork.
 - **Car library**: `CarLibraryPicker` is used in the car editor and in Admin Studio. The editor copies the chosen photo into `car-pages`, so library files stay private. Watermarked photos need a second confirmation.
 - **Empty state**: with no published cars, `/cars` is not indexed and is left out of the sitemap and `llms.txt`.
+- **Links**: `promotedCars` in `lib/cars/promoted.ts` is the only place that decides whether the site links to `/cars` (menu, footer, homepage row, product pages, `/gifts`, Customer's Corner). It returns nothing below 5 published cars or when the lookup fails. The list is cached under `CARS_TAG` for an hour so static pages stay static, and saving, publishing or unpublishing in admin clears it. A change made straight in the database can take an hour to show.
+- **Tracking**: only the car's slug is ever kept or sent. `lib/analytics/carSource.ts` remembers the last car page of the visit in memory, and in `sessionStorage` only after cookies are accepted. Nothing is kept after Reject or in a staff browser. Checkout sends it, `carForCheckout` drops anything that isn't a published car, and the Stripe webhook adds it to `order_paid`. It never affects price, creator or referral attribution, and a failure never stops checkout. Results are at `/admin/cars`, from PostHog, without Stripe test orders.
 
 ### Car library
 
