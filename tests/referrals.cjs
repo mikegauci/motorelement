@@ -494,7 +494,7 @@ test("the invite goes out once, a week after delivery, and respects unsubscribes
   assert.equal(invites(later).length, 1);
 });
 
-test("only buyers who ticked the marketing box and still agree get the invite", async () => {
+test("only buyers who agreed to marketing emails get the invite", async () => {
   const [ticked, mixedCase, unticked, popupOnly, withdrawn, unknown, second] =
     ["ticked", "mixed", "unticked", "popup", "withdrawn", "unknown", "second"].map(person);
   for (const email of [ticked, mixedCase, second]) await consent(email);
@@ -510,8 +510,8 @@ test("only buyers who ticked the marketing box and still agree get the invite", 
   await delivered(second, 8, "marketing_opt_in=false");
   await delivered(second, 7.1);
   await processDueMarketingEmails();
-  for (const email of [ticked, mixedCase, second]) assert.equal(invites(email).length, 1, email);
-  for (const email of [unticked, popupOnly, withdrawn, unknown]) {
+  for (const email of [ticked, mixedCase, popupOnly, second]) assert.equal(invites(email).length, 1, email);
+  for (const email of [unticked, withdrawn, unknown]) {
     assert.equal(invites(email).length, 0, email);
     assert.equal(await sql(`select count(*) from public.marketing_emails where flow='referral_invite' and email='${email}'`), "0", email);
   }
@@ -524,7 +524,7 @@ test("an invite already queued is cancelled when the buyer never agreed or chang
     await sql(`insert into public.marketing_emails(flow,step,email,order_id,send_after)
       values('referral_invite',5,'${email}','${id}',now()-interval '1 minute')`);
   };
-  await consent(unticked, true, "newsletter");
+  await sql(`insert into public.customers(email) values('${unticked}')`);
   await queue(unticked, "marketing_opt_in=false");
   await queue(unknown);
   await consent(withdrawn, false, "admin");

@@ -98,7 +98,7 @@ export function renderReferralInviteEmail(data: { firstName: string | null; url:
     next: "Copy the link below and send it to them.",
     action: { label: "Open your link", url: data.url },
     note: REFERRAL_TERMS,
-    reason: "You're getting this because you ordered from motorelement.com and ticked the box for emails about offers.",
+    reason: "You're getting this because you ordered from motorelement.com and agreed to emails about offers.",
     unsubscribeUrl: data.unsubscribeUrl,
   });
 }
