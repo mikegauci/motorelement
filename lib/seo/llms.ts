@@ -110,6 +110,7 @@ function keyPages(giftCards: boolean) {
     "## Key pages",
     "",
     `- [Shop all products](${url}/products)`,
+    `- [Motor Element blog](${url}/blog): car culture, motorsport, photo guides and gift ideas`,
     `- [Gift ideas](${url}${GIFTS_PATH}): custom car gifts by occasion and budget`,
     ...(giftCards
       ? [`- [Digital gift cards](${url}${GIFT_CARDS_PATH}): $10 to $250, sent by email now or on a chosen date, never expire`]

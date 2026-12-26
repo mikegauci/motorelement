@@ -16,6 +16,7 @@ const shopLinks = [
   { href: "/products", label: "Shop all" },
   { href: GIFTS_PATH, label: "Gift ideas" },
   { href: "/about", label: "About" },
+  { href: "/blog", label: "Blog" },
   { href: "/customers-corner", label: "Customer's Corner" },
 ];
 

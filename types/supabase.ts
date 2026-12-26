@@ -12,6 +12,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      blog_posts: {
+        Row: { slug: string; content: Json; weekly_slot: string | null; publish_at: string | null; updated_at: string }
+        Insert: { slug: string; content: Json; weekly_slot?: string | null; publish_at?: string | null; updated_at?: string }
+        Update: { content?: Json; publish_at?: string | null; updated_at?: string }
+        Relationships: []
+      }
       artwork: {
         Row: {
           bytes: number

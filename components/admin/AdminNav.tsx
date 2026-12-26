@@ -46,6 +46,7 @@ const groups: { title: string; items: Item[] }[] = [
     { label: "Customer’s Corner", href: "/admin/customers-corner", icon: GalleryHorizontalEnd },
   ] },
   { title: "Website", items: [
+    { label: "Blog", href: "/admin/blog", icon: Files },
     { label: "Content", href: "/admin/content", icon: Files, links: contentLinks },
   ] },
 ];

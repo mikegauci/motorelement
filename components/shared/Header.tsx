@@ -24,6 +24,7 @@ const navLinks = [
     ? [{ href: "/customers-corner", label: "CUSTOMER'S CORNER" }]
     : []),
   { href: "/track-order", label: "TRACK ORDER" },
+  { href: "/blog", label: "BLOG" },
   { href: "/about", label: "ABOUT" },
   { href: "/contact", label: "CONTACT" },
 ];

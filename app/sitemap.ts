@@ -1,3 +1,5 @@
+import { published } from "@/lib/blog/queries";
+import { modified } from "@/lib/blog/model";
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/email/layout";
 import { creatorsPromoted } from "@/lib/creators/settings";
@@ -8,7 +10,7 @@ import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import { storefrontSlug } from "@/lib/shop/productSlugs";
 import { createPublicClient } from "@/lib/supabase/public";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 type ChangeFrequency = MetadataRoute.Sitemap[number]["changeFrequency"];
 
@@ -44,7 +46,8 @@ function latest(dates: (string | null | undefined)[]): Date | undefined {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createPublicClient();
-  const [giftCards, creators, products, content, corner] = await Promise.all([
+  const [posts, giftCards, creators, products, content, corner] = await Promise.all([
+    published(),
     giftCardsPromoted(),
     creatorsPromoted(),
     supabase.from("products").select("slug, updated_at").eq("active", true).eq("visibility", "public").order("sort_order"),
@@ -77,5 +80,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "weekly" as const,
     priority: 0.9,
   }));
-  return [...pages, ...productPages];
+  const articles = posts.map((post) => ({
+    url: `${siteUrl()}/blog/${post.slug}`,
+    lastModified: modified(post),
+  }));
+  if (articles.length) {
+    articles.push({
+      url: siteUrl() + "/blog",
+      lastModified: new Date(Math.max(...articles.map((a) => a.lastModified.getTime()))),
+    });
+  }
+  return [...pages, ...productPages, ...articles];
 }

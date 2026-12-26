@@ -88,6 +88,7 @@ const baseConfig = {
     ];
   },
   poweredByHeader: false,
+  outputFileTracingIncludes: { "/blog/*/cover": ["./public/images/hero-img2.jpg", "./public/images/catalog/*.webp", "./public/images/gallery/builds/*.jpg"] },
   outputFileTracingExcludes: { "/*": [".next/server/**/*.map"] },
   async headers() {
     return [{

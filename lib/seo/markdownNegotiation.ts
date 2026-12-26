@@ -3,6 +3,7 @@ export const MARKDOWN_HOME_PATH = "/index.md";
 const KNOWN_PAGES = new Set([
   "/",
   "/products",
+  "/blog",
   "/about",
   "/faq",
   "/contact",
@@ -30,6 +31,7 @@ const KNOWN_PAGES = new Set([
 ]);
 
 const KNOWN_PREFIXES = [
+  "/blog/",
   "/product/",
   "/r/",
   "/c/",
