@@ -28,6 +28,7 @@ import {
   type PrintExportMultiplierOverrides,
 } from "./customizer/constants";
 import { directUpload } from "@/lib/uploads/directUpload";
+import { useDesignActivity } from "@/hooks/useDesignActivity";
 import { useSavedDesignRestore } from "@/hooks/useSavedDesignRestore";
 import EmailMyDesign from "./customizer/EmailMyDesign";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
@@ -233,6 +234,13 @@ export default function ProductPage({
     enabled: !isStudio,
     onOptions: selectOptionsByTitle,
   });
+  const designActivity = useDesignActivity(
+    savedDesignPhase === "applying" ||
+      !!customerPhotoDataUrl ||
+      !!customerNotes.trim() ||
+      illustrationMode !== null ||
+      carGenerating
+  );
   const savedDesignNotice =
     savedDesignPhase === "restored"
       ? "Welcome back. Your saved design is loaded below."
@@ -1261,7 +1269,9 @@ export default function ProductPage({
                   {savedDesignNotice}
                 </p>
               )}
-              {children}
+              <div className="contents" {...designActivity}>
+                {children}
+              </div>
             </>
           )}
 

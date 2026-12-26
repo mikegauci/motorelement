@@ -14,6 +14,8 @@ Four more tests mock every write, so they need no Stripe payment: one car, two c
 
 Then it deletes everything it created: the order, customer, marketing rows, Stripe event rows, uploaded print files and the temporary admin user.
 
+`first-order-popup.spec.ts` checks at phone and desktop widths that the 10% popup stays away during a design and opens later. It mocks generation and the offer check, and sends no sign-ups. Run it with `npx playwright test e2e/first-order-popup.spec.ts`.
+
 ## Before you run it
 
 - Run `npm run build` first. The test starts `next start` on port 3100. It does not build.
