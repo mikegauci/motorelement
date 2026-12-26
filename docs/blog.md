@@ -49,3 +49,11 @@ Compare organic impressions and clicks by article in Search Console with blog_pr
 ## Verification
 
 Run node --test tests/blog.cjs and npx tsc --noEmit. On staging, verify a signed-out request cannot read a draft, schedule a post a few minutes ahead, then confirm the index, permalink, cover and sitemap become available. Move it back to drafts and confirm the permalink returns 404. Verify a stale editor tab cannot overwrite a newer save.
+
+## Weekly draft intake
+
+For four researched articles, use the batch importer from the repository root with the site's Supabase connection. Run `node scripts/blog-drafts.cjs` to check this week's slots and previous headlines. The week starts Monday in Malta. Skip the run if a batch already exists.
+
+Prepare a temporary JSON array of four objects with `slug` and `content`. Use the fields and allowed values in [the article schema](../lib/blog/model.ts). Use distinct titles and slugs, include verified HTTPS sources, set `studio` to null and choose relevant existing images. Use Motor Element Studio in the editor for any new car illustration.
+
+Run `node scripts/blog-drafts.cjs /path/to/batch.json` to validate and add `--insert` to save. This makes one insert with four private drafts, never an update. A week-and-slot uniqueness constraint prevents duplicate concurrent writes. The script does not use a paid model or schedule publication. Review drafts at [Blog admin](https://motorelement.com/admin/blog).

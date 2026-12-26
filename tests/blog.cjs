@@ -16,7 +16,10 @@ const {
 } = load("../lib/blog/model");
 const { readResearch } = load("../lib/blog/generate");
 const migration = fs.readFileSync(
-  path.resolve(__dirname, "../supabase/migrations/20261226113323_blog_with_private_starter_drafts.sql"),
+  path.resolve(
+    __dirname,
+    "../supabase/migrations/20261226113323_blog_with_private_starter_drafts.sql",
+  ),
   "utf8",
 );
 const seeded = [
@@ -98,4 +101,25 @@ test("partial copy can be saved but cannot pass publication validation", () => {
   const partial = { ...seeded[0].content, body: "", pitch: "" };
   workingDraft.parse(partial);
   assert.throws(() => article.parse(partial));
+});
+
+test("weekly import accepts four distinct articles and always writes drafts", () => {
+  const { weekOf, weeklyDrafts } = load("../lib/blog/weekly");
+  const date = new Date("2027-01-03T23:30:00Z");
+  assert.equal(weekOf(date), "2027-01-04");
+  assert.equal(weekOf(new Date("2027-06-06T22:30:00Z")), "2027-06-07");
+  const input = seeded.map(({ slug, content }) => ({
+    slug,
+    publish_at: "2020-01-01",
+    content: { ...content, sources: seeded[0].content.sources },
+  }));
+  const rows = weeklyDrafts(input, date);
+  assert.deepEqual(
+    rows.map((r) => r.weekly_slot),
+    [1, 2, 3, 4].map((i) => "2027-01-04/" + i),
+  );
+  assert.ok(rows.every((r) => r.publish_at === null));
+  assert.throws(() => weeklyDrafts(input.slice(1)));
+  assert.throws(() => weeklyDrafts([input[0], ...input.slice(0, 3)]));
+  assert.throws(() => weeklyDrafts(seeded));
 });
