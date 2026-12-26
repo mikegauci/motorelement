@@ -1,3 +1,4 @@
+import { payoutContribution } from "@/lib/creators/commissionState";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -22,6 +23,7 @@ import { isStripeTestMode } from "@/lib/stripe/client";
 import type { CreatorSummary } from "@/lib/supabase/queries/creators";
 import {
   COMMISSION_SORTABLE,
+  type CreatorOrder,
   listCreatorOrders,
   listCreatorPayouts,
   listPayoutLines,
@@ -73,6 +75,7 @@ export default async function AdminCreatorPage({
   const sameMode = creator.test_mode === isStripeTestMode();
   const minimum = minimumPayout(creator.status);
   const owed = balance.pending + Math.max(0, balance.ready);
+  const savedAmounts = new Map(openLines.map(line => [line.creator_commissions.id, line.amount]));
   const payoutOrders = open ? openLines.map((line) => line.creator_commissions) : unpaid;
 
   return (
@@ -157,7 +160,10 @@ export default async function AdminCreatorPage({
               </p>
             )}
             <DataTable
-              columns={orderColumns.map((column) => ({ ...column, sortKey: undefined }))}
+              columns={orderColumns.map<Column<CreatorOrder>>((column) => column.key === "amount"
+                ? { key: "contribution", header: "In this payout", cell: (row) =>
+                    formatCents(payoutContribution(row, savedAmounts.get(row.id))) }
+                : { ...column, sortKey: undefined })}
               rows={payoutOrders}
               rowKey={(row) => row.id}
               pathname={pathname}

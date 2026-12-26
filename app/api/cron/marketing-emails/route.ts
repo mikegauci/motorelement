@@ -1,3 +1,4 @@
+import { isCronRequest } from "@/lib/api/cron";
 import { NextResponse } from "next/server";
 import { sendDueGiftCardEmails } from "@/lib/giftCards/deliveries";
 import { sweepGiftCardHolds } from "@/lib/giftCards/orderPayments";
@@ -12,8 +13,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  if (!isCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

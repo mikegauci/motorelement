@@ -1,3 +1,4 @@
+import { ensurePercentCoupon } from "./percentCoupon";
 import { CREATOR_PERCENT_OFF } from "@/lib/creators/terms";
 import { getStripe, Stripe } from "./client";
 
@@ -5,27 +6,6 @@ const CREATOR_SOURCE = "creator";
 const COUPON_ID = `me-creator-${CREATOR_PERCENT_OFF}`;
 
 export class CreatorCodeTakenError extends Error {}
-
-async function ensureCoupon(stripe: Stripe) {
-  try {
-    const coupon = await stripe.coupons.retrieve(COUPON_ID);
-    if (coupon.valid) return;
-    throw new Error(`Coupon ${COUPON_ID} is no longer valid`);
-  } catch (error) {
-    if (!(error instanceof Stripe.errors.StripeError) || error.code !== "resource_missing") throw error;
-  }
-  try {
-    await stripe.coupons.create({
-      id: COUPON_ID,
-      name: `Creator code ${CREATOR_PERCENT_OFF}%`,
-      percent_off: CREATOR_PERCENT_OFF,
-      duration: "once",
-      metadata: { source: CREATOR_SOURCE },
-    });
-  } catch (error) {
-    if (!(error instanceof Stripe.errors.StripeError) || error.code !== "resource_already_exists") throw error;
-  }
-}
 
 async function codesNamed(code: string) {
   const { data } = await getStripe().promotionCodes.list({ code, limit: 100 });
@@ -46,7 +26,7 @@ export async function ensureCreatorCode(creatorId: string, code: string): Promis
   const existing = await findOwnCode(creatorId, code);
   if (existing) return existing;
   const stripe = getStripe();
-  await ensureCoupon(stripe);
+  await ensurePercentCoupon(stripe, COUPON_ID, `Creator code ${CREATOR_PERCENT_OFF}%`, CREATOR_PERCENT_OFF, CREATOR_SOURCE);
   try {
     const created = await stripe.promotionCodes.create({
       promotion: { type: "coupon", coupon: COUPON_ID },

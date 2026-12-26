@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Plus, X } from "lucide-react";
+import { SignupFeedback } from "@/components/shared/SignupFeedback";
 import { Button } from "@/components/ui/Button";
 import {
   CONFIRM_WITHIN_DAYS,
@@ -156,21 +157,7 @@ export function ReminderForm() {
             {status === "sending" ? "Sending…" : "Remind me"}
           </Button>
         </div>
-        <input
-          type="text"
-          name="website"
-          tabIndex={-1}
-          autoComplete="off"
-          value={website}
-          onChange={(event) => setWebsite(event.target.value)}
-          className="hidden"
-          aria-hidden="true"
-        />
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-redline">
-            {error}
-          </p>
-        )}
+        <SignupFeedback website={website} setWebsite={setWebsite} error={error} />
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/60">
           We&apos;ll email you 21 and 10 days before each date, every year, with gift ideas from our shop. You confirm by
           email first, and every reminder has a link to change or stop them. This doesn&apos;t add you to our marketing

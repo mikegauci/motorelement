@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/supabase/pages";
 import { formatPrice } from "@/lib/email/layout";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import { renderReferralRewardEmail } from "@/lib/email/templates/referralEmails";
@@ -120,19 +121,16 @@ export async function sweepReferrals() {
   const orderIds = due.data as string[];
   for (const orderId of orderIds) await settleReferralSafely(orderId);
 
-  const unsent = await db
+  const since = new Date(Date.now() - RETRY_WINDOW_MS).toISOString();
+  const retry = await allRows("Referral reward emails", (from, to) => db
     .from("referrals")
     .select("id, reward_email_error")
     .eq("status", "released")
     .eq("test_mode", isStripeTestMode())
     .is("reward_email_sent_at", null)
-    .gt("released_at", new Date(Date.now() - RETRY_WINDOW_MS).toISOString())
-    .order("released_at", { ascending: false })
-    .limit(RETRY_LIMIT);
-  if (unsent.error) throw new Error(`Referral reward emails: ${unsent.error.message}`);
-  const retry = (unsent.data as { id: string; reward_email_error: string | null }[]).filter(
-    (row) => !row.reward_email_error?.startsWith(SKIPPED)
-  );
+    .gt("released_at", since)
+    .order("released_at").order("id").range(from, to),
+    { accept: row => !row.reward_email_error?.startsWith(SKIPPED), limit: RETRY_LIMIT });
   for (const { id } of retry) {
     await sendReward(id).catch((error) => captureServerError(error, "referrals", { step: "reward_email", id }));
   }

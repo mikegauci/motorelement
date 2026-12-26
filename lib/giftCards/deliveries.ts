@@ -1,3 +1,4 @@
+import { claimDelivery, DELIVERY_BATCH, nextRetry, retryExpired, STALE_SENDING_MS, type DeliveryOutcome as Outcome } from "@/lib/email/deliveryQueue";
 import { emailFrom, emailReplyTo } from "@/lib/email/layout";
 import { getResend, reportEmailFailure } from "@/lib/email/resend";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
@@ -15,13 +16,7 @@ type EmailUpdate = Partial<Pick<GiftCardEmailRow, "status" | "error" | "resend_i
 type PurchaseWithCard = Tables<"gift_card_purchases"> & {
   card: Pick<GiftCardRow, "status" | "code_hash" | "code_encrypted"> | null;
 };
-type Outcome = "sent" | "retrying" | "failed" | "cancelled" | "busy";
 
-const MINUTE_MS = 60 * 1000;
-const RETRY_AFTER_MINUTES = [15, 30, 60, 120, 240, 480];
-const MAX_ATTEMPTS = RETRY_AFTER_MINUTES.length + 1;
-const STALE_SENDING_MS = 15 * MINUTE_MS;
-const BATCH_SIZE = 200;
 const RUN_LIMIT_MS = 60 * 1000;
 
 async function updateEmail(id: string, update: EmailUpdate) {
@@ -30,18 +25,6 @@ async function updateEmail(id: string, update: EmailUpdate) {
     .update({ ...update, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) throw new Error(`Gift card email update: ${error.message}`);
-}
-
-async function claim(row: GiftCardEmailRow): Promise<boolean> {
-  const { data, error } = await requireServiceClient()
-    .from("gift_card_emails")
-    .update({ status: "sending", attempts: row.attempts + 1, updated_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .eq("status", row.status)
-    .eq("updated_at", row.updated_at)
-    .select("id");
-  if (error) throw new Error(`Gift card email claim: ${error.message}`);
-  return data.length > 0;
 }
 
 async function loadPurchase(id: string): Promise<PurchaseWithCard> {
@@ -55,16 +38,21 @@ async function loadPurchase(id: string): Promise<PurchaseWithCard> {
   return data as PurchaseWithCard;
 }
 
-async function giveUp(row: GiftCardEmailRow, purchase: PurchaseWithCard, message: string): Promise<Outcome> {
+async function giveUp(
+  row: GiftCardEmailRow,
+  purchase: PurchaseWithCard,
+  message: string,
+  uncertain = false
+): Promise<Outcome> {
   await updateEmail(row.id, { status: "failed", error: message });
   await sendAdminAlert({
-    subject: `Gift card ${purchaseReference(purchase.purchase_number)} email was not delivered`,
+    subject: `Gift card ${purchaseReference(purchase.purchase_number)} email ${uncertain ? "needs verification" : "was not delivered"}`,
     giftCardId: purchase.gift_card_id,
     lines: [
       ["Email", row.kind === "delivery" ? "Gift card to the recipient" : "Receipt to the buyer"],
       ["To", row.recipient],
       ["Error", message],
-      ["Next step", "Check the address, then resend from the gift card page."],
+      ["Next step", uncertain ? "Check delivery in Resend before sending again." : "Check the address, then resend from the gift card page."],
     ],
   });
   return "failed";
@@ -94,14 +82,15 @@ async function send(row: GiftCardEmailRow, purchase: PurchaseWithCard, card: Non
 }
 
 async function processEmail(row: GiftCardEmailRow): Promise<Outcome> {
-  if (!(await claim(row))) return "busy";
+  if (!(await claimDelivery("gift_card_emails", row))) return "busy";
   const purchase = await loadPurchase(row.purchase_id);
   if (purchase.status !== "paid" || purchase.card?.status !== "active") {
     await updateEmail(row.id, { status: "cancelled", error: "The card is not active" });
     return "cancelled";
   }
-  if (row.attempts >= MAX_ATTEMPTS) {
-    return giveUp(row, purchase, "Sending was interrupted. The email may have arrived.");
+  const scheduled = row.kind === "delivery" && purchase.deliver_at ? Date.parse(purchase.deliver_at) : 0;
+  if (retryExpired(row.attempts, Math.max(Date.parse(row.created_at), scheduled))) {
+    return giveUp(row, purchase, "Sending was interrupted. The email may have arrived.", true);
   }
 
   let resendId: string | null;
@@ -110,12 +99,12 @@ async function processEmail(row: GiftCardEmailRow): Promise<Outcome> {
   } catch (failure) {
     await reportEmailFailure(`gift_card_${row.kind}`, failure);
     const message = (failure instanceof Error ? failure.message : String(failure)).slice(0, 500);
-    const delay = RETRY_AFTER_MINUTES[row.attempts];
-    if (delay === undefined) return giveUp(row, purchase, message);
+    const sendAfter = nextRetry(row.attempts);
+    if (!sendAfter) return giveUp(row, purchase, message);
     await updateEmail(row.id, {
       status: "scheduled",
       error: message,
-      send_after: new Date(Date.now() + delay * MINUTE_MS).toISOString(),
+      send_after: sendAfter,
     });
     return "retrying";
   }
@@ -138,7 +127,7 @@ export async function sendDueGiftCardEmails({ purchaseId }: { purchaseId?: strin
     .lte("send_after", new Date(started).toISOString())
     .or(`status.eq.scheduled,and(status.eq.sending,updated_at.lt.${staleBefore})`)
     .order("send_after", { ascending: true })
-    .limit(BATCH_SIZE);
+    .limit(DELIVERY_BATCH);
   if (purchaseId) query = query.eq("purchase_id", purchaseId);
   const { data, error } = await query.returns<GiftCardEmailRow[]>();
   if (error) throw new Error(`Due gift card emails: ${error.message}`);

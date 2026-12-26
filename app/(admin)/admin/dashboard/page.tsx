@@ -151,7 +151,7 @@ export default async function AdminDashboardPage({
     getDashboardMetrics(range),
     prior ? getDashboardMetrics(prior) : null,
   ]);
-  const baseline = metrics?.truncated || previous?.data?.truncated ? null : previous?.data;
+  const baseline = previous?.data;
   const statusEntries = ORDER_STATUSES.map(
     (status) => [status, metrics?.statusCounts[status] ?? 0] as [OrderStatus, number]
   ).filter(([, count]) => count > 0);
@@ -179,9 +179,6 @@ export default async function AdminDashboardPage({
 
       {metrics && (
         <div className="mt-8 flex flex-col gap-5">
-          {metrics.truncated && (
-            <AdminError message="This range has more rows than the dashboard reads at once. Pick a shorter range for exact totals." />
-          )}
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <Stat

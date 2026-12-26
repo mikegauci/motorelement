@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { SignupFeedback } from "@/components/shared/SignupFeedback";
 import { Button } from "@/components/ui/Button";
 import { REFERRAL_CODE_DAYS, REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 
@@ -76,21 +77,7 @@ export function ClaimForm({ code }: { code: string }) {
           {status === "sending" ? "Sending…" : "Email my code"}
         </Button>
       </div>
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        value={website}
-        onChange={(event) => setWebsite(event.target.value)}
-        className="hidden"
-        aria-hidden="true"
-      />
-      {error && (
-        <p id="referral-error" role="alert" className="mt-3 text-sm text-redline">
-          {error}
-        </p>
-      )}
+      <SignupFeedback website={website} setWebsite={setWebsite} error={error} errorId="referral-error" />
       <p className="mt-4 text-xs leading-relaxed text-muted">
         First orders only. One single-use code per person, valid {REFERRAL_CODE_DAYS} days, and it replaces any other{" "}
         first-order offer. We use your email to send the {REFERRAL_PERCENT_OFF}% code and check it&apos;s your first

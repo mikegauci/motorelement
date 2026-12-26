@@ -1,15 +1,11 @@
 import { unstable_cache } from "next/cache";
-import { staffSession } from "@/lib/auth/admin";
+import { featureAccess, type FeatureSwitch as GiftCardSwitch } from "@/lib/shop/featureSwitch";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { hasGiftCardSecret } from "./codes";
 
 export const GIFT_CARD_SALES_TAG = "gift-card-sales";
 
-export interface GiftCardSwitch {
-  enabled: boolean;
-  updatedAt: string;
-  updatedBy: string | null;
-}
+export type { GiftCardSwitch };
 
 type Access = "open" | "staff" | "closed";
 
@@ -57,15 +53,7 @@ export async function giftCardsPromoted(): Promise<boolean> {
 }
 
 async function accessTo(name: "sales" | "spending"): Promise<Access> {
-  const enabled = await getGiftCardSwitches().then(
-    (switches) => switches[name].enabled,
-    (error) => {
-      console.error("[gift-cards] settings unavailable", error);
-      return false;
-    }
-  );
-  if (enabled && process.env.VERCEL_ENV !== "preview") return "open";
-  return (await staffSession().catch(() => null)) ? "staff" : "closed";
+  return featureAccess(async () => (await getGiftCardSwitches())[name]);
 }
 
 export function giftCardAccess() {

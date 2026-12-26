@@ -38,6 +38,11 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGPASSWORD: local_fixture
+      - run: npm run test:creators && npm run test:gift-reminders
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: local_fixture
       - run: npm run test:gift-cards
         env:
           PGHOST: localhost

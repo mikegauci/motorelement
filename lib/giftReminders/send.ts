@@ -1,3 +1,4 @@
+import { claimDelivery, DELIVERY_BATCH, nextRetry, retryExpired, STALE_SENDING_MS, type DeliveryOutcome as Outcome } from "@/lib/email/deliveryQueue";
 import { emailFrom, emailReplyTo } from "@/lib/email/layout";
 import { getResend, reportEmailFailure } from "@/lib/email/resend";
 import { renderGiftReminder } from "@/lib/email/templates/giftReminderEmails";
@@ -22,16 +23,10 @@ import { isAddressBlocked, type SavedReminderDate } from "./subscribers";
 
 type EmailRow = Tables<"gift_reminder_emails">;
 type EmailUpdate = Partial<Pick<EmailRow, "status" | "error" | "resend_id" | "sent_at" | "send_after">>;
-type Outcome = "sent" | "retrying" | "failed" | "cancelled" | "busy";
 type DateWithEmail = SavedReminderDate & { subscriber: { id: string; email: string } };
 
 const FIRST_SEND_HOUR_UTC = 14;
-const MINUTE_MS = 60 * 1000;
-const RETRY_AFTER_MINUTES = [15, 30, 60, 120, 240, 480];
-const STALE_SENDING_MS = 15 * MINUTE_MS;
-const RESEND_KEY_LIFE_MS = 23 * 60 * MINUTE_MS;
 const PAGE_SIZE = 500;
-const BATCH_SIZE = 200;
 const RUN_LIMIT_MS = 25 * 1000;
 
 function dueFilter(today: string) {
@@ -87,18 +82,6 @@ async function updateEmail(id: string, update: EmailUpdate) {
   if (error) throw new Error(`Gift reminder update: ${error.message}`);
 }
 
-async function claim(row: EmailRow) {
-  const { data, error } = await requireServiceClient()
-    .from("gift_reminder_emails")
-    .update({ status: "sending", attempts: row.attempts + 1, updated_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .eq("status", row.status)
-    .eq("updated_at", row.updated_at)
-    .select("id");
-  if (error) throw new Error(`Gift reminder claim: ${error.message}`);
-  return data.length > 0;
-}
-
 async function loadDate(id: string): Promise<DateWithEmail | null> {
   const { data, error } = await requireServiceClient()
     .from("gift_reminder_dates")
@@ -139,7 +122,7 @@ async function deliver(row: EmailRow, date: DateWithEmail, today: string, giftCa
 }
 
 async function processEmail(row: EmailRow, today: string, giftCards: boolean): Promise<Outcome> {
-  if (!(await claim(row))) return "busy";
+  if (!(await claimDelivery("gift_reminder_emails", row))) return "busy";
   const date = await loadDate(row.date_id);
   if (!date) return "cancelled";
   const skipped =
@@ -148,7 +131,7 @@ async function processEmail(row: EmailRow, today: string, giftCards: boolean): P
     await updateEmail(row.id, { status: "cancelled", error: skipped });
     return "cancelled";
   }
-  if (row.attempts > 0 && Date.now() - Date.parse(row.created_at) > RESEND_KEY_LIFE_MS) {
+  if (retryExpired(row.attempts, Date.parse(row.created_at))) {
     await updateEmail(row.id, { status: "failed", error: row.error ?? "Sending was interrupted. The email may have arrived." });
     return "failed";
   }
@@ -159,15 +142,15 @@ async function processEmail(row: EmailRow, today: string, giftCards: boolean): P
   } catch (failure) {
     await reportEmailFailure("gift_reminder", failure);
     const message = (failure instanceof Error ? failure.message : String(failure)).slice(0, 500);
-    const delay = RETRY_AFTER_MINUTES[row.attempts];
-    if (delay === undefined) {
+    const sendAfter = nextRetry(row.attempts);
+    if (!sendAfter) {
       await updateEmail(row.id, { status: "failed", error: message });
       return "failed";
     }
     await updateEmail(row.id, {
       status: "scheduled",
       error: message,
-      send_after: new Date(Date.now() + delay * MINUTE_MS).toISOString(),
+      send_after: sendAfter,
     });
     return "retrying";
   }
@@ -193,7 +176,7 @@ export async function processGiftReminders() {
     .lte("send_after", new Date().toISOString())
     .or(`status.eq.scheduled,and(status.eq.sending,updated_at.lt.${new Date(started - STALE_SENDING_MS).toISOString()})`)
     .order("send_after", { ascending: true })
-    .limit(BATCH_SIZE)
+    .limit(DELIVERY_BATCH)
     .returns<EmailRow[]>();
   if (error) throw new Error(`Due gift reminder emails: ${error.message}`);
 
