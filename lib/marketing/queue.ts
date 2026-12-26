@@ -116,7 +116,11 @@ export async function scheduleCheckoutRecovery(input: {
     .or(`flow.eq.saved_design,order_id.neq.${input.orderId}`)
   if (cancelError) console.error('[marketing] supersede failed', cancelError.message)
 
-  const rows = ([1, 2] as const).map((step) => ({
+  const { data: order, error: orderError } = await getOrderById(input.orderId)
+  if (orderError) throw new Error(`scheduleCheckoutRecovery: ${orderError}`)
+  const agreed = order?.marketingOptIn === true || (await hasMarketingConsent(email))
+  const steps: (1 | 2)[] = agreed ? [1, 2] : [1]
+  const rows = steps.map((step) => ({
     flow: 'checkout_recovery' as MarketingFlow,
     step,
     email,
@@ -187,6 +191,10 @@ async function emailsWithMarketingConsent(emails: string[]) {
     .eq('marketing_consent', true)
   if (error) throw new Error(`emailsWithMarketingConsent: ${error.message}`)
   return new Set((data ?? []).map((customer) => customer.email))
+}
+
+async function hasMarketingConsent(email: string) {
+  return (await emailsWithMarketingConsent([email])).has(email)
 }
 
 async function recentlyMarketed(row: MarketingRow) {
@@ -293,6 +301,9 @@ async function checkoutRecoveryEmail(row: MarketingRow, code: MarketingCode | nu
   if (!order) return { stop: 'missing_order' as const }
   if (order.status !== 'expired') return { stop: `order_${order.status}` }
   if (await paidWebOrderSince(row.email, order.createdAt)) return { stop: 'purchased' as const }
+  if (row.step === 2 && !order.marketingOptIn && !(await hasMarketingConsent(row.email))) {
+    return { stop: 'no_marketing_consent' as const }
+  }
 
   const items = order.items ?? []
   const { data: products } = await getStorefrontProductsByIds(
@@ -431,6 +442,7 @@ async function winBackEmail(row: MarketingRow, code: MarketingCode | null) {
   }
   const after = new Date(new Date(order.paidAt).getTime() + 1).toISOString()
   if (await paidWebOrderSince(row.email, after)) return { stop: 'ordered_again' as const }
+  if (!(await hasMarketingConsent(row.email))) return { stop: 'no_marketing_consent' as const }
   if (!code) return { email: null }
   return {
     email: renderWinBackEmail({
@@ -451,9 +463,7 @@ async function referralInviteEmail(row: MarketingRow) {
   if (!order) return { stop: 'missing_order' as const }
   if (order.status !== 'delivered') return { stop: `order_${order.status}` }
   if (order.amountRefunded > 0) return { stop: 'refunded' as const }
-  if (!order.marketingOptIn || !(await emailsWithMarketingConsent([row.email])).has(row.email)) {
-    return { stop: 'no_marketing_consent' as const }
-  }
+  if (!(await hasMarketingConsent(row.email))) return { stop: 'no_marketing_consent' as const }
   const url = await referralUrlFor(row.email)
   if (!url) return { stop: 'no_referral_link' as const }
   return {
@@ -669,7 +679,10 @@ async function enqueueWinBacks() {
     const email = normalizeEmail(order.customer_email)
     if (!latestByEmail.has(email)) latestByEmail.set(email, { id: order.id, paid_at: order.paid_at })
   }
-  const rows = Array.from(latestByEmail, ([email, order]) => ({
+  if (latestByEmail.size === 0) return 0
+  const consented = await emailsWithMarketingConsent(Array.from(latestByEmail.keys()))
+  const agreed = Array.from(latestByEmail).filter(([email]) => consented.has(email))
+  const rows = agreed.map(([email, order]) => ({
     flow: 'win_back' as MarketingFlow,
     step: WIN_BACK_STEP,
     email,
@@ -694,7 +707,6 @@ async function enqueueReferralInvites() {
     .select('id, customer_email, delivered_at')
     .eq('channel', 'web')
     .eq('status', 'delivered')
-    .eq('marketing_opt_in', true)
     .eq('amount_refunded', 0)
     .not('customer_email', 'is', null)
     .gte('delivered_at', new Date(deliveredBefore - LATE_SEND_LIMIT_MS).toISOString())

@@ -145,8 +145,10 @@ function singleProductName(items: RecoveryItem[]) {
 }
 
 export function renderCheckoutRecoveryEmail(data: CheckoutRecoveryData): RenderedEmail {
-  const reason = "You're getting this because you started a checkout on motorelement.com."
   const first = data.step === 1
+  const reason = first
+    ? "You're getting this because you started a checkout on motorelement.com."
+    : "You're getting this because you started a checkout on motorelement.com and agreed to emails about offers."
   const productName = singleProductName(data.items)
   const designName = productName ? `${productName} design` : 'custom design'
   const heading = first ? 'Your custom design is waiting' : 'Still thinking it over?'
@@ -421,7 +423,7 @@ interface WinBackData {
 }
 
 export function renderWinBackEmail(data: WinBackData): RenderedEmail {
-  const reason = "You're getting this because you ordered from motorelement.com."
+  const reason = "You're getting this because you ordered from motorelement.com and agreed to emails about offers."
   const expires = DATE_FORMAT.format(data.code.expiresAt)
   const url = savedCodeUrl(data.code.code)
   const heading = "It's been a while"
