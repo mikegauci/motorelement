@@ -112,8 +112,8 @@ export function renderLayout({
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F3F4F6;">
 <tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#FFFFFF;border-radius:8px;overflow:hidden;font-family:${FONT};">
-<tr><td style="background:${BRAND_BLACK};padding:22px 32px;border-bottom:3px solid ${BRAND_RED};">
-<a href="${escapeHtml(siteUrl())}" style="display:block;width:190px;text-decoration:none;"><img src="${escapeHtml(`${siteUrl()}/motor-element.png`)}" alt="Motor Element" width="190" style="display:block;width:190px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;color:#FFFFFF;font-size:18px;font-weight:800;" /></a>
+<tr><td bgcolor="${BRAND_BLACK}" style="background-color:${BRAND_BLACK};background-image:linear-gradient(${BRAND_BLACK},${BRAND_BLACK});padding:10px 20px;border-bottom:3px solid ${BRAND_RED};">
+<a href="${escapeHtml(siteUrl())}" style="display:block;width:214px;text-decoration:none;"><img src="${escapeHtml(`${siteUrl()}/motor-element-email.png`)}" alt="Motor Element" width="214" style="display:block;width:214px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;color:#FFFFFF;font-size:18px;font-weight:800;" /></a>
 </td></tr>
 <tr><td style="padding:32px;">
 ${eyebrow ? `<p style="margin:0 0 8px;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND_RED};font-weight:700;">${escapeHtml(eyebrow)}</p>` : ''}
