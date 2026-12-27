@@ -12,8 +12,8 @@ import { useDropStatus } from "@/hooks/useDropStatus";
 import DropBadge, { dropBadgeText } from "./drops/DropBadge";
 import MockupPreview from "./customizer/MockupPreview";
 import MockupPreviewModal from "./customizer/MockupPreviewModal";
-import { useCustomizer } from "./customizer/CustomizerContext";
-import { buildCutoutPng, buildTwoSidedThumbnail } from "./customizer/chestLayer";
+import { useCustomizer, type ArtworkSide, type DesignerSpec } from "./customizer/CustomizerContext";
+import { buildChestMockup, buildCutoutPng, buildTwoSidedThumbnail } from "./customizer/chestLayer";
 import { buildMockupThumbnail, encodeJpeg } from "./customizer/helpers";
 import {
   buildCarOnlyPrintBlob,
@@ -37,6 +37,7 @@ import {
   DESIGNER_PRIORITY_PRICE_CENTS,
   DESIGNER_SOURCE_FILES_PRICE_CENTS,
 } from "@/lib/shop/designerAddons";
+import type { DesignerLayout, DesignerSecondCar, DesignerSide } from "@/lib/shop/designerLayout";
 import { PRODUCT_PROMISE, productCopy } from "@/lib/shop/productContent";
 import { isFrontOnlyProduct } from "@/lib/shop/wallArt";
 import { VARIANT_COLOR_PARAM, VARIANT_SIZE_PARAM, variantParamKey } from "@/lib/shop/variantParams";
@@ -53,7 +54,6 @@ import {
 } from "./customizer/designHandoff";
 import {
   OPPOSITE_SIDE_PRICE_CENTS,
-  designerOppositeSide,
   oppositeSideEligible,
   oppositeSideLabel,
   otherSide,
@@ -123,14 +123,13 @@ export default function ProductPage({
     textOnlyDataUrl, cornersOnlyDataUrl,
     otherCornersDataUrl, logosReady,
     mockupPlacement, setProductType, setSelectedColorHex, setSelectedColorTitle, generationStatus,
-    artworkSide, textPlacement, mockupViewSide, downloadArtworkEnabled, artworkHasExtras,
+    artworkSide, mockupViewSide, downloadArtworkEnabled, artworkHasExtras,
     oppositeSideHasContent,
     illustrationMode, customerPhotoDataUrl, customerNotes,
-    designerBackgroundUrl, designerRequestedText, designerTextCorner,
+    designerBackgroundUrl, designerSpec,
     aiArtworkUrl,
     designerIncludeSourceFiles, designerPriority,
-    designerCornerImageUrl, designerCornerImageLabel, designerCornerImageSide,
-    setArtworkSide, setTextPlacement, setSelectedSizeTitle,
+    setArtworkSide, setSelectedSizeTitle,
     customersCornerOptIn, carGenerating, carGenerationId,
     setDownloadArtworkEnabled, setCustomersCornerOptIn,
     twoCar, secondCarStatus, chestLayer, largeCarPhotoDataUrl,
@@ -191,8 +190,7 @@ export default function ProductPage({
   useEffect(() => {
     if (!isFrontOnly) return;
     setArtworkSide("front");
-    setTextPlacement("same");
-  }, [isFrontOnly, setArtworkSide, setTextPlacement]);
+  }, [isFrontOnly, setArtworkSide]);
 
   const printMultiplierOverrides = useMemo((): PrintExportMultiplierOverrides | null => {
     const o: PrintExportMultiplierOverrides = {};
@@ -287,7 +285,7 @@ export default function ProductPage({
   const isDesignerMode = illustrationMode === "designer";
   const showingGallery = galleryIndex != null && galleryImages[galleryIndex] != null;
   const canFinalizeCart = isDesignerMode
-    ? !!selectedVariant && !!customerPhotoDataUrl && !uploading
+    ? !!selectedVariant && !!customerPhotoDataUrl && !uploading && secondCarReady
     : !!selectedVariant &&
       !!artworkUrl &&
       !uploading &&
@@ -307,20 +305,11 @@ export default function ProductPage({
       : 0;
   const oppositeSide = !oppositeSideEligible(product.type)
     ? null
-    : isDesignerMode
-      ? designerOppositeSide({
-          artworkSide,
-          textPlacement,
-          requestedText: designerRequestedText,
-          textCorner: designerTextCorner ?? undefined,
-          cornerImageUrl: designerCornerImageUrl ?? undefined,
-          cornerImageSide: designerCornerImageSide ?? undefined,
-        })
-      : twoCar
-        ? "front"
-        : oppositeSideHasContent
-          ? otherSide(artworkSide)
-          : null;
+    : twoCar
+      ? "front"
+      : oppositeSideHasContent
+        ? otherSide(artworkSide)
+        : null;
   const oppositeSideCents = oppositeSide ? OPPOSITE_SIDE_PRICE_CENTS : 0;
   const samePhoto =
     !!designHandoff && photoSignature(customerPhotoDataUrl) === designHandoff.photoSignature;
@@ -444,7 +433,7 @@ export default function ProductPage({
       productType: product.type,
       sizeTitle: selectedSizeObj?.title ?? null,
       printMultiplierOverrides,
-      chestLayer: twoCar && !isDesignerMode ? chestLayer : null,
+      chestLayer: twoCar ? chestLayer : null,
     };
   }
 
@@ -491,6 +480,91 @@ export default function ProductPage({
     );
   }
 
+  function buildSidePreview(side: ArtworkSide): Promise<Blob> | null {
+    const blank = getBlankMockupImage(
+      product.type,
+      selectedColorObj?.title ?? (isFrontOnly ? "White" : undefined),
+      side,
+      selectedSizeObj?.title,
+    );
+    if (!blank) return null;
+    if (side !== artworkSide && twoCar) {
+      return chestLayer ? buildChestMockup(blank, chestLayer, product.type) : null;
+    }
+    const onCarSide = side === artworkSide;
+    const main = onCarSide ? compositeDataUrl ?? artworkUrl : textOnlyDataUrl ?? otherCornersDataUrl;
+    if (!main) return null;
+    return buildMockupThumbnail(
+      blank,
+      main,
+      onCarSide ? mockupPlacement : { xPct: 0.5, yPct: 0.5, scale: 1 },
+      product.type,
+      side,
+      onCarSide ? cornersOnlyDataUrl : textOnlyDataUrl ? otherCornersDataUrl : null,
+      selectedSizeObj?.title,
+    );
+  }
+
+  async function persistReference(src: string, kind: string, name: string): Promise<string | undefined> {
+    if (/^https?:\/\//i.test(src) && !/localhost|127\.0\.0\.1/i.test(src)) return src;
+    try {
+      const blob = await (await fetch(src)).blob();
+      return await uploadPng(blob, kind, `${name}.${blob.type.includes("jpeg") ? "jpg" : "png"}`);
+    } catch (err) {
+      console.error(`Failed to save ${name}:`, err);
+      return undefined;
+    }
+  }
+
+  async function saveDesignerLayout(spec: DesignerSpec): Promise<DesignerLayout> {
+    const saveRequired = async (src: string, kind: string, name: string) => {
+      const url = await persistReference(src, kind, name);
+      if (!url) throw new Error(`Could not save ${name}`);
+      return url;
+    };
+    const saveSide = async (side: ArtworkSide): Promise<DesignerSide | undefined> => {
+      const { texts, logo } = spec[side];
+      if (side !== artworkSide && !spec.secondCar && texts.length === 0 && !logo) return undefined;
+      const preview = buildSidePreview(side);
+      const [previewUrl, logoUrl] = await Promise.all([
+        preview?.then((blob) => uploadDirect("thumbnail", blob)).catch((err) => {
+          console.error(`Failed to build the ${side} layout picture:`, err);
+          return undefined;
+        }),
+        logo ? saveRequired(logo.src, "designer_corner_image", "designer-corner-image") : undefined,
+      ]);
+      return {
+        ...(previewUrl ? { previewUrl } : {}),
+        ...(texts.length > 0 ? { texts } : {}),
+        ...(logo ? { logo: { url: logoUrl, label: logo.label, corner: logo.corner } } : {}),
+      };
+    };
+    const saveSecondCar = async (): Promise<DesignerSecondCar | undefined> => {
+      const second = spec.secondCar;
+      if (!second) return undefined;
+      if (second.sameCar) return { sameCar: true, smallCar: second.smallCar };
+      if (!second.photo) throw new Error("The second car has no photo");
+      const [photoUrl, aiUrl] = await Promise.all([
+        saveRequired(second.photo, "customer_photo", "second-customer-photo"),
+        second.aiArtworkUrl
+          ? persistReference(second.aiArtworkUrl, "ai_artwork_reference", "second-ai-artwork-reference")
+          : undefined,
+      ]);
+      return {
+        photoUrl,
+        smallCar: second.smallCar,
+        ...(second.notes ? { notes: second.notes } : {}),
+        ...(aiUrl ? { aiArtworkUrl: aiUrl } : {}),
+      };
+    };
+    const [front, back, secondCar] = await Promise.all([saveSide("front"), saveSide("back"), saveSecondCar()]);
+    return {
+      ...(front ? { front } : {}),
+      ...(back ? { back } : {}),
+      ...(secondCar ? { secondCar } : {}),
+    };
+  }
+
   async function uploadCornerAssets(): Promise<{
     cornerPhotoRef?: string;
     cornerMockupUrl?: string;
@@ -533,7 +607,11 @@ export default function ProductPage({
     const designId = crypto.randomUUID();
 
     if (isDesignerMode) {
-      if (!customerPhotoDataUrl) return;
+      if (!customerPhotoDataUrl || !designerSpec || !secondCarReady) return;
+      if (!logosReady) {
+        setDownloadExportError("Your logo is still loading. Please try again in a moment.");
+        return;
+      }
 
       setUploading(true);
       setDownloadExportError(null);
@@ -556,96 +634,26 @@ export default function ProductPage({
           return;
         }
 
-        if (tshirtBaseImage && artworkUrl) {
+        const designerLayout = await saveDesignerLayout(designerSpec);
+
+        const thumbnail = buildThumbnail();
+        if (thumbnail) {
           try {
-            const thumbBlob = await buildMockupThumbnail(
-              tshirtBaseImage,
-              artworkUrl,
-              mockupPlacement,
-              product.type,
-              artworkSide,
-              null,
-              selectedSizeObj.title,
-            );
+            const thumbBlob = await thumbnail;
             persistedThumbnailUrl = await uploadDirect("thumbnail", thumbBlob, designId);
           } catch (err) {
             console.error("Failed to build designer thumbnail:", err);
           }
         }
 
-        let persistedBackgroundUrl: string | undefined;
-        if (isRealBackgroundUrl(designerBackgroundUrl)) {
-          const bgUrl = designerBackgroundUrl as string;
-          const isPublicRemote =
-            /^https?:\/\//i.test(bgUrl) &&
-            !/localhost|127\.0\.0\.1/i.test(bgUrl);
-          if (isPublicRemote) {
-            persistedBackgroundUrl = bgUrl;
-          } else {
-            try {
-              const bgRes = await fetch(bgUrl);
-              const bgBlob = await bgRes.blob();
-              const ext = bgBlob.type.includes("jpeg") ? "jpg" : "png";
-              persistedBackgroundUrl = await uploadPng(
-                bgBlob,
-                "designer_background",
-                `designer-background.${ext}`,
-              );
-            } catch (err) {
-              console.error("Failed to persist designer background:", err);
-            }
-          }
-        }
-
-        let persistedAiArtworkUrl: string | undefined;
-        if (aiArtworkUrl) {
-          const isPublicRemote =
-            /^https?:\/\//i.test(aiArtworkUrl) &&
-            !/localhost|127\.0\.0\.1/i.test(aiArtworkUrl);
-          if (isPublicRemote) {
-            persistedAiArtworkUrl = aiArtworkUrl;
-          } else {
-            try {
-              const aiRes = await fetch(aiArtworkUrl);
-              const aiBlob = await aiRes.blob();
-              const ext = aiBlob.type.includes("jpeg") ? "jpg" : "png";
-              persistedAiArtworkUrl = await uploadPng(
-                aiBlob,
-                "ai_artwork_reference",
-                `ai-artwork-reference.${ext}`,
-              );
-            } catch (err) {
-              console.error("Failed to persist AI artwork reference:", err);
-            }
-          }
-        }
-
-        let persistedCornerImageUrl: string | undefined;
-        if (designerCornerImageUrl) {
-          const isPublicRemote =
-            /^https?:\/\//i.test(designerCornerImageUrl) &&
-            !/localhost|127\.0\.0\.1/i.test(designerCornerImageUrl);
-          if (isPublicRemote) {
-            persistedCornerImageUrl = designerCornerImageUrl;
-          } else {
-            try {
-              const cornerRes = await fetch(designerCornerImageUrl);
-              const cornerBlob = await cornerRes.blob();
-              const ext = cornerBlob.type.includes("jpeg")
-                ? "jpg"
-                : cornerBlob.type.includes("svg")
-                  ? "svg"
-                  : "png";
-              persistedCornerImageUrl = await uploadPng(
-                cornerBlob,
-                "designer_corner_image",
-                `designer-corner-image.${ext}`,
-              );
-            } catch (err) {
-              console.error("Failed to persist designer corner image:", err);
-            }
-          }
-        }
+        const [persistedBackgroundUrl, persistedAiArtworkUrl] = await Promise.all([
+          designerBackgroundUrl && isRealBackgroundUrl(designerBackgroundUrl)
+            ? persistReference(designerBackgroundUrl, "designer_background", "designer-background")
+            : undefined,
+          aiArtworkUrl
+            ? persistReference(aiArtworkUrl, "ai_artwork_reference", "ai-artwork-reference")
+            : undefined,
+        ]);
 
         commitItem({
           productId: product.id,
@@ -661,31 +669,12 @@ export default function ProductPage({
           ...(customerNotes.trim()
             ? { customerNotes: customerNotes.trim() }
             : {}),
-          ...(designerRequestedText.trim()
-            ? { requestedText: designerRequestedText.trim() }
-            : {}),
-          ...(designerTextCorner
-            ? { textCorner: designerTextCorner }
-            : {}),
-          ...(designerRequestedText.trim() || designerTextCorner || persistedCornerImageUrl
-            ? { textPlacement }
-            : {}),
+          designerLayout,
           ...(persistedBackgroundUrl
             ? { backgroundUrl: persistedBackgroundUrl }
             : {}),
           ...(persistedAiArtworkUrl
             ? { aiArtworkUrl: persistedAiArtworkUrl }
-            : {}),
-          ...(persistedCornerImageUrl
-            ? {
-                cornerImageUrl: persistedCornerImageUrl,
-                ...(designerCornerImageLabel
-                  ? { cornerImageLabel: designerCornerImageLabel }
-                  : {}),
-                ...(designerCornerImageSide
-                  ? { cornerImageSide: designerCornerImageSide }
-                  : {}),
-              }
             : {}),
           ...(designerIncludeSourceFiles
             ? { includeSourceFiles: true }
@@ -892,7 +881,7 @@ export default function ProductPage({
       />
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-          {hasGeneratedImage && !isDesignerMode && (
+          {hasGeneratedImage && (
             <div className="mb-3 flex flex-wrap items-center gap-1">
               <button
                 type="button"

@@ -151,14 +151,3 @@ export function withSmallCar(
 export function withoutSmallCar({ layers, logos }: PlacedItems, carSide: ArtworkSide): PlacedItems {
   return { layers: carSide === 'front' ? moveTitle(layers, 'back') : layers, logos }
 }
-
-export function forDesigner({ layers, logos }: PlacedItems, carSide: ArtworkSide) {
-  const far = otherSide(carSide)
-  const textOn = (side: ArtworkSide) => hasText(layers.filter((layer) => layer.side === side))
-  return {
-    textSide: textOn(far) && !textOn(carSide) ? far : carSide,
-    logoSide: hasLogo(logos[far]) && !hasLogo(logos[carSide]) ? far : carSide,
-    dropsLogo: hasLogo(logos.front) && hasLogo(logos.back),
-    mergesText: textOn('front') && textOn('back'),
-  }
-}

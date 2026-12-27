@@ -28,7 +28,7 @@ export default function MockupPreview() {
     liveComposite,
   } = useCustomizer()
 
-  const { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
+  const { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
     useMockupOverlay()
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function MockupPreview() {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: !isDesignerMode && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
+    available: !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline
@@ -316,7 +316,7 @@ export default function MockupPreview() {
     return () => observer.disconnect()
   }, [gestures.enabled, setGestureGuideOpen])
 
-  const textDragAvailable = !!mockupTextDragStart && !isDesignerMode && !showsChest && !gestures.enabled
+  const textDragAvailable = !!mockupTextDragStart && !showsChest && !gestures.enabled
 
   function canvasPoint(clientX: number, clientY: number) {
     const canvas = canvasRef.current
@@ -425,7 +425,7 @@ export default function MockupPreview() {
             })}
           </div>
         )}
-        {carGenerating && !isDesignerMode && (
+        {carGenerating && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-void/60 backdrop-blur-sm" role="status">
             <span className="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-ignition" aria-hidden />
             <span className="font-sub text-xs font-bold uppercase tracking-widest text-white">Illustrating your car</span>

@@ -199,7 +199,7 @@ export default function IllustrationChoice({
             <Check size={16} className="text-ignition" /> Designer illustration
           </p>
           <p className={styles.hint}>
-            Our designer will illustrate your car in 2 to 3 days. Pick a background and any text below, then add to cart.
+            Our designer will illustrate your car in 2 to 3 days. Add a background, logos and text below, then add to cart.
           </p>
           <button
             type="button"

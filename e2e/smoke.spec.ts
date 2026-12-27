@@ -335,6 +335,135 @@ test("two-car designs take a logo and text on each side", async ({ page }) => {
   expect(await cart.innerText()).toBe(label);
 });
 
+async function startDesignerOrder(page: Page) {
+  const uploads = await mockWrites(page);
+  await page.route("**/api/save-artwork", (route) =>
+    route.fulfill({ json: { publicUrl: `${SMOKE.baseUrl}/api/artwork?path=reference` } })
+  );
+  await page.addInitScript(() => window.localStorage.setItem("me_first_order", "dismissed"));
+  await page.goto(`/product/${SMOKE.productSlug}`);
+  const reject = page.getByRole("button", { name: "Reject" });
+  if (await reject.isVisible().catch(() => false)) await reject.click();
+  await page.getByRole("button", { name: "M", exact: true }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(CAR_PHOTO);
+  await page.getByRole("button", { name: /Designer illustration/i }).click();
+  const cart = page.getByRole("button", { name: /^Add to cart · / }).first();
+  await expect(cart).toBeEnabled({ timeout: 30_000 });
+  return { uploads, cart, price: async () => Number((await cart.innerText()).replace(/[^0-9.]/g, "")) };
+}
+
+async function addLogoAndText(page: Page, side: string) {
+  const edit = page.getByRole("button", { name: `Edit ${side}` });
+  await edit.click();
+  await page.getByRole("button", { name: /^Logo or badge/ }).click();
+  await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+  await page.getByRole("button", { name: /^Text/ }).click();
+  await page.getByPlaceholder(/text/i).first().fill(side.toUpperCase());
+  await expect(edit).toContainText("Logo, Text");
+}
+
+async function checkoutItem(page: Page) {
+  await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+  await page.waitForURL("**/checkout");
+  const request = page.waitForRequest("**/api/checkout");
+  await page.getByRole("button", { name: "PAY SECURELY" }).click();
+  return (await request).postDataJSON().items[0];
+}
+
+async function shot(page: Page, name: string) {
+  if (!process.env.LAYOUT_SHOTS) return;
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${name}.png` });
+}
+
+test("designer orders take a logo and text on each side", async ({ page }) => {
+  const { uploads, cart, price } = await startDesignerOrder(page);
+  const base = await price();
+  await addLogoAndText(page, "front");
+  expect(await price()).toBe(base);
+  await shot(page, "designer-front");
+  await addLogoAndText(page, "back");
+  await expect.poll(price).toBe(base + 8);
+  await shot(page, "designer-back");
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit back" })).toContainText("Logo, Text", { timeout: 30_000 });
+  await expect(cart).toBeEnabled({ timeout: 30_000 });
+  await expect(async () => {
+    await cart.click();
+    await expect(page.getByRole("button", { name: "Proceed to Checkout" })).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
+  const { designer, illustrationMode } = await checkoutItem(page);
+  expect(illustrationMode).toBe("designer");
+  expect(uploads).not.toContain("print");
+  for (const side of ["front", "back"]) {
+    expect(designer.designerLayout[side].texts[0].text).toBe(side.toUpperCase());
+    expect(designer.designerLayout[side].logo.url).toContain("path=reference");
+    expect(designer.designerLayout[side].previewUrl).toContain("path=thumbnail");
+  }
+});
+
+test("designer orders take a second car without creating an illustration", async ({ page }) => {
+  const { cart, price } = await startDesignerOrder(page);
+  const base = await price();
+  await page.getByRole("button", { name: "Edit back" }).click();
+  await page.getByRole("button", { name: /^Second car, large/ }).click();
+  await expect(page.getByRole("button", { name: /^Add your second photo/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create second illustration" })).toHaveCount(0);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /^Upload the (front corner|large back) photo$/ }).click();
+  await (await chooser).setFiles(SECOND_CAR_PHOTO);
+  await expect(cart).toBeEnabled({ timeout: 30_000 });
+  expect(await price()).toBe(base + 8);
+  await openTwoCars(page);
+  await page.locator("#second-car-notes").fill("Lower it");
+  await shot(page, "designer-two-cars");
+  await cart.click();
+  const { designer } = await checkoutItem(page);
+  expect(designer.artworkSide).toBe("back");
+  expect(designer.designerLayout.secondCar).toMatchObject({ notes: "Lower it", smallCar: "first" });
+  expect(designer.designerLayout.secondCar.photoUrl).toContain("path=reference");
+  expect(designer.designerLayout.front.previewUrl).toContain("path=thumbnail");
+  expect(designer.designerLayout.back.previewUrl).toContain("path=thumbnail");
+});
+
+test("switching to a designer keeps both sides", async ({ page }) => {
+  await mockWrites(page);
+  await reachCheckout(page, { stopBeforeCart: true });
+  await addLogoAndText(page, "front");
+  await addLogoAndText(page, "back");
+  await page.getByRole("button", { name: "Prefer a designer?" }).click();
+  await page.getByRole("button", { name: "Send to our designer" }).click();
+  for (const side of ["front", "back"]) {
+    await expect(page.getByRole("button", { name: `Edit ${side}` })).toContainText("Logo, Text");
+  }
+  await page.getByRole("button", { name: "Switch to Instant" }).click();
+  await expect(page.getByRole("button", { name: "Edit back" })).toContainText("Logo, Text");
+  await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+});
+
+test("a designer order saved with one logo and all text on one side still opens", async ({ page }) => {
+  await startDesignerOrder(page);
+  await page.waitForTimeout(1000);
+  await page.addInitScript(() => {
+    const key = "car-vector-session-v1";
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (!saved || sessionStorage.getItem("old-design")) return;
+    sessionStorage.setItem("old-design", "1");
+    saved.addTextEnabled = true;
+    saved.textPlacement = "opposite";
+    saved.textLayers = [{ id: "old", side: "front", text: "OLD TEXT", xPct: 0.5, yPct: 0.1, fontSizePct: 0.08, visible: true }];
+    saved.printZoneCornerImage = {
+      enabled: true, src: "/presets/badges/corner/toyota-white.png", presetId: "badge-toyota",
+      side: "front", corner: "top-right", sizePct: 0.12,
+    };
+    sessionStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit back" })).toContainText("Text", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Edit front" })).toContainText("Car, Logo");
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

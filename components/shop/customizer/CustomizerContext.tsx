@@ -1,5 +1,6 @@
 'use client'
 
+import type { DesignerText } from '@/lib/shop/designerLayout'
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
 import type { MockupPlacement } from './types'
 import type { MockupGestureController } from './gestures'
@@ -7,8 +8,22 @@ import type { ChestLayer } from './chestLayer'
 import { createLiveCompositeHub, type LiveCompositeHub } from './liveComposite'
 
 export type ArtworkSide = 'front' | 'back'
-export type TextPlacement = 'same' | 'opposite'
 export type IllustrationMode = 'ai' | 'designer' | null
+
+export interface DesignerSpecSide {
+  texts: DesignerText[]
+  logo: { src: string; label: string; corner: string } | null
+}
+
+export type DesignerSpec = Record<ArtworkSide, DesignerSpecSide> & {
+  secondCar: {
+    photo: string | null
+    notes: string
+    aiArtworkUrl: string | null
+    sameCar: boolean
+    smallCar: 'first' | 'second'
+  } | null
+}
 export type SecondCarStatus = 'off' | 'needed' | 'running' | 'preparing' | 'ready'
 
 interface CustomizerContextValue {
@@ -42,8 +57,6 @@ interface CustomizerContextValue {
   setMockupThumbnailUrl: (url: string | null) => void
   artworkSide: ArtworkSide
   setArtworkSide: (s: ArtworkSide) => void
-  textPlacement: TextPlacement
-  setTextPlacement: (p: TextPlacement) => void
   mockupViewSide: ArtworkSide
   setMockupViewSide: (s: ArtworkSide) => void
   mockupBaseNaturalWidth: number | null
@@ -65,16 +78,8 @@ interface CustomizerContextValue {
   setCustomerNotes: (notes: string) => void
   designerBackgroundUrl: string | null
   setDesignerBackgroundUrl: (url: string | null) => void
-  designerRequestedText: string
-  setDesignerRequestedText: (text: string) => void
-  designerTextCorner: string | null
-  setDesignerTextCorner: (v: string | null) => void
-  designerCornerImageUrl: string | null
-  setDesignerCornerImageUrl: (url: string | null) => void
-  designerCornerImageSide: ArtworkSide | null
-  setDesignerCornerImageSide: (side: ArtworkSide | null) => void
-  designerCornerImageLabel: string | null
-  setDesignerCornerImageLabel: (label: string | null) => void
+  designerSpec: DesignerSpec | null
+  setDesignerSpec: (spec: DesignerSpec | null) => void
   aiArtworkUrl: string | null
   setAiArtworkUrl: (url: string | null) => void
   designerIncludeSourceFiles: boolean
@@ -145,7 +150,6 @@ export function CustomizerProvider({
   const [selectedSizeTitle, setSelectedSizeTitle] = useState<string | null>(null)
   const [mockupThumbnailUrl, setMockupThumbnailUrl] = useState<string | null>(null)
   const [artworkSide, setArtworkSide] = useState<ArtworkSide>('front')
-  const [textPlacement, setTextPlacement] = useState<TextPlacement>('same')
   const [mockupViewSide, setMockupViewSide] = useState<ArtworkSide>('front')
   const [mockupBaseNaturalWidth, setMockupBaseNaturalWidth] = useState<number | null>(null)
   const [mockupBaseNaturalHeight, setMockupBaseNaturalHeight] = useState<number | null>(null)
@@ -157,11 +161,7 @@ export function CustomizerProvider({
   const [largeCarPhotoDataUrl, setLargeCarPhotoDataUrl] = useState<string | null>(null)
   const [customerNotes, setCustomerNotes] = useState('')
   const [designerBackgroundUrl, setDesignerBackgroundUrl] = useState<string | null>(null)
-  const [designerRequestedText, setDesignerRequestedText] = useState('')
-  const [designerTextCorner, setDesignerTextCorner] = useState<string | null>(null)
-  const [designerCornerImageUrl, setDesignerCornerImageUrl] = useState<string | null>(null)
-  const [designerCornerImageSide, setDesignerCornerImageSide] = useState<ArtworkSide | null>(null)
-  const [designerCornerImageLabel, setDesignerCornerImageLabel] = useState<string | null>(null)
+  const [designerSpec, setDesignerSpec] = useState<DesignerSpec | null>(null)
   const [aiArtworkUrl, setAiArtworkUrl] = useState<string | null>(null)
   const [designerIncludeSourceFiles, setDesignerIncludeSourceFiles] = useState(false)
   const [designerPriority, setDesignerPriority] = useState(false)
@@ -237,8 +237,6 @@ export function CustomizerProvider({
         setMockupThumbnailUrl,
         artworkSide,
         setArtworkSide,
-        textPlacement,
-        setTextPlacement,
         mockupViewSide,
         setMockupViewSide,
         mockupBaseNaturalWidth,
@@ -260,16 +258,8 @@ export function CustomizerProvider({
         setCustomerNotes,
         designerBackgroundUrl,
         setDesignerBackgroundUrl,
-        designerRequestedText,
-        setDesignerRequestedText,
-        designerTextCorner,
-        setDesignerTextCorner,
-        designerCornerImageUrl,
-        setDesignerCornerImageUrl,
-        designerCornerImageSide,
-        setDesignerCornerImageSide,
-        designerCornerImageLabel,
-        setDesignerCornerImageLabel,
+        designerSpec,
+        setDesignerSpec,
         aiArtworkUrl,
         setAiArtworkUrl,
         designerIncludeSourceFiles,

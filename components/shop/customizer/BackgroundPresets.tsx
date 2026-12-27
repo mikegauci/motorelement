@@ -3,29 +3,26 @@
 
 import { useState, useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import Image from 'next/image'
-import type { PrintZoneCornerImage, SavedCustomBackground } from './types'
+import type { SavedCustomBackground } from './types'
 import {
   BACKGROUND_PRESETS,
   BADGE_PRESET_PREFIX,
-  BADGE_CORNER_OPTIONS,
   CUSTOM_BACKGROUND_NEW,
   FLAG_PRESETS,
   FLAG_PRESET_PREFIX,
   NO_BACKGROUND_PRESET_URL,
   badgePresets,
-  cornerBadge as findCornerBadge,
   resolveCornerPresetTileColor,
 } from './constants'
 import styles from './styles'
 import ImageUploadZone from './parts/ImageUploadZone'
 import ImageLightbox from './parts/ImageLightbox'
 import CollapsibleTweak from './parts/CollapsibleTweak'
-import CornerIcon from './parts/CornerIcon'
 
 const PRESET_TABS = [
   { id: 'backgrounds', label: 'Backgrounds', intro: 'Choose a background preset or stay transparent.' },
   { id: 'flags', label: 'Flags', intro: 'Put a flag behind your car.' },
-  { id: 'badges', label: 'Badges', intro: 'Badges print white on dark colors and black on light ones.' },
+  { id: 'badges', label: 'Badges', intro: 'Put a badge behind your car. For a small one, add a logo or badge below.' },
 ] as const
 
 type PresetTab = (typeof PRESET_TABS)[number]['id']
@@ -34,21 +31,6 @@ function tabForPreset(id: string): PresetTab {
   if (id.startsWith(FLAG_PRESET_PREFIX)) return 'flags'
   if (id.startsWith(BADGE_PRESET_PREFIX)) return 'badges'
   return 'backgrounds'
-}
-
-type BadgeSpot = 'behind' | 'corner'
-
-const BADGE_SPOTS: Array<{ id: BadgeSpot; label: string }> = [
-  { id: 'behind', label: 'Behind the car' },
-  { id: 'corner', label: 'Front corner' },
-]
-
-export interface CornerBadgeControls {
-  image: PrintZoneCornerImage
-  feeNote: string | null
-  onSelect: (presetId: string) => void
-  onUpdate: (patch: Partial<PrintZoneCornerImage>) => void
-  onRemove: () => void
 }
 
 interface BackgroundPresetsProps {
@@ -82,8 +64,6 @@ interface BackgroundPresetsProps {
   onRemoveCustomImage: () => void
   recommendedPresetIds?: string[]
   recommendedEmblemIds?: string[]
-  cornerBadge?: CornerBadgeControls
-  embedded?: boolean
   garmentColorTitle?: string | null
   garmentColorHex?: string | null
 }
@@ -116,8 +96,6 @@ export default function BackgroundPresets({
   onRemoveCustomImage,
   recommendedPresetIds = [],
   recommendedEmblemIds = [],
-  cornerBadge,
-  embedded = false,
   garmentColorTitle,
   garmentColorHex,
 }: BackgroundPresetsProps) {
@@ -154,15 +132,6 @@ export default function BackgroundPresets({
     tabRefs.current[next]?.focus()
   }
 
-  const [chosenBadgeSpot, setChosenBadgeSpot] = useState<BadgeSpot | null>(null)
-  const cornerImage = cornerBadge?.image
-  const cornerInUse = !!cornerImage?.enabled && !!cornerImage.src
-  const cornerBadgeId = cornerInUse && findCornerBadge(cornerImage.presetId) ? cornerImage.presetId : null
-  const badgeSpot =
-    chosenBadgeSpot ?? (cornerBadgeId && !selectedPresetId?.startsWith(BADGE_PRESET_PREFIX) ? 'corner' : 'behind')
-  const inCorner = !!cornerBadge && tab === 'badges' && badgeSpot === 'corner'
-  const activeId = inCorner ? cornerBadgeId : selectedPresetId
-
   const allEmblems = tab === 'flags' ? FLAG_PRESETS : tab === 'badges' ? badgePresets(garmentColorTitle) : []
   const isSuggested = (p: { id: string }) => recommendedEmblemIds.includes(p.id)
   const suggestedEmblem = allEmblems.find(isSuggested)
@@ -187,11 +156,7 @@ export default function BackgroundPresets({
   const hasMore = orderedPresets.length > presetLimit
 
   return (
-    <section
-      className={embedded ? undefined : styles.presetSection}
-      aria-label="Background presets"
-    >
-      {!embedded && <h2 className={styles.presetSectionTitle}>Background</h2>}
+    <section aria-label="Background presets">
       <div className={styles.presetTabs} role="tablist" aria-label="Background type" onKeyDown={handleTabKey}>
         {PRESET_TABS.map((t) => (
           <button
@@ -214,9 +179,7 @@ export default function BackgroundPresets({
       </div>
       <div role="tabpanel" id="preset-tabpanel" aria-labelledby={`preset-tab-${tab}`}>
       <p className={styles.presetSectionIntro}>
-        {tab === 'badges' && !cornerBadge
-          ? 'Put a badge behind your car. For a small one, add a logo or badge below.'
-          : PRESET_TABS.find((t) => t.id === tab)?.intro}
+        {PRESET_TABS.find((t) => t.id === tab)?.intro}
       </p>
       {tab === 'backgrounds' && recommendedCount > 0 && (
         <p className={styles.presetRecommendation} data-testid="preset-recommendation">
@@ -227,51 +190,6 @@ export default function BackgroundPresets({
         <p className={styles.presetRecommendation} data-testid="emblem-recommendation">
           {tab === 'flags' ? '1 flag suits' : '1 badge suits'} this artwork
         </p>
-      )}
-      {tab === 'badges' && cornerBadge && (
-        <div className={styles.badgeSpots} role="group" aria-label="Badge position">
-          {BADGE_SPOTS.map((spot) => (
-            <button
-              key={spot.id}
-              type="button"
-              aria-pressed={badgeSpot === spot.id}
-              className={`${styles.badgeSpot} ${badgeSpot === spot.id ? styles.badgeSpotActive : ''}`}
-              onClick={() => setChosenBadgeSpot(spot.id)}
-            >
-              {spot.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {inCorner && cornerBadge && (cornerBadge.feeNote || (cornerInUse && !cornerBadgeId)) && (
-        <p className={`${styles.hint} !mb-4`} data-testid="corner-badge-note">
-          {[cornerBadge.feeNote, cornerInUse && !cornerBadgeId ? 'A badge replaces your corner logo.' : null]
-            .filter(Boolean)
-            .join(' ')}
-        </p>
-      )}
-      {inCorner && cornerBadge && (
-        <div
-          className={`${styles.printZoneCornerGrid} !grid-cols-2 mb-4`}
-          role="group"
-          aria-label="Badge corner"
-        >
-          {BADGE_CORNER_OPTIONS.map((corner) => (
-            <button
-              key={corner.value}
-              type="button"
-              className={`${styles.printZoneCornerBtn} ${cornerImage?.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-              onClick={() => cornerBadge.onUpdate({ corner: corner.value })}
-              disabled={backgroundControlsLocked || (cornerInUse && !cornerBadgeId)}
-              aria-pressed={cornerImage?.corner === corner.value}
-              aria-label={corner.label}
-              title={corner.label}
-            >
-              <CornerIcon corner={corner.value} />
-              <span className="ml-2 text-xs font-sub font-bold text-white">{corner.label}</span>
-            </button>
-          ))}
-        </div>
       )}
       {customBackgroundGenerating && (
         <div className={styles.backgroundProgress}>
@@ -289,11 +207,8 @@ export default function BackgroundPresets({
       <div className={styles.presetPicker}>
         <button
           type="button"
-          className={`${styles.presetOption} ${activeId === null ? styles.presetOptionActive : ''}`}
-          onClick={() => {
-            if (!inCorner) setSelectedPresetId(null)
-            else if (cornerBadgeId) cornerBadge?.onRemove()
-          }}
+          className={`${styles.presetOption} ${selectedPresetId === null ? styles.presetOptionActive : ''}`}
+          onClick={() => setSelectedPresetId(null)}
           disabled={backgroundControlsLocked}
         >
           <span className={styles.presetThumbWrap}>
@@ -304,15 +219,15 @@ export default function BackgroundPresets({
               className={`${styles.presetThumb} !object-contain p-4`}
             />
           </span>
-          <span className={styles.presetOptionCaption}>{inCorner ? 'No corner badge' : 'No background'}</span>
+          <span className={styles.presetOptionCaption}>No background</span>
         </button>
         {emblems.map((p) => (
           <button
             key={p.id}
             type="button"
-            className={`${styles.presetOption} ${activeId === p.id ? styles.presetOptionActive : ''}`}
-            onClick={() => (inCorner ? cornerBadge?.onSelect(p.id) : setSelectedPresetId(p.id))}
-            aria-pressed={activeId === p.id}
+            className={`${styles.presetOption} ${selectedPresetId === p.id ? styles.presetOptionActive : ''}`}
+            onClick={() => setSelectedPresetId(p.id)}
+            aria-pressed={selectedPresetId === p.id}
             disabled={backgroundControlsLocked}
           >
             <span

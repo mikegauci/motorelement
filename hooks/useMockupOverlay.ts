@@ -17,20 +17,16 @@ export function useMockupOverlay() {
     selectedSizeTitle,
     artworkSide,
     mockupViewSide,
-    illustrationMode,
     twoCar,
     chestDataUrl,
   } = useCustomizer()
 
-  const isDesignerMode = illustrationMode === 'designer'
-  const showsChest = twoCar && !isDesignerMode && mockupViewSide !== artworkSide
-  const hasBothSides = twoCar || (!isDesignerMode && !!artworkUrl && !isFrontOnlyProduct(productType))
+  const showsChest = twoCar && mockupViewSide !== artworkSide
+  const hasBothSides = twoCar || (!!artworkUrl && !isFrontOnlyProduct(productType))
 
   let overlayUrl: string | null = null
   let overlayLayerKey: keyof LiveCompositeLayers | null = null
-  if (isDesignerMode) {
-    overlayUrl = mockupViewSide === artworkSide ? artworkUrl : null
-  } else if (showsChest) {
+  if (showsChest) {
     overlayUrl = chestDataUrl
   } else if (mockupViewSide === artworkSide) {
     overlayUrl = compositeDataUrl ?? artworkUrl
@@ -42,7 +38,7 @@ export function useMockupOverlay() {
 
   const cornersLayerKey: 'corners' | 'otherCorners' = mockupViewSide === artworkSide ? 'corners' : 'otherCorners'
   const cornersUrl =
-    isDesignerMode || showsChest
+    showsChest
       ? null
       : cornersLayerKey === 'corners'
         ? cornersOnlyDataUrl
@@ -56,5 +52,5 @@ export function useMockupOverlay() {
     [showsChest, productType, mockupViewSide, selectedSizeTitle],
   )
 
-  return { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
+  return { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
 }

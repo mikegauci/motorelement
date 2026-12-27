@@ -108,6 +108,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           cornerImageUrl: item.cornerImageUrl ?? existing.cornerImageUrl,
           cornerImageLabel: item.cornerImageLabel ?? existing.cornerImageLabel,
           cornerImageSide: item.cornerImageUrl ? item.cornerImageSide : existing.cornerImageSide,
+          designerLayout: item.designerLayout ?? existing.designerLayout,
           includeSourceFiles:
             !!existing.includeSourceFiles || !!item.includeSourceFiles,
           designerPriority:

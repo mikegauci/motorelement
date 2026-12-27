@@ -27,7 +27,7 @@ export interface SecondCarSnapshot {
   viewIndex: number
 }
 
-export function useSecondCar(firstCarUrl: string | null) {
+export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string | null) {
   const [firstOnChest, setFirstOnChest] = useState(true)
   const [chestCorner, setChestCorner] = useState<ChestCorner>(DEFAULT_CHEST_CORNER)
   const [chestSizePct, setChestSizePctRaw] = useState(CHEST_SIZE_RANGE.initial)
@@ -56,6 +56,16 @@ export function useSecondCar(firstCarUrl: string | null) {
     () => transparentRevision(gen.revisions, gen.viewIndex),
     [gen.revisions, gen.viewIndex],
   )
+
+  function replacePhoto(dataUrl: string) {
+    clearPending(PENDING_SECOND_GENERATION_KEY)
+    gen.resetCarGeneration()
+    setLocked(false)
+    setComposedNotes('')
+    setPhoto(dataUrl)
+  }
+
+  const drawnUrl = placeholderUrl ? (photo ? placeholderUrl : null) : (ownRevision?.url ?? null)
 
   function clearCar() {
     clearPending(PENDING_SECOND_GENERATION_KEY)
@@ -107,13 +117,15 @@ export function useSecondCar(firstCarUrl: string | null) {
     setSameAsFirst,
     photo,
     setPhoto,
+    replacePhoto,
     notes,
     setNotes,
     locked,
     composedNotes,
     tweakNotes,
     setTweakNotes,
-    carUrl: sameAsFirst ? firstCarUrl : (ownRevision?.url ?? null),
+    carUrl: sameAsFirst ? firstCarUrl : drawnUrl,
+    ownArtworkUrl: ownRevision?.url ?? null,
     generationId: sameAsFirst ? null : (ownRevision?.generationId ?? null),
     clearCar,
     reset,

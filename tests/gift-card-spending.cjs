@@ -307,6 +307,40 @@ test("a checkout without a gift card is built exactly as before", async () => {
   assert.equal(await sql("select count(*) from public.gift_card_holds"), "0");
 });
 
+test("a designer order keeps each side's layout, charges one side fee and briefs the designer", async () => {
+  const layout = {
+    front: { previewUrl: PHOTO, texts: [{ text: "TYPE <R>", style: "Arial, bold", color: "#ffffff", corner: "top right" }] },
+    back: { previewUrl: PHOTO, logo: { url: PHOTO, label: "Toyota", corner: "top left" } },
+    secondCar: { photoUrl: PHOTO, notes: "Lower it", smallCar: "first" },
+  };
+  const order = (artworkSide, designerLayout) => [
+    item({ designer: { artworkSide, customerPhotoUrl: PHOTO, ...(designerLayout ? { designerLayout } : {}) } }),
+  ];
+  const itemOf = async (orderId) => (await json(`select price, customization from public.order_items where order_id='${orderId}'`))[0];
+  const plain = await itemOf((await start(undefined, order("front"))).orderId);
+  const sameSide = await itemOf((await start(undefined, order("front", { front: layout.front }))).orderId);
+  const bothSides = await itemOf((await start(undefined, order("front", { front: layout.front, back: layout.back }))).orderId);
+  assert.deepEqual([sameSide.price - plain.price, bothSides.price - plain.price], [0, 800]);
+  assert.equal((await start(undefined, order("back", { secondCar: { smallCar: "first" } }))).status, 400);
+  assert.equal((await start(undefined, order("front", { back: { logo: { label: "Toyota" } } }))).status, 400);
+
+  const before = mailTo("designer@example.com").length;
+  const { session, orderId } = await start(undefined, order("front", layout));
+  const twoCars = await itemOf(orderId);
+  assert.equal(twoCars.price - plain.price, 800);
+  assert.equal(twoCars.customization.artworkSide, "back");
+  assert.equal(twoCars.customization.oppositeSide, "front");
+  assert.deepEqual(twoCars.customization.designerLayout, layout);
+  session.total_details = { amount_discount: 0 };
+  assert.equal((await pay(session)).status, 200);
+  const sent = mailTo("designer@example.com");
+  assert.equal(sent.length, before + 1);
+  const { html } = sent.at(-1);
+  for (const part of ["First car, small", "Second car, large", "TYPE &lt;R&gt;", "Arial, bold, #ffffff, top right corner", "Toyota, top left corner", "Front layout", "Back layout", "Lower it"]) {
+    assert.ok(html.includes(part), part);
+  }
+});
+
 test("a card bigger than the order pays for everything, and the rest stays on it", async () => {
   const card = await issue(50000);
   const { session, orderId, quote: q } = await startWith([card]);
