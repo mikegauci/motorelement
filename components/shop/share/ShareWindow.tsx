@@ -482,7 +482,6 @@ export function ShareWindow({
                   .
                 </>
               )}
-              {(!ready || removable) && "You can remove your link at any time. "}
               {ready && removable && (
                 <RemoveOwnLink
                   link={ready.link}
