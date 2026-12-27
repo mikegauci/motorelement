@@ -47,6 +47,22 @@ import SideDesigner, { type DesignAddition, type DesignItem, type DesignItemId }
 import LogoPanel from './LogoPanel'
 import SecondCarPanel from './SecondCarPanel'
 import { buildChestPreview, freeLogoCorner, type ChestLayer } from './chestLayer'
+import {
+  SMALL_TEXT_SIZE_PCT,
+  contentBySide,
+  createSideLogos,
+  defaultTextYPct,
+  forDesigner,
+  hasLogo,
+  hasText,
+  logoSlot,
+  placeLayers,
+  snapToCorner,
+  swapSides,
+  withSmallCar,
+  withoutSmallCar,
+  type PlacedItems,
+} from './sideContent'
 import DownloadArtworkSection from './DownloadArtworkSection'
 import DesignerYesNoSection from './DesignerYesNoSection'
 import MockupPreviewModal from './MockupPreviewModal'
@@ -74,7 +90,7 @@ import {
   formatDesignerPriorityPrice,
 } from '@/lib/shop/designerAddons'
 
-const NO_CORNER_IMAGE = createPrintZoneCornerImage()
+const DEFAULT_LOGO_SIZE_PCT = createPrintZoneCornerImage().sizePct
 
 export default function ProductCustomizer() {
   const {
@@ -94,12 +110,9 @@ export default function ProductCustomizer() {
     textPlacement,
     setTextPlacement,
     setArtworkUrl,
-    artworkOnlyDataUrl,
-    setArtworkOnlyDataUrl,
     setTextOnlyDataUrl,
     setCornersOnlyDataUrl,
-    setFrontCornerDataUrl,
-    setFrontCornerDetached,
+    setOtherCornersDataUrl,
     compositeDataUrl,
     setCompositeDataUrl,
     setGenerationStatus,
@@ -114,7 +127,6 @@ export default function ProductCustomizer() {
     downloadArtworkEnabled,
     setDownloadArtworkEnabled,
     setArtworkHasExtras,
-    oppositeSideHasContent,
     setOppositeSideHasContent,
     illustrationMode,
     setIllustrationMode,
@@ -175,7 +187,9 @@ export default function ProductCustomizer() {
   const [customFontOptions, setCustomFontOptions] = useState<FontOption[]>([])
   const [addTextEnabled, setAddTextEnabled] = useState(false)
   const [openItem, setOpenItem] = useState<DesignItemId | null>('background')
+  const [choosingLogoOn, setChoosingLogoOn] = useState<ArtworkSide | null>(null)
   const [printZoneCornerImage, setPrintZoneCornerImage] = useState<PrintZoneCornerImage>(() => createPrintZoneCornerImage())
+  const [sideLogos, setSideLogos] = useState(createSideLogos)
   const carFileRef = useRef<HTMLInputElement>(null)
   const illustrationFileRef = useRef<HTMLInputElement>(null)
   const customBackgroundFileRef = useRef<HTMLInputElement>(null)
@@ -193,10 +207,10 @@ export default function ProductCustomizer() {
   const textDefaults = useMemo(
     () => textDefaultsFor({
       garmentColorHex: selectedColorHex,
-      textOnArtworkSide: textPlacement === 'same',
+      textOnArtworkSide: illustrationMode !== 'designer' || textPlacement === 'same',
       textSide,
     }),
-    [selectedColorHex, textPlacement, textSide]
+    [selectedColorHex, illustrationMode, textPlacement, textSide]
   )
   const textLayerHook = useTextLayers(availableFontOptions, textDefaults)
   const carTags = useCarTags(lockedBackground ? null : carGenerationId)
@@ -211,12 +225,10 @@ export default function ProductCustomizer() {
       ...(badge ? [`${BADGE_PRESET_PREFIX}${badge}`] : []),
     ]
   }, [carTags])
-  const cornerImageSide = printZoneCornerImage.side ?? textSide
   const twoSided = !isFrontOnlyProduct(productType)
   const currentSide: ArtworkSide = twoSided ? mockupViewSide : 'front'
-  const logoSide: ArtworkSide = twoCar ? 'front' : cornerImageSide
-  const hasLogo = printZoneCornerImage.enabled && !!printZoneCornerImage.src
-  const hasText = addTextEnabled && textLayerHook.textLayers.some((layer) => layer.text.trim())
+  const designerHasLogo = hasLogo(printZoneCornerImage)
+  const designerHasText = addTextEnabled && hasText(textLayerHook.textLayers)
 
   const carGen = useCarGeneration({
     carImageDataUrl, customerNotes,
@@ -229,6 +241,21 @@ export default function ProductCustomizer() {
   )
   const firstCarUrl = firstRevision?.url ?? null
   const second = useSecondCar(firstCarUrl)
+  const sides = useMemo(
+    () => contentBySide({
+      layers: textLayerHook.textLayers,
+      logos: sideLogos,
+      textSide,
+      frontOnly: !twoSided,
+      chestCorner: twoCar ? second.chestCorner : null,
+    }),
+    [textLayerHook.textLayers, sideLogos, textSide, twoSided, twoCar, second.chestCorner]
+  )
+  const currentTexts = sides[currentSide].texts
+  const currentLogo = sides[currentSide].logo
+  const activeText =
+    currentTexts.find((layer) => layer.id === textLayerHook.selectedTextLayerId) ?? currentTexts[0] ?? null
+  const farSide = otherSide(artworkSide)
 
   const bgGen = useBackgroundGeneration({
     customBackgroundImageDataUrl, customBackgroundValue,
@@ -317,9 +344,10 @@ export default function ProductCustomizer() {
 
   useEffect(() => {
     if (!isFrontOnlyProduct(productType)) return
-    setArtworkSide('front')
+    if (artworkSide === 'back') moveCar('front')
     setTextPlacement('same')
-  }, [productType, setArtworkSide, setTextPlacement])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productType, artworkSide, setTextPlacement])
 
   useEffect(() => {
     if (illustrationMode !== 'designer') return
@@ -439,39 +467,11 @@ export default function ProductCustomizer() {
   ])
 
   useLayoutEffect(() => {
-    const hasBackground = !!selectedBackgroundSrc
-    const hasText =
-      addTextEnabled &&
-      textLayerHook.textLayers.some((layer) => layer.text.trim().length > 0)
-    const hasCornerText =
-      addTextEnabled &&
-      textLayerHook.textLayers.some((layer) => !!layer.printZoneCorner)
-    const hasCornerImage =
-      !twoCar &&
-      !!printZoneCornerImage.enabled &&
-      (!!printZoneCornerImage.src || !!printZoneCornerImage.presetId)
-    const frontCornerDetached = hasCornerImage && cornerImageSide !== textSide
-    const cornerAloneOnFront = frontCornerDetached && textPlacement === 'same'
-    setFrontCornerDetached(frontCornerDetached)
-    setArtworkHasExtras(hasBackground || hasText || hasCornerText || (hasCornerImage && !cornerAloneOnFront))
-    setOppositeSideHasContent(
-      cornerAloneOnFront || (textPlacement === 'opposite' && (hasText || (hasCornerImage && !frontCornerDetached)))
-    )
-  }, [
-    twoCar,
-    selectedBackgroundSrc,
-    textPlacement,
-    addTextEnabled,
-    textLayerHook.textLayers,
-    printZoneCornerImage.enabled,
-    printZoneCornerImage.src,
-    printZoneCornerImage.presetId,
-    cornerImageSide,
-    textSide,
-    setFrontCornerDetached,
-    setArtworkHasExtras,
-    setOppositeSideHasContent,
-  ])
+    const onCarSide = sides[artworkSide]
+    const onFarSide = sides[farSide]
+    setArtworkHasExtras(!!selectedBackgroundSrc || hasText(onCarSide.texts) || hasLogo(onCarSide.logo))
+    setOppositeSideHasContent(!twoCar && (hasText(onFarSide.texts) || hasLogo(onFarSide.logo)))
+  }, [sides, artworkSide, farSide, twoCar, selectedBackgroundSrc, setArtworkHasExtras, setOppositeSideHasContent])
 
   const composite = useCompositeCanvas({
     transparentCarUrlForPreset: isDesignerMode ? null : transparentCarUrlForPreset,
@@ -479,25 +479,28 @@ export default function ProductCustomizer() {
     selectedPreset, isCustomSavedSelection, selectedCustomBg,
     carAdjustXPct, setCarAdjustXPct, carAdjustYPct, setCarAdjustYPct,
     carScale, compositionZoom, setCompositionZoom, bgScale,
-    textLayersRef: textLayerHook.textLayersRef, textLayers: textLayerHook.textLayers,
-    selectedTextLayerId: textLayerHook.selectedTextLayerId,
+    sides, otherSideHasCar: twoCar,
+    selectedTextLayerId: activeText?.id ?? null,
     updateTextLayer: textLayerHook.updateTextLayer,
     backgroundControlsLocked, showResults, desktopDragEnabled,
-    textPlacement, artworkSide, productType, mockupPlacement,
-    mockupBaseNaturalWidth, mockupBaseNaturalHeight,
-    printZoneCornerImage: twoCar ? NO_CORNER_IMAGE : printZoneCornerImage,
+    artworkSide, productType, mockupPlacement,
+    mockupBaseNaturalWidth, mockupBaseNaturalHeight, sizeTitle: selectedSizeTitle,
   })
 
   const chestCarUrl = twoCar ? (second.firstOnChest ? firstCarUrl : second.carUrl) : null
-  const chestLogo = printZoneCornerImage.enabled && printZoneCornerImage.src
-    ? printZoneCornerImage
-    : null
+  const chestContent = twoCar ? sides.front : null
   const chestLayer = useMemo<ChestLayer | null>(
     () =>
-      chestCarUrl
-        ? { carUrl: chestCarUrl, corner: second.chestCorner, sizePct: second.chestSizePct, logo: chestLogo }
+      chestCarUrl && chestContent
+        ? {
+            carUrl: chestCarUrl,
+            corner: second.chestCorner,
+            sizePct: second.chestSizePct,
+            logo: hasLogo(chestContent.logo) ? chestContent.logo : null,
+            texts: chestContent.texts,
+          }
         : null,
-    [chestCarUrl, second.chestCorner, second.chestSizePct, chestLogo]
+    [chestCarUrl, second.chestCorner, second.chestSizePct, chestContent]
   )
   const [chestPreview, setChestPreview] = useState<{ layer: ChestLayer; url: string } | null>(null)
   useEffect(() => {
@@ -593,7 +596,7 @@ export default function ProductCustomizer() {
     const height = width + Math.ceil(width * 0.22)
     return getPrintZoneCornerTextPosition(width, height, corner, {
       productType,
-      side: textSide,
+      side: isDesignerMode ? textSide : currentSide,
       placement: mockupPlacement,
       mockupBaseNaturalWidth,
       mockupBaseNaturalHeight,
@@ -605,8 +608,8 @@ export default function ProductCustomizer() {
     enabled: !isDesignerMode && !!transparentCarUrlForPreset && !backgroundControlsLocked,
     getGeometry: composite.getGestureGeometry,
     artworkSide,
-    textSide,
-    logoSide: cornerImageSide,
+    viewSide: currentSide,
+    sides,
     carAdjustYPct,
     setCarAdjustXPct,
     setCarAdjustYPct,
@@ -619,20 +622,18 @@ export default function ProductCustomizer() {
     mockupPlacement,
     setMockupPlacement,
     defaultArtworkYPct: isWallArt(productType) ? fittedArtworkYPctRef.current ?? 0.5 : 0.5,
-    textLayers: addTextEnabled ? textLayerHook.textLayers : [],
     updateTextLayer: textLayerHook.updateTextLayer,
-    selectedTextLayerId: textLayerHook.selectedTextLayerId,
+    selectedTextLayerId: activeText?.id ?? null,
     setSelectedTextLayerId: textLayerHook.setSelectedTextLayerId,
-    defaultTextYPct: textDefaults.yPct,
-    printZoneCornerImage: twoCar ? NO_CORNER_IMAGE : printZoneCornerImage,
-    updatePrintZoneCornerImage,
+    defaultTextYPct: defaultTextYPct(currentSide, artworkSide),
+    updateLogo: (patch) => updateLogo(currentSide, patch),
   })
 
   const mobileResultDockSrc = mockupThumbnailUrl || (twoCar ? null : viewingUrl)
   const forceDockForComposition = adjustCompositionInView
   const beginTextDragRef = useRef(composite.beginTextDragAt)
   beginTextDragRef.current = composite.beginTextDragAt
-  const textDragEnabled = !isDesignerMode && !!textLayerHook.selectedTextLayerId && !backgroundControlsLocked
+  const textDragEnabled = !isDesignerMode && !!activeText && !backgroundControlsLocked
   useEffect(() => {
     if (!textDragEnabled) {
       setMockupTextDragStart(null)
@@ -664,6 +665,7 @@ export default function ProductCustomizer() {
       carAdjustXPct, carAdjustYPct, carScale, compositionZoom, bgScale,
       textLayers: textLayerHook.textLayers, selectedTextLayerId: textLayerHook.selectedTextLayerId,
       printZoneCornerImage,
+      sideLogos,
       artworkSide,
       addTextEnabled,
       textPlacement,
@@ -696,6 +698,7 @@ export default function ProductCustomizer() {
       setCarAdjustXPct, setCarAdjustYPct, setCarScale, setCompositionZoom, setBgScale,
       setTextLayers: textLayerHook.setTextLayers, setSelectedTextLayerId: textLayerHook.setSelectedTextLayerId,
       setPrintZoneCornerImage,
+      setSideLogos,
       setArtworkSide,
       setAddTextEnabled,
       setTextPlacement,
@@ -838,27 +841,35 @@ export default function ProductCustomizer() {
     })
   }
 
-  function updatePrintZoneCornerImage(patch: Partial<PrintZoneCornerImage>) {
-    setPrintZoneCornerImage((prev) => ({
+  function patchedCornerImage(prev: PrintZoneCornerImage, patch: Partial<PrintZoneCornerImage>): PrintZoneCornerImage {
+    return {
       ...prev,
       ...patch,
       corner: allowedImageCorner(patch.corner ?? prev.corner, patch.presetId === undefined ? prev.presetId : patch.presetId),
       sizePct: typeof patch.sizePct === 'number'
         ? clampCornerImageSizePct(patch.sizePct)
         : prev.sizePct,
-    }))
+    }
+  }
+
+  function updatePrintZoneCornerImage(patch: Partial<PrintZoneCornerImage>) {
+    setPrintZoneCornerImage((prev) => patchedCornerImage(prev, patch))
+  }
+
+  function updateLogo(side: ArtworkSide, patch: Partial<PrintZoneCornerImage>) {
+    setSideLogos((prev) => {
+      const slot = logoSlot(prev, side, !twoSided)
+      return { ...prev, [slot]: { ...patchedCornerImage(prev[slot], patch), side: slot } }
+    })
   }
 
   function handleCornerImageFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     readFileAsDataUrl(file, (dataUrl) => {
-      updatePrintZoneCornerImage({
-        enabled: true,
-        src: dataUrl,
-        presetId: null,
-        side: isDesignerMode ? null : currentSide,
-      })
+      const upload = { enabled: true, src: dataUrl, presetId: null }
+      if (isDesignerMode) updatePrintZoneCornerImage({ ...upload, side: null })
+      else updateLogo(currentSide, upload)
     })
   }
 
@@ -883,28 +894,32 @@ export default function ProductCustomizer() {
   function pickLogo(presetId: string) {
     const src = resolveCornerLogoPresetSrc(presetId, selectedColorTitle)
     if (!src) return
-    updatePrintZoneCornerImage({
+    updateLogo(currentSide, {
       enabled: true,
       src,
       presetId,
-      side: currentSide,
-      sizePct: cornerBadge(presetId)?.sizePct ?? NO_CORNER_IMAGE.sizePct,
+      sizePct: cornerBadge(presetId)?.sizePct ?? DEFAULT_LOGO_SIZE_PCT,
     })
   }
 
-  function placeLogo(side: ArtworkSide) {
-    setPrintZoneCornerImage((prev) => (prev.src ? { ...prev, side } : prev))
+  function removeLogo(side: ArtworkSide) {
+    updateLogo(side, { src: null, presetId: null })
+    if (cornerImageFileRef.current) cornerImageFileRef.current.value = ''
   }
 
   useEffect(() => {
-    setPrintZoneCornerImage((prev) => {
-      const id = prev.presetId
-      if (!id || !prev.enabled) return prev
-      const next = resolveCornerLogoPresetSrc(id, selectedColorTitle)
-      if (!next || next === prev.src) return prev
-      return { ...prev, src: next }
+    const recolored = (prev: PrintZoneCornerImage) => {
+      if (!prev.presetId || !prev.enabled) return prev
+      const src = resolveCornerLogoPresetSrc(prev.presetId, selectedColorTitle)
+      return !src || src === prev.src ? prev : { ...prev, src }
+    }
+    setPrintZoneCornerImage(recolored)
+    setSideLogos((prev) => {
+      const front = recolored(prev.front)
+      const back = recolored(prev.back)
+      return front === prev.front && back === prev.back ? prev : { front, back }
     })
-  }, [selectedColorTitle, printZoneCornerImage.presetId, printZoneCornerImage.enabled])
+  }, [selectedColorTitle, printZoneCornerImage.presetId, printZoneCornerImage.enabled, sideLogos])
 
   function removePrintZoneCornerImage() {
     setPrintZoneCornerImage((prev) => ({
@@ -935,7 +950,7 @@ export default function ProductCustomizer() {
     image: printZoneCornerImage,
     feeNote: !oppositeSideEligible(productType) || artworkSide === 'front'
       ? null
-      : textPlacement === 'opposite' && hasText
+      : textPlacement === 'opposite' && designerHasText
         ? 'Included in your front print.'
         : `Your artwork is on the back, so this adds a front print (${formatOppositeSideFee()}).`,
     onSelect: applyCornerBadge,
@@ -943,30 +958,54 @@ export default function ProductCustomizer() {
     onRemove: removePrintZoneCornerImage,
   }
 
-  function placeText(side: ArtworkSide) {
-    placeLogo(logoSide)
-    setTextPlacement(side === artworkSide ? 'same' : 'opposite')
+  function placedItems(): PlacedItems {
+    return { layers: placeLayers(textLayerHook.textLayers, textSide), logos: sideLogos }
+  }
+
+  function applyItems({ layers, logos }: PlacedItems) {
+    textLayerHook.setTextLayers(layers)
+    setSideLogos(logos)
+  }
+
+  function addText(side: ArtworkSide) {
+    const small = side !== artworkSide
+    const corner = !small
+      ? null
+      : hasLogo(sides[side].logo)
+        ? sideLogos[side].corner
+        : twoCar
+          ? freeLogoCorner(second.chestCorner, second.chestCorner)
+          : null
+    textLayerHook.addTextLayer({
+      side: currentTexts[0]?.side ?? side,
+      start: corner
+        ? { printZoneCorner: corner, fontSizePct: SMALL_TEXT_SIZE_PCT }
+        : { yPct: defaultTextYPct(side, artworkSide) },
+    })
     setAddTextEnabled(true)
-    if (textLayerHook.textLayers.length === 0) textLayerHook.addTextLayer()
     setOpenItem('text')
   }
 
   function removeText(layerId: string) {
     textLayerHook.removeTextLayer(layerId)
-    if (textLayerHook.textLayers.length > 1) return
-    placeLogo(logoSide)
-    setAddTextEnabled(false)
-    setTextPlacement('same')
+    if (textLayerHook.textLayers.length <= 1) setAddTextEnabled(false)
+  }
+
+  function snapTextToLogo(layerId: string) {
+    const { corner } = sideLogos[logoSlot(sideLogos, currentSide, !twoSided)]
+    textLayerHook.setTextLayers((prev) =>
+      prev.map((layer) => (layer.id === layerId ? snapToCorner(layer, corner) : layer))
+    )
   }
 
   function moveCar(side: ArtworkSide) {
-    placeLogo(otherSide(logoSide))
+    applyItems(swapSides(placedItems(), artworkSide))
     setArtworkSide(side)
   }
 
   function startTwoCars() {
     const firstMovesToChest = artworkSide === 'front'
-    placeLogo('front')
+    applyItems(withSmallCar(placedItems(), artworkSide, second.chestCorner))
     second.setFirstOnChest(firstMovesToChest)
     setTextPlacement('same')
     setArtworkSide('back')
@@ -976,12 +1015,14 @@ export default function ProductCustomizer() {
   }
 
   function continueWithOneCar() {
-    const side = second.firstOnChest ? 'front' : 'back'
-    placeLogo('front')
+    const side: ArtworkSide = second.firstOnChest ? 'front' : 'back'
+    const items = withoutSmallCar(placedItems(), side)
+    applyItems(items)
     setTwoCar(false)
     setArtworkSide(side)
     setMockupViewSide(side)
     setOpenItem('background')
+    return { items, side }
   }
 
   // ---- Reset ----
@@ -1006,10 +1047,10 @@ export default function ProductCustomizer() {
     setArtworkSide('front')
     setAddTextEnabled(false)
     setPrintZoneCornerImage(createPrintZoneCornerImage())
+    setSideLogos(createSideLogos())
     setTextPlacement('same')
     setDownloadArtworkEnabled(false)
     setArtworkHasExtras(false)
-    setArtworkOnlyDataUrl(null)
     setTextOnlyDataUrl(null)
     setArtworkUrl(null)
     setGenerationStatus('idle')
@@ -1044,7 +1085,6 @@ export default function ProductCustomizer() {
     setVehicleLocked(true)
     setArtworkUrl(resolveDesignerPlaceholderUrl(selectedColorTitle))
     setGenerationStatus('done')
-    setArtworkOnlyDataUrl(null)
     setTextOnlyDataUrl(null)
     setDownloadArtworkEnabled(false)
     setArtworkHasExtras(false)
@@ -1054,6 +1094,11 @@ export default function ProductCustomizer() {
     if (carGen.running || !carImageDataUrl) return
 
     if (carGen.revisions.length > 0) {
+      textLayerHook.setTextLayers(placeLayers(textLayerHook.textLayers, textSide))
+      if (designerHasLogo && !hasLogo(sideLogos.front) && !hasLogo(sideLogos.back)) {
+        const side = printZoneCornerImage.side ?? textSide
+        setSideLogos({ ...sideLogos, [side]: { ...printZoneCornerImage, side } })
+      }
       setIllustrationMode('ai')
       setAiArtworkUrl(null)
       setDesignerIncludeSourceFiles(false)
@@ -1071,7 +1116,6 @@ export default function ProductCustomizer() {
     setVehicleLocked(false)
     setArtworkUrl(null)
     setGenerationStatus('idle')
-    setArtworkOnlyDataUrl(null)
     setTextOnlyDataUrl(null)
     setDesignerBackgroundUrl(null)
     setDesignerRequestedText('')
@@ -1081,6 +1125,7 @@ export default function ProductCustomizer() {
     setAddTextEnabled(false)
     setTextPlacement('same')
     setPrintZoneCornerImage(createPrintZoneCornerImage())
+    setSideLogos(createSideLogos())
     textLayerHook.resetTextLayers()
     setSelectedPresetId(null)
     carGen.runGeneration()
@@ -1088,10 +1133,19 @@ export default function ProductCustomizer() {
 
   function handleSwitchToDesigner() {
     if (carGen.running || !viewingUrl) return
+    const textOnlyOnFarSide = hasText(sides[farSide].texts) && !hasText(sides[artworkSide].texts)
     const carOnlyUrl =
-      (twoCar ? null : artworkOnlyDataUrl) || firstCarUrl || viewingUrl
-    if (twoCar) continueWithOneCar()
-    if (hasLogo && !addTextEnabled && !cornerBadge(printZoneCornerImage.presetId)) handleAddTextToggle(true)
+      (!twoCar && textOnlyOnFarSide ? compositeDataUrl : null) || firstCarUrl || viewingUrl
+    const { items, side: carSide } = twoCar
+      ? continueWithOneCar()
+      : { items: placedItems(), side: artworkSide }
+    const kept = forDesigner(items, carSide)
+    const logo = items.logos[kept.logoSide]
+    setPrintZoneCornerImage(hasLogo(logo) ? { ...logo, side: kept.logoSide } : createPrintZoneCornerImage())
+    setTextPlacement(kept.textSide === carSide ? 'same' : 'opposite')
+    const needsTextPanel = hasLogo(logo) && !cornerBadge(logo.presetId)
+    if (items.layers.length === 0 && needsTextPanel) textLayerHook.addTextLayer()
+    setAddTextEnabled(items.layers.length > 0 || needsTextPanel)
     setAiArtworkUrl(carOnlyUrl)
     if (tweakNotes.trim()) {
       const changeNote = tweakNotes.trim()
@@ -1106,10 +1160,9 @@ export default function ProductCustomizer() {
     setVehicleLocked(true)
     setArtworkUrl(resolveDesignerPlaceholderUrl(selectedColorTitle))
     setCompositeDataUrl(null)
-    setArtworkOnlyDataUrl(null)
     setTextOnlyDataUrl(null)
     setCornersOnlyDataUrl(null)
-    setFrontCornerDataUrl(null)
+    setOtherCornersDataUrl(null)
     setGenerationStatus('done')
     setDownloadArtworkEnabled(false)
     setArtworkHasExtras(false)
@@ -1217,21 +1270,21 @@ export default function ProductCustomizer() {
   const sideContents: Record<ArtworkSide, string[]> = { front: [], back: [] }
   sideContents[artworkSide].push(twoCar ? 'Large car' : 'Car')
   if (twoCar) sideContents.front.push('Small car')
-  if (hasLogo) sideContents[logoSide].push('Logo')
-  if (hasText) sideContents[textSide].push('Text')
+  for (const side of ['front', 'back'] as const) {
+    if (hasLogo(sides[side].logo)) sideContents[side].push('Logo')
+    if (hasText(sides[side].texts)) sideContents[side].push('Text')
+  }
 
   const sideNotes: string[] = []
   if (sideFeeLabel && currentSide !== artworkSide) {
     sideNotes.push(
-      twoCar || oppositeSideHasContent
+      sideContents[currentSide].length > 0
         ? `Printing on the ${currentSide} adds ${sideFeeLabel.replace('+', '')}, however much you add.`
         : `Add anything you like here. It adds ${sideFeeLabel.replace('+', '')} in total.`
     )
   }
-  if (twoCar) {
-    sideNotes.push(currentSide === 'front' ? 'With two cars, text goes on the back.' : 'With two cars, a logo goes on the front.')
-  }
-
+  const smallCarCorner = twoCar && currentSide === 'front' ? second.chestCorner : null
+  const designerKeeps = forDesigner(placedItems(), artworkSide)
   const designItems: DesignItem[] = []
   const designAdditions: DesignAddition[] = []
   if (twoCar && (currentSide === 'front' || !second.carUrl)) {
@@ -1280,75 +1333,77 @@ export default function ProductCustomizer() {
       })
     }
 
-    const logoAllowed = !twoCar || currentSide === 'front'
-    if (logoAllowed && ((hasLogo && logoSide === currentSide) || (!hasLogo && openItem === 'logo'))) {
+    const logoAdded = hasLogo(currentLogo)
+    if (logoAdded || (openItem === 'logo' && choosingLogoOn === currentSide)) {
       designItems.push({
         id: 'logo',
         title: 'Logo or badge',
-        summary: !hasLogo
+        summary: !logoAdded
           ? 'Choose one'
-          : (printZoneCornerImage.presetId && getCornerLogoPresetLabel(printZoneCornerImage.presetId)) || 'Your upload',
+          : (currentLogo.presetId && getCornerLogoPresetLabel(currentLogo.presetId)) || 'Your upload',
         content: (
           <LogoPanel
-            image={twoCar
-              ? { ...printZoneCornerImage, corner: freeLogoCorner(printZoneCornerImage.corner, second.chestCorner) }
-              : printZoneCornerImage}
-            takenCorner={twoCar ? second.chestCorner : null}
+            key={currentSide}
+            image={currentLogo}
+            takenCorner={smallCarCorner}
             suggestedIds={recommendedEmblemIds}
             garmentColorTitle={selectedColorTitle}
             garmentColorHex={selectedColorHex}
             disabled={backgroundControlsLocked}
             onUpload={() => cornerImageFileRef.current?.click()}
             onPick={pickLogo}
-            onUpdate={updatePrintZoneCornerImage}
+            onUpdate={(patch) => updateLogo(currentSide, patch)}
             onRemove={() => {
-              removePrintZoneCornerImage()
+              removeLogo(currentSide)
+              setChoosingLogoOn(null)
               setOpenItem(null)
             }}
           />
         ),
       })
-    } else if (logoAllowed) {
+    } else {
       designAdditions.push({
         id: 'logo',
-        label: hasLogo ? 'Move your logo here' : 'Logo or badge',
-        detail: hasLogo ? `It's on the ${logoSide} now` : 'Car badges, our designs or your own image',
+        label: 'Logo or badge',
+        detail: 'Car badges, our designs or your own image',
         onAdd: () => {
-          if (hasLogo) placeLogo(currentSide)
+          setChoosingLogoOn(currentSide)
           setOpenItem('logo')
         },
       })
     }
 
-    const textAllowed = !twoCar || currentSide === 'back'
-    if (textAllowed && addTextEnabled && textSide === currentSide) {
+    if (currentTexts.length > 0) {
       designItems.push({
         id: 'text',
         title: 'Text',
-        summary: textLayerHook.textLayers.map((layer) => layer.text.trim()).filter(Boolean).join(', ') || 'Type your text',
+        summary: currentTexts.map((layer) => layer.text.trim()).filter(Boolean).join(', ') || 'Type your text',
         content: (
           <TextLayerEditor
-            textLayers={textLayerHook.textLayers}
-            selectedTextLayerId={textLayerHook.selectedTextLayerId}
+            textLayers={currentTexts}
+            selectedTextLayerId={activeText?.id ?? null}
             setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
-            selectedTextLayer={textLayerHook.selectedTextLayer}
+            selectedTextLayer={activeText}
             availableFontOptions={availableFontOptions}
             backgroundControlsLocked={backgroundControlsLocked}
-            onAddTextLayer={textLayerHook.addTextLayer}
+            onAddTextLayer={() => addText(currentSide)}
             onUpdateTextLayer={textLayerHook.updateTextLayer}
             onRemoveTextLayer={removeText}
             onMoveTextLayer={textLayerHook.moveTextLayer}
             onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
             getPrintZoneCornerPosition={getPrintZoneCornerPosition}
+            takenCorner={smallCarCorner}
+            logoCorner={logoAdded ? currentLogo.corner : null}
+            onSnapToLogo={snapTextToLogo}
           />
         ),
       })
-    } else if (textAllowed) {
+    } else {
       designAdditions.push({
         id: 'text',
-        label: hasText ? 'Move your text here' : 'Text',
-        detail: hasText ? `It's on the ${textSide} now` : 'Name, model, plate or anything else',
-        onAdd: () => placeText(currentSide),
+        label: 'Text',
+        detail: 'Name, model, plate or anything else',
+        onAdd: () => addText(currentSide),
       })
     }
 
@@ -1490,6 +1545,14 @@ export default function ProductCustomizer() {
                           <p className={styles.hint}>
                             Want a hand-drawn finish or a few refinements from a professional designer? We&apos;ll use your photo and this artwork as reference. Takes 2 to 3 days.
                           </p>
+                          {(designerKeeps.dropsLogo || designerKeeps.mergesText) && (
+                            <p className={styles.hint}>
+                              Designer orders take one logo, with all text on one side.
+                              {designerKeeps.dropsLogo && ` We'll keep the logo on the ${designerKeeps.logoSide}.`}
+                              {designerKeeps.mergesText && ` All your text moves to the ${designerKeeps.textSide}.`}
+                              {' '}You can change this afterwards.
+                            </p>
+                          )}
                           <button
                             type="button"
                             className={styles.btn}
@@ -1561,7 +1624,7 @@ export default function ProductCustomizer() {
                   selectedTextLayer={textLayerHook.selectedTextLayer}
                   availableFontOptions={availableFontOptions}
                   backgroundControlsLocked={false}
-                  onAddTextLayer={textLayerHook.addTextLayer}
+                  onAddTextLayer={() => textLayerHook.addTextLayer()}
                   onUpdateTextLayer={textLayerHook.updateTextLayer}
                   onRemoveTextLayer={textLayerHook.removeTextLayer}
                   onMoveTextLayer={textLayerHook.moveTextLayer}

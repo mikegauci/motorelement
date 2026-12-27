@@ -11,6 +11,7 @@ export interface PrintZoneCornerImage {
 
 export interface TextLayer {
   id: string
+  side: 'front' | 'back' | null
   text: string
   xPct: number
   yPct: number
@@ -25,6 +26,7 @@ export interface TextLayer {
   printZoneCorner: PrintZoneCorner | null
   printZonePreviousXPct?: number
   printZonePreviousYPct?: number
+  printZonePreviousFontSizePct?: number
 }
 
 export interface Revision {

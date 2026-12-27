@@ -1,24 +1,30 @@
 'use client'
 
 import { useRef, useEffect, useState, type ReactNode } from 'react'
-import type { MockupPlacement, PrintZoneCornerImage, TextLayer } from '@/components/shop/customizer/types'
+import type { MockupPlacement, PrintZoneCorner, TextLayer } from '@/components/shop/customizer/types'
 import {
   loadImageElement,
   drawCompositeContent,
-  getTextLayerBounds,
-  getPrintZoneCornerTextPosition,
-  clampAdjust,
+  drawCornerItems,
+  drawFreeText,
   getCompositeLayout,
-  getPrintZoneCornerImageRect,
+  getCornerCanvasSize,
+  getFreeTextBounds,
+  getPrintZoneCornerAnchor,
+  layoutCornerItems,
 } from '@/components/shop/customizer/helpers'
 import { isEmblemPresetUrl } from '@/components/shop/customizer/constants'
 import type { Rect } from '@/components/shop/customizer/placement'
-import { useCustomizer, type ArtworkSide, type TextPlacement } from '@/components/shop/customizer/CustomizerContext'
+import { hasLogo, hasText, type DesignSides } from '@/components/shop/customizer/sideContent'
+import { useCustomizer, type ArtworkSide } from '@/components/shop/customizer/CustomizerContext'
+import { otherSide } from '@/lib/shop/oppositeSide'
 
 const COMPOSITE_EXPORT_SIZE = 2048
 const COMPOSITE_LIVE_SIZE = 1024
 const GESTURE_MEASURE_SIZE = 512
 const CENTERED_PLACEMENT: MockupPlacement = { xPct: 0.5, yPct: 0.5, scale: 1 }
+const SIDES: ArtworkSide[] = ['front', 'back']
+
 function compositeCanvasHeight(layoutW: number) {
   return layoutW + Math.ceil(layoutW * 0.22)
 }
@@ -38,37 +44,35 @@ interface CompositeCanvasDeps {
   compositionZoom: number
   setCompositionZoom: (v: number | ((prev: number) => number)) => void
   bgScale: number
-  textLayersRef: React.RefObject<TextLayer[]>
-  textLayers: TextLayer[]
+  sides: DesignSides
+  otherSideHasCar: boolean
   selectedTextLayerId: string | null
   updateTextLayer: (id: string, patch: Partial<TextLayer>) => void
   backgroundControlsLocked: boolean
   showResults: boolean
   desktopDragEnabled: boolean
-  textPlacement: TextPlacement
   artworkSide: ArtworkSide
   productType: string
   mockupPlacement: MockupPlacement
   mockupBaseNaturalWidth: number | null
   mockupBaseNaturalHeight: number | null
-  printZoneCornerImage: PrintZoneCornerImage
+  sizeTitle: string | null
 }
 
 export interface CompositeGestureGeometry {
   heightRatio: number
   car: Rect | null
   background: Rect | null
-  texts: Array<{ id: string; rect: Rect; corner: boolean }>
-  logo: Rect | null
+  sides: Record<ArtworkSide, { texts: Array<{ id: string; rect: Rect; corner: boolean }>; logo: Rect | null }>
 }
 
 export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   const {
     setCompositeDataUrl,
-    setArtworkOnlyDataUrl,
     setTextOnlyDataUrl,
     setCornersOnlyDataUrl,
-    setFrontCornerDataUrl,
+    setOtherCornersDataUrl,
+    setLogosReady,
     liveComposite,
   } = useCustomizer()
   const bgImgRef = useRef<HTMLImageElement | null>(null)
@@ -82,18 +86,20 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   const carScaleRef = useRef(1)
   const compositionZoomRef = useRef(1)
   const bgScaleRef = useRef(1)
-  const textPlacementRef = useRef<TextPlacement>('same')
   const artworkSideRef = useRef<ArtworkSide>('front')
   const productTypeRef = useRef('t-shirt')
   const mockupPlacementRef = useRef<MockupPlacement>({ xPct: 0.5, yPct: 0.5, scale: 1 })
   const mockupBaseNaturalWidthRef = useRef<number | null>(null)
   const mockupBaseNaturalHeightRef = useRef<number | null>(null)
-  const printZoneCornerImageRef = useRef<PrintZoneCornerImage>(deps.printZoneCornerImage)
-  const printZoneCornerImageElementRef = useRef<HTMLImageElement | null>(null)
-  const artworkOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const sizeTitleRef = useRef<string | null>(null)
+  const sidesRef = useRef(deps.sides)
+  sidesRef.current = deps.sides
+  const otherSideHasCarRef = useRef(deps.otherSideHasCar)
+  otherSideHasCarRef.current = deps.otherSideHasCar
+  const logoElementsRef = useRef<Partial<Record<ArtworkSide, { src: string; image: HTMLImageElement }>>>({})
   const textOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const cornersOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const frontCornerCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const otherCornersCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const resultCardRef = useRef<HTMLDivElement>(null)
 
   const [mobileCompositePreviewSrc, setMobileCompositePreviewSrc] = useState('')
@@ -122,26 +128,6 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     }
   }, [])
 
-  const carDragRef = useRef({
-    active: false,
-    pointerId: null as number | null,
-    startX: 0,
-    startY: 0,
-    startOffsetX: 0,
-    startOffsetY: 0,
-  })
-  const textDragRef = useRef({
-    active: false,
-    pointerId: null as number | null,
-    layerId: null as string | null,
-    startPointerX: 0,
-    startPointerY: 0,
-    startSize: 1,
-    startHeight: 1,
-    startXPct: 0,
-    startYPct: 0,
-  })
-
   // Sync refs for paint callback
   useEffect(() => {
     carAdjustXRef.current = deps.carAdjustXPct
@@ -152,74 +138,70 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     schedulePaint()
   }, [deps.carAdjustXPct, deps.carAdjustYPct, deps.carScale, deps.compositionZoom, deps.bgScale])
 
-  useEffect(() => { schedulePaint() }, [deps.textLayers])
+  const frontLogoSrc = hasLogo(deps.sides.front.logo) ? deps.sides.front.logo.src : null
+  const backLogoSrc = hasLogo(deps.sides.back.logo) ? deps.sides.back.logo.src : null
+  const [paintedLogos, setPaintedLogos] = useState<Record<ArtworkSide, string | null>>({ front: null, back: null })
+  const logosReady =
+    (!frontLogoSrc || paintedLogos.front === frontLogoSrc || (deps.otherSideHasCar && deps.artworkSide === 'back')) &&
+    (!backLogoSrc || paintedLogos.back === backLogoSrc || (deps.otherSideHasCar && deps.artworkSide === 'front'))
+  useEffect(() => {
+    setLogosReady(logosReady)
+  }, [logosReady, setLogosReady])
+
+  useEffect(() => { schedulePaint() }, [deps.sides, deps.otherSideHasCar])
 
   useEffect(() => {
-    printZoneCornerImageRef.current = deps.printZoneCornerImage
-    schedulePaint()
-  }, [deps.printZoneCornerImage])
-
-  useEffect(() => {
-    const src = deps.printZoneCornerImage.enabled ? deps.printZoneCornerImage.src : null
-    if (!src) {
-      printZoneCornerImageElementRef.current = null
-      schedulePaint()
-      return
-    }
     let cancelled = false
-    loadImageElement(src).then((img) => {
-      if (cancelled) return
-      printZoneCornerImageElementRef.current = img
-      schedulePaint()
-    }).catch(() => {
-      if (cancelled) return
-      printZoneCornerImageElementRef.current = null
-      schedulePaint()
-    })
+    for (const [side, src] of [['front', frontLogoSrc], ['back', backLogoSrc]] as const) {
+      if (logoElementsRef.current[side]?.src === src) continue
+      delete logoElementsRef.current[side]
+      if (!src) continue
+      loadImageElement(src).then((image) => {
+        if (cancelled) return
+        logoElementsRef.current[side] = { src, image }
+        schedulePaint()
+      }).catch(() => {})
+    }
+    schedulePaint()
     return () => { cancelled = true }
-  }, [deps.printZoneCornerImage.enabled, deps.printZoneCornerImage.src])
+  }, [frontLogoSrc, backLogoSrc])
 
   useEffect(() => {
-    textPlacementRef.current = deps.textPlacement
     artworkSideRef.current = deps.artworkSide
     productTypeRef.current = deps.productType
     mockupPlacementRef.current = deps.mockupPlacement
     mockupBaseNaturalWidthRef.current = deps.mockupBaseNaturalWidth
     mockupBaseNaturalHeightRef.current = deps.mockupBaseNaturalHeight
-    if (deps.textPlacement === 'same') {
-      // Clear stale split exports so the mockup falls back to compositeDataUrl.
-      setArtworkOnlyDataUrl(null)
-      setTextOnlyDataUrl(null)
-    }
+    sizeTitleRef.current = deps.sizeTitle
     schedulePaint()
   }, [
-    deps.textPlacement,
     deps.artworkSide,
     deps.productType,
     deps.mockupPlacement,
     deps.mockupBaseNaturalWidth,
     deps.mockupBaseNaturalHeight,
-    setArtworkOnlyDataUrl,
-    setTextOnlyDataUrl,
+    deps.sizeTitle,
   ])
 
-  function getPrintZoneSide() {
-    return textPlacementRef.current === 'opposite'
-      ? (artworkSideRef.current === 'front' ? 'back' : 'front')
-      : artworkSideRef.current
-  }
-
-  function getCornerImageSide() {
-    return printZoneCornerImageRef.current.side ?? getPrintZoneSide()
-  }
-
-  function getPrintZoneCornerOptions(side = getPrintZoneSide()) {
-    return {
+  function getCornerItems(side: ArtworkSide, width: number, height: number) {
+    const { texts, logo } = sidesRef.current[side]
+    const loaded = logoElementsRef.current[side]
+    const options = {
       productType: productTypeRef.current,
       side,
-      placement: mockupPlacementRef.current,
+      placement: CENTERED_PLACEMENT,
+      sizeTitle: sizeTitleRef.current,
       mockupBaseNaturalWidth: mockupBaseNaturalWidthRef.current,
       mockupBaseNaturalHeight: mockupBaseNaturalHeightRef.current,
+    }
+    const size = getCornerCanvasSize(width, height, options)
+    return {
+      size,
+      layers: texts,
+      logo,
+      logoElement: loaded && loaded.src === logo.src ? loaded.image : null,
+      anchorFor: (corner: PrintZoneCorner) =>
+        getPrintZoneCornerAnchor(size.width, size.height, corner, options),
     }
   }
 
@@ -247,32 +229,52 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
       ctx.clearRect(0, 0, pixelSize, pixelH)
-      const sharedOpts = {
+      const carSide = artworkSideRef.current
+      const farSide = otherSide(carSide)
+
+      function paintLayer(
+        canvasRef: React.RefObject<HTMLCanvasElement | null>,
+        show: boolean,
+        publish: (url: string | null) => void,
+        draw: (layerCtx: CanvasRenderingContext2D) => void,
+        size = { width: pixelSize, height: pixelH },
+      ) {
+        if (!show) {
+          if (!live) publish(null)
+          return null
+        }
+        if (!canvasRef.current) canvasRef.current = document.createElement('canvas')
+        const layerCanvas = canvasRef.current
+        if (layerCanvas.width !== size.width) layerCanvas.width = size.width
+        if (layerCanvas.height !== size.height) layerCanvas.height = size.height
+        const layerCtx = layerCanvas.getContext('2d', { alpha: true })!
+        layerCtx.setTransform(1, 0, 0, 1, 0, 0)
+        layerCtx.imageSmoothingEnabled = true; layerCtx.imageSmoothingQuality = 'high'
+        layerCtx.clearRect(0, 0, size.width, size.height)
+        try {
+          draw(layerCtx)
+          if (!live) publish(layerCanvas.toDataURL('image/png'))
+        } catch (_) { /* ignore */ }
+        return layerCanvas
+      }
+
+      function paintCorners(
+        canvasRef: React.RefObject<HTMLCanvasElement | null>,
+        side: ArtworkSide,
+        publish: (url: string | null) => void,
+      ) {
+        const items = getCornerItems(side, pixelSize, pixelH)
+        const show = hasText(items.layers.filter((l) => l.printZoneCorner)) || (hasLogo(items.logo) && !!items.logoElement)
+        return paintLayer(canvasRef, show, publish, (layerCtx) => drawCornerItems(layerCtx, pixelSize, items), items.size)
+      }
+
+      drawCompositeContent(ctx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
         keepBackgroundDarks: isEmblemPresetUrl(deps.selectedBackgroundSrc),
         cropBackgroundToArtwork: deps.selectedBackgroundIsCustom,
         carOffsetXPct: carAdjustXRef.current, carOffsetYPct: carAdjustYRef.current,
-        carScale: carScaleRef.current, textLayers: deps.textLayersRef.current ?? [],
+        carScale: carScaleRef.current, textLayers: sidesRef.current[carSide].texts,
         compositionZoom: compositionZoomRef.current,
         bgScale: bgScaleRef.current,
-        productType: productTypeRef.current,
-        mockupPlacement: mockupPlacementRef.current,
-        printZoneSide: getPrintZoneSide(),
-        mockupBaseNaturalWidth: mockupBaseNaturalWidthRef.current,
-        mockupBaseNaturalHeight: mockupBaseNaturalHeightRef.current,
-        printZoneCornerImage: printZoneCornerImageRef.current,
-        printZoneCornerImageElement: printZoneCornerImageElementRef.current,
-      }
-      const layers = deps.textLayersRef.current ?? []
-      const hasCornerText = layers.some((l) => !!l.printZoneCorner)
-      const hasCornerImage =
-        !!printZoneCornerImageRef.current.enabled &&
-        !!printZoneCornerImageElementRef.current
-      const frontCornerDetached = hasCornerImage && getCornerImageSide() !== getPrintZoneSide()
-      const hasCornerItems = hasCornerText || (hasCornerImage && !frontCornerDetached)
-
-      drawCompositeContent(ctx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
-        ...sharedOpts,
-        omitCornerItems: true,
       })
       if (!live) {
         try {
@@ -283,91 +285,24 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
         } catch (_) { /* ignore */ }
       }
 
-      if (hasCornerItems) {
-        try {
-          if (!cornersOnlyCanvasRef.current) cornersOnlyCanvasRef.current = document.createElement('canvas')
-          const cCanvas = cornersOnlyCanvasRef.current
-          if (cCanvas.width !== pixelSize) cCanvas.width = pixelSize
-          if (cCanvas.height !== pixelH) cCanvas.height = pixelH
-          const cCtx = cCanvas.getContext('2d', { alpha: true })!
-          cCtx.setTransform(1, 0, 0, 1, 0, 0)
-          cCtx.imageSmoothingEnabled = true; cCtx.imageSmoothingQuality = 'high'
-          drawCompositeContent(cCtx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
-            ...sharedOpts,
-            omitArtwork: true,
-            omitFreeText: true,
-            mockupPlacement: { xPct: 0.5, yPct: 0.5, scale: 1 },
-            printZoneCornerImageElement: frontCornerDetached ? null : sharedOpts.printZoneCornerImageElement,
-          })
-          if (!live) setCornersOnlyDataUrl(cCanvas.toDataURL('image/png'))
-        } catch (_) { /* ignore */ }
-      } else if (!live) {
-        setCornersOnlyDataUrl(null)
-      }
-
-      if (frontCornerDetached) {
-        try {
-          if (!frontCornerCanvasRef.current) frontCornerCanvasRef.current = document.createElement('canvas')
-          const fCanvas = frontCornerCanvasRef.current
-          if (fCanvas.width !== pixelSize) fCanvas.width = pixelSize
-          if (fCanvas.height !== pixelH) fCanvas.height = pixelH
-          const fCtx = fCanvas.getContext('2d', { alpha: true })!
-          fCtx.setTransform(1, 0, 0, 1, 0, 0)
-          fCtx.imageSmoothingEnabled = true; fCtx.imageSmoothingQuality = 'high'
-          drawCompositeContent(fCtx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
-            ...sharedOpts,
-            omitArtwork: true,
-            textLayers: [],
-            printZoneSide: getCornerImageSide(),
-            mockupPlacement: CENTERED_PLACEMENT,
-          })
-          if (!live) setFrontCornerDataUrl(fCanvas.toDataURL('image/png'))
-        } catch (_) { /* ignore */ }
-      } else if (!live) {
-        setFrontCornerDataUrl(null)
-      }
-
-      if (textPlacementRef.current === 'opposite') {
-        try {
-          if (!artworkOnlyCanvasRef.current) artworkOnlyCanvasRef.current = document.createElement('canvas')
-          const aCanvas = artworkOnlyCanvasRef.current
-          if (aCanvas.width !== pixelSize) aCanvas.width = pixelSize
-          if (aCanvas.height !== pixelH) aCanvas.height = pixelH
-          const aCtx = aCanvas.getContext('2d', { alpha: true })!
-          aCtx.setTransform(1, 0, 0, 1, 0, 0)
-          aCtx.imageSmoothingEnabled = true; aCtx.imageSmoothingQuality = 'high'
-          drawCompositeContent(aCtx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
-            ...sharedOpts,
-            omitText: true,
-          })
-          if (!live) setArtworkOnlyDataUrl(aCanvas.toDataURL('image/png'))
-        } catch (_) { /* ignore */ }
-
-        try {
-          if (!textOnlyCanvasRef.current) textOnlyCanvasRef.current = document.createElement('canvas')
-          const tCanvas = textOnlyCanvasRef.current
-          if (tCanvas.width !== pixelSize) tCanvas.width = pixelSize
-          if (tCanvas.height !== pixelH) tCanvas.height = pixelH
-          const tCtx = tCanvas.getContext('2d', { alpha: true })!
-          tCtx.setTransform(1, 0, 0, 1, 0, 0)
-          tCtx.imageSmoothingEnabled = true; tCtx.imageSmoothingQuality = 'high'
-          drawCompositeContent(tCtx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
-            ...sharedOpts,
-            omitArtwork: true,
-            omitCornerItems: true,
-            mockupPlacement: { xPct: 0.5, yPct: 0.5, scale: 1 },
-          })
-          if (!live) setTextOnlyDataUrl(tCanvas.toDataURL('image/png'))
-        } catch (_) { /* ignore */ }
-      }
-      const opposite = textPlacementRef.current === 'opposite'
-      liveComposite.publish({
-        composite: canvas,
-        corners: hasCornerItems ? cornersOnlyCanvasRef.current : null,
-        frontCorner: frontCornerDetached ? frontCornerCanvasRef.current : null,
-        artworkOnly: opposite ? artworkOnlyCanvasRef.current : null,
-        textOnly: opposite ? textOnlyCanvasRef.current : null,
+      const corners = paintCorners(cornersOnlyCanvasRef, carSide, setCornersOnlyDataUrl)
+      const farTexts = otherSideHasCarRef.current
+        ? []
+        : sidesRef.current[farSide].texts.filter((l) => !l.printZoneCorner)
+      const textOnly = paintLayer(textOnlyCanvasRef, hasText(farTexts), setTextOnlyDataUrl, (layerCtx) => {
+        for (const layer of farTexts) drawFreeText(layerCtx, pixelSize, layer)
       })
+      const otherCorners = otherSideHasCarRef.current
+        ? paintLayer(otherCornersCanvasRef, false, setOtherCornersDataUrl, () => {})
+        : paintCorners(otherCornersCanvasRef, farSide, setOtherCornersDataUrl)
+      if (!live) {
+        const next = {
+          front: logoElementsRef.current.front?.src ?? null,
+          back: logoElementsRef.current.back?.src ?? null,
+        }
+        setPaintedLogos((prev) => (prev.front === next.front && prev.back === next.back ? prev : next))
+      }
+      liveComposite.publish({ composite: canvas, corners, otherCorners, textOnly })
     }
     compositeRenderRef.current = paint
     const bgPromise = deps.selectedBackgroundSrc ? loadImageElement(deps.selectedBackgroundSrc) : Promise.resolve(null)
@@ -393,12 +328,11 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       setMobileCompositePreviewSrc('')
       setPaintedCarUrl(null)
       setCompositeDataUrl(null)
-      setArtworkOnlyDataUrl(null)
       setTextOnlyDataUrl(null)
       setCornersOnlyDataUrl(null)
-      setFrontCornerDataUrl(null)
+      setOtherCornersDataUrl(null)
     }
-  }, [deps.transparentCarUrlForPreset, setCompositeDataUrl, setArtworkOnlyDataUrl, setTextOnlyDataUrl, setCornersOnlyDataUrl, setFrontCornerDataUrl])
+  }, [deps.transparentCarUrlForPreset, setCompositeDataUrl, setTextOnlyDataUrl, setCornersOnlyDataUrl, setOtherCornersDataUrl])
 
   // Mobile dock visibility
   useEffect(() => {
@@ -415,104 +349,15 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     return () => { window.removeEventListener('scroll', syncMobileDockVisibility); window.removeEventListener('resize', syncMobileDockVisibility) }
   }, [deps.showResults])
 
-  // Pointer helpers
-  function getCompositePointerPixel(e: React.PointerEvent) {
-    const stage = compositeStageRef.current
-    const canvas = compositeCanvasRef.current
-    if (!stage || !canvas) return null
-    const rect = stage.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return null
-    return {
-      x: (e.clientX - rect.left) * (canvas.width / rect.width),
-      y: (e.clientY - rect.top) * (canvas.height / rect.height),
-    }
-  }
-
-  function handleCompositePointerDown(e: React.PointerEvent) {
-    if (!deps.transparentCarUrlForPreset) return
-    const stage = compositeStageRef.current
-    const canvas = compositeCanvasRef.current
-    if (!stage) return
-    if (deps.selectedTextLayerId && canvas) {
-      const activeLayer = (deps.textLayersRef.current ?? []).find((l) => l.id === deps.selectedTextLayerId)
-      const pointer = getCompositePointerPixel(e)
-      if (activeLayer && pointer) {
-        const ctx = canvas.getContext('2d', { alpha: true })
-        if (ctx) {
-          const bounds = getTextLayerBounds(ctx, canvas.width, activeLayer, getPrintZoneCornerOptions())
-          if (bounds) {
-            const pad = Math.max(10, canvas.width * 0.015)
-            const inBounds =
-              pointer.x >= bounds.left - pad && pointer.x <= bounds.left + bounds.width + pad &&
-              pointer.y >= bounds.top - pad && pointer.y <= bounds.top + bounds.height + pad
-            if (inBounds) {
-              const drag = textDragRef.current
-              const anchorPosition = activeLayer.printZoneCorner
-                ? getPrintZoneCornerTextPosition(canvas.width, canvas.height, activeLayer.printZoneCorner, getPrintZoneCornerOptions())
-                : null
-              drag.active = true; drag.pointerId = e.pointerId; drag.layerId = activeLayer.id
-              drag.startPointerX = pointer.x; drag.startPointerY = pointer.y
-              drag.startSize = Math.max(1, canvas.width)
-              drag.startHeight = Math.max(1, canvas.height)
-              drag.startXPct = anchorPosition?.xPct ?? activeLayer.xPct
-              drag.startYPct = anchorPosition?.yPct ?? activeLayer.yPct
-              stage.setPointerCapture?.(e.pointerId)
-              return
-            }
-          }
-        }
-      }
-    }
-    const drag = carDragRef.current
-    drag.active = true; drag.pointerId = e.pointerId
-    drag.startX = e.clientX; drag.startY = e.clientY
-    drag.startOffsetX = deps.carAdjustXPct; drag.startOffsetY = deps.carAdjustYPct
-    stage.setPointerCapture?.(e.pointerId)
-  }
-
-  function handleCompositePointerMove(e: React.PointerEvent) {
-    const tDrag = textDragRef.current
-    if (tDrag.active && tDrag.pointerId === e.pointerId) {
-      const pointer = getCompositePointerPixel(e)
-      if (!pointer || !tDrag.layerId) return
-      deps.updateTextLayer(tDrag.layerId, {
-        printZoneCorner: null,
-        xPct: tDrag.startXPct + (pointer.x - tDrag.startPointerX) / tDrag.startSize,
-        yPct: tDrag.startYPct + (pointer.y - tDrag.startPointerY) / tDrag.startHeight,
-      })
-      return
-    }
-    const drag = carDragRef.current
-    if (!drag.active || drag.pointerId !== e.pointerId) return
-    const stage = compositeStageRef.current
-    if (!stage) return
-    const size = Math.max(1, stage.clientWidth)
-    deps.setCarAdjustXPct(clampAdjust(drag.startOffsetX + (e.clientX - drag.startX) / size))
-    deps.setCarAdjustYPct(clampAdjust(drag.startOffsetY + (e.clientY - drag.startY) / size))
-  }
-
-  function handleCompositePointerUp(e: React.PointerEvent) {
-    const tDrag = textDragRef.current
-    if (tDrag.active && tDrag.pointerId === e.pointerId) {
-      tDrag.active = false; tDrag.pointerId = null; tDrag.layerId = null
-      compositeStageRef.current?.releasePointerCapture?.(e.pointerId)
-      return
-    }
-    const drag = carDragRef.current
-    if (!drag.active || drag.pointerId !== e.pointerId) return
-    drag.active = false; drag.pointerId = null
-    compositeStageRef.current?.releasePointerCapture?.(e.pointerId)
-  }
-
   function beginTextDragAt(xPct: number, yPct: number) {
     const canvas = compositeCanvasRef.current
     const layerId = deps.selectedTextLayerId
     if (!canvas || !layerId) return null
-    const layer = (deps.textLayersRef.current ?? []).find((l) => l.id === layerId)
+    const layer = SIDES.flatMap((side) => sidesRef.current[side].texts).find((l) => l.id === layerId)
     if (!layer || layer.printZoneCorner) return null
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) return null
-    const bounds = getTextLayerBounds(ctx, canvas.width, layer, getPrintZoneCornerOptions())
+    const bounds = getFreeTextBounds(ctx, canvas.width, layer)
     if (!bounds) return null
     const x = xPct * canvas.width
     const y = yPct * canvas.height
@@ -551,41 +396,32 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       compositionZoom: compositionZoomRef.current,
       bgScale: bgScaleRef.current,
     })
-    const normalize = (r: { x: number; y: number; w: number; h: number }): Rect => ({
-      x: r.x / width,
-      y: r.y / height,
-      w: r.w / width,
-      h: r.h / height,
+    const normalize = (r: { x: number; y: number; w: number; h: number }, size = { width, height }): Rect => ({
+      x: r.x / size.width,
+      y: r.y / size.height,
+      w: r.w / size.width,
+      h: r.h / size.height,
     })
-    const cornerOptions = {
-      ...getPrintZoneCornerOptions(),
-      placement: CENTERED_PLACEMENT,
-    }
-    const texts: CompositeGestureGeometry['texts'] = []
-    for (const layer of deps.textLayersRef.current ?? []) {
-      ctx.save()
-      const bounds = getTextLayerBounds(ctx, width, layer, cornerOptions)
-      ctx.restore()
-      if (!bounds) continue
-      texts.push({
-        id: layer.id,
-        corner: !!layer.printZoneCorner,
-        rect: normalize({ x: bounds.left, y: bounds.top, w: bounds.width, h: bounds.height }),
-      })
-    }
-    const logoElement = printZoneCornerImageElementRef.current
-    const logoRect = logoElement
-      ? getPrintZoneCornerImageRect(ctx, logoElement, printZoneCornerImageRef.current, {
-          ...getPrintZoneCornerOptions(getCornerImageSide()),
-          placement: CENTERED_PLACEMENT,
+    const measureSide = (side: ArtworkSide) => {
+      const items = getCornerItems(side, width, height)
+      const layout = layoutCornerItems(ctx, width, items)
+      const texts = layout.texts.map(({ layer, box }) => ({ id: layer.id, corner: true, rect: normalize(box, items.size) }))
+      for (const layer of sidesRef.current[side].texts) {
+        const bounds = getFreeTextBounds(ctx, width, layer)
+        if (!bounds) continue
+        texts.push({
+          id: layer.id,
+          corner: false,
+          rect: normalize({ x: bounds.left, y: bounds.top, w: bounds.width, h: bounds.height }),
         })
-      : null
+      }
+      return { texts, logo: layout.logo ? normalize(layout.logo, items.size) : null }
+    }
     return {
       heightRatio: height / width,
       car: normalize(layout.car),
       background: layout.hasBackground ? normalize(layout.bg) : null,
-      texts,
-      logo: logoRect ? normalize({ x: logoRect.x, y: logoRect.y, w: logoRect.width, h: logoRect.height }) : null,
+      sides: { front: measureSide('front'), back: measureSide('back') },
     }
   }
 

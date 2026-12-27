@@ -24,6 +24,7 @@ import {
   type GestureTarget,
   type MockupGestureController,
 } from '@/components/shop/customizer/gestures'
+import { SMALL_TEXT_SIZE_PCT, hasLogo, type DesignSides } from '@/components/shop/customizer/sideContent'
 import { useCustomizer, type ArtworkSide } from '@/components/shop/customizer/CustomizerContext'
 import type { CompositeGestureGeometry } from '@/hooks/useCompositeCanvas'
 
@@ -36,8 +37,8 @@ interface MockupGestureDeps {
   enabled: boolean
   getGeometry: () => CompositeGestureGeometry | null
   artworkSide: ArtworkSide
-  textSide: ArtworkSide
-  logoSide: ArtworkSide
+  viewSide: ArtworkSide
+  sides: DesignSides
   carAdjustYPct: number
   setCarAdjustXPct: (v: number) => void
   setCarAdjustYPct: (v: number) => void
@@ -50,13 +51,11 @@ interface MockupGestureDeps {
   mockupPlacement: MockupPlacement
   setMockupPlacement: (p: MockupPlacement) => void
   defaultArtworkYPct: number
-  textLayers: TextLayer[]
   updateTextLayer: (id: string, patch: Partial<TextLayer>) => void
   selectedTextLayerId: string | null
   setSelectedTextLayerId: (id: string | null) => void
   defaultTextYPct: number
-  printZoneCornerImage: PrintZoneCornerImage
-  updatePrintZoneCornerImage: (patch: Partial<PrintZoneCornerImage>) => void
+  updateLogo: (patch: Partial<PrintZoneCornerImage>) => void
 }
 
 function truncateLabel(text: string, max = 12) {
@@ -68,8 +67,13 @@ function editableTextLayers(layers: TextLayer[]) {
   return layers.filter((layer) => layer.visible && layer.text.trim())
 }
 
-function hasLogo(image: PrintZoneCornerImage) {
-  return image.enabled && !!image.src
+function viewedLogo(deps: MockupGestureDeps) {
+  return deps.sides[deps.viewSide].logo
+}
+
+function findTextLayer(deps: MockupGestureDeps, id: string) {
+  const layerId = layerIdFromTargetId(id)
+  return layerId ? deps.sides[deps.viewSide].texts.find((l) => l.id === layerId) ?? null : null
 }
 
 function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget[] {
@@ -95,22 +99,21 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
       canScale: false,
     })
   }
-  if (side === deps.textSide) {
-    const layers = editableTextLayers(deps.textLayers)
-    layers.forEach((layer, index) => {
-      const label = layers.length > 1 ? truncateLabel(layer.text) : 'Text'
-      targets.push({
-        id: textTargetId(layer.id),
-        kind: 'text',
-        label,
-        ariaLabel: layers.length > 1 ? `Text ${index + 1}: ${layer.text.trim()}` : `Text: ${layer.text.trim()}`,
-        canDrag: !layer.printZoneCorner,
-        canScale: true,
-      })
+  const layers = editableTextLayers(deps.sides[side].texts)
+  layers.forEach((layer, index) => {
+    const label = layers.length > 1 ? truncateLabel(layer.text) : 'Text'
+    targets.push({
+      id: textTargetId(layer.id),
+      kind: 'text',
+      label,
+      ariaLabel: layers.length > 1 ? `Text ${index + 1}: ${layer.text.trim()}` : `Text: ${layer.text.trim()}`,
+      canDrag: !layer.printZoneCorner,
+      canScale: true,
     })
-  }
-  if (side === deps.logoSide && hasLogo(deps.printZoneCornerImage)) {
-    const isBadge = !!cornerBadge(deps.printZoneCornerImage.presetId)
+  })
+  const { logo } = deps.sides[side]
+  if (hasLogo(logo)) {
+    const isBadge = !!cornerBadge(logo.presetId)
     targets.push({
       id: LOGO_TARGET_ID,
       kind: 'logo',
@@ -126,12 +129,13 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
 function buildShapes(deps: MockupGestureDeps, side: ArtworkSide): GestureShape[] {
   const geometry = deps.getGeometry()
   if (!geometry) return []
+  const { logo, texts: textShapes } = geometry.sides[side]
   const ids = new Set(buildTargets(deps, side).map((t) => t.id))
   const shapes: GestureShape[] = []
-  if (ids.has(LOGO_TARGET_ID) && geometry.logo) {
-    shapes.push({ id: LOGO_TARGET_ID, rect: geometry.logo, frame: 'corners' })
+  if (ids.has(LOGO_TARGET_ID) && logo) {
+    shapes.push({ id: LOGO_TARGET_ID, rect: logo, frame: 'corners' })
   }
-  const texts = [...geometry.texts].reverse()
+  const texts = [...textShapes].reverse()
   for (const text of texts.filter((t) => t.corner)) {
     const id = textTargetId(text.id)
     if (ids.has(id)) shapes.push({ id, rect: text.rect, frame: 'corners' })
@@ -179,25 +183,24 @@ function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession
     }
   }
   if (id === LOGO_TARGET_ID) {
-    const { sizePct: startSize, corner: startCorner } = start.printZoneCornerImage
+    const { sizePct: startSize, corner: startCorner } = viewedLogo(start)
     return {
       drag: (delta) => {
         const corner = allowedImageCorner(
           cornerAfterDrag(startCorner, delta.zoneX, delta.zone),
-          start.printZoneCornerImage.presetId,
+          viewedLogo(start).presetId,
         )
-        if (corner !== deps().printZoneCornerImage.corner) start.updatePrintZoneCornerImage({ corner })
+        if (corner !== viewedLogo(deps()).corner) start.updateLogo({ corner })
       },
       scale: (factor) =>
-        start.updatePrintZoneCornerImage({
+        start.updateLogo({
           sizePct: scaleWithin(startSize, factor, LOGO_SIZE_RANGE.min, LOGO_SIZE_RANGE.max),
         }),
     }
   }
-  const layerId = layerIdFromTargetId(id)
-  const layer = layerId ? start.textLayers.find((l) => l.id === layerId) : null
+  const layer = findTextLayer(start, id)
   if (!layer) return null
-  const rect = start.getGeometry()?.texts.find((t) => t.id === layer.id)?.rect
+  const rect = start.getGeometry()?.sides[start.viewSide].texts.find((t) => t.id === layer.id)?.rect
   const travel = Math.max(0.05, 1 - (rect?.h ?? 0))
   return {
     drag: (delta) => {
@@ -228,17 +231,16 @@ function resetTarget(deps: MockupGestureDeps, id: string) {
   }
   if (id === LOGO_TARGET_ID) {
     const defaults = createPrintZoneCornerImage()
-    deps.updatePrintZoneCornerImage({
+    deps.updateLogo({
       corner: defaults.corner,
-      sizePct: cornerBadge(deps.printZoneCornerImage.presetId)?.sizePct ?? defaults.sizePct,
+      sizePct: cornerBadge(viewedLogo(deps).presetId)?.sizePct ?? defaults.sizePct,
     })
     return
   }
-  const layerId = layerIdFromTargetId(id)
-  const layer = layerId ? deps.textLayers.find((l) => l.id === layerId) : null
+  const layer = findTextLayer(deps, id)
   if (!layer) return
   deps.updateTextLayer(layer.id, layer.printZoneCorner
-    ? { fontSizePct: DEFAULT_TEXT_FONT_SIZE_PCT }
+    ? { fontSizePct: SMALL_TEXT_SIZE_PCT }
     : { fontSizePct: DEFAULT_TEXT_FONT_SIZE_PCT, yPct: deps.defaultTextYPct })
 }
 
@@ -247,11 +249,11 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
   const depsRef = useRef(deps)
   depsRef.current = deps
 
-  const targetsKey = [deps.artworkSide, deps.textSide, deps.logoSide]
+  const targetsKey = (['front', 'back'] as const)
     .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.canDrag}`))
     .join('|')
 
-  const { corner: logoCorner, presetId: logoPresetId } = deps.printZoneCornerImage
+  const { corner: logoCorner, presetId: logoPresetId } = viewedLogo(deps)
   const logoIsBadge = !!cornerBadge(logoPresetId)
 
   const controller = useMemo<MockupGestureController>(() => {
@@ -267,10 +269,10 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
       },
       logoCorner,
       logoCorners: logoIsBadge ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS,
-      moveLogo: (corner) => depsRef.current.updatePrintZoneCornerImage({ corner }),
+      moveLogo: (corner) => depsRef.current.updateLogo({ corner }),
       resizeLogo: (step) => {
-        const current = depsRef.current.printZoneCornerImage.sizePct
-        depsRef.current.updatePrintZoneCornerImage({
+        const current = viewedLogo(depsRef.current).sizePct
+        depsRef.current.updateLogo({
           sizePct: offsetWithin(current, step, LOGO_SIZE_RANGE.min, LOGO_SIZE_RANGE.max),
         })
       },

@@ -23,6 +23,7 @@ export const DEFAULT_TEXT_FONT_SIZE_PCT = 0.08
 export function createTextLayer(id: string, defaultFontFamily = 'Arial'): TextLayer {
   return {
     id,
+    side: null,
     text: '',
     xPct: 0.5,
     yPct: 0.2,
@@ -55,6 +56,7 @@ export function normalizeTextLayer(layer: any, fallbackId: string): TextLayer {
     ...next,
     ...layerRest,
     id: typeof layer.id === 'string' ? layer.id : fallbackId,
+    side: layer.side === 'front' || layer.side === 'back' ? layer.side : null,
     text: typeof layer.text === 'string'
       ? (layer.text === 'Add text' ? '' : layer.text)
       : next.text,
@@ -79,6 +81,10 @@ export function normalizeTextLayer(layer: any, fallbackId: string): TextLayer {
     printZonePreviousYPct:
       typeof layer.printZonePreviousYPct === 'number'
         ? clampTextPct(layer.printZonePreviousYPct)
+        : undefined,
+    printZonePreviousFontSizePct:
+      typeof layer.printZonePreviousFontSizePct === 'number'
+        ? clampTextFontSizePct(layer.printZonePreviousFontSizePct)
         : undefined,
   }
 }
@@ -186,12 +192,21 @@ interface PrintZoneCornerAnchorOptions {
   sizeTitle?: string | null
 }
 
-function getPrintZoneCornerAnchor(
+export interface CornerAnchor {
+  x: number
+  y: number
+  horizontal: 'left' | 'right'
+  vertical: 'top' | 'bottom'
+  printZoneWidth: number
+  printZoneHeight: number
+}
+
+export function getPrintZoneCornerAnchor(
   canvasWidth: number,
   canvasHeight: number,
   corner: PrintZoneCorner | null,
   options?: PrintZoneCornerAnchorOptions,
-) {
+): CornerAnchor | null {
   if (!corner) return null
   if (!options) return null
   const { mockupBaseNaturalWidth, mockupBaseNaturalHeight } = options
@@ -234,24 +249,37 @@ export function getPrintZoneCornerTextPosition(
   }
 }
 
-function drawTextLayer(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  layer: TextLayer,
-  printZoneCornerOptions?: PrintZoneCornerAnchorOptions,
-) {
-  if (!layer?.visible) return
-  const text = (layer.text || '').trim()
-  if (!text) return
+export function getCornerCanvasSize(width: number, height: number, options: PrintZoneCornerAnchorOptions) {
+  const { mockupBaseNaturalWidth, mockupBaseNaturalHeight } = options
+  if (!mockupBaseNaturalWidth || !mockupBaseNaturalHeight) return { width, height }
+  const zone = getMockupPrintZoneRect(
+    letterboxRect(mockupBaseNaturalWidth, mockupBaseNaturalHeight, 1),
+    getMockupPrintZone(options.productType, options.side, options.sizeTitle),
+  )
+  const zoneAspect = zone.w / zone.h
+  const cornerWidth = Math.round(Math.max(width, height * zoneAspect))
+  return { width: cornerWidth, height: Math.round(cornerWidth / zoneAspect) }
+}
+
+function visibleText(layer: TextLayer) {
+  return layer?.visible ? (layer.text || '').trim() : ''
+}
+
+interface TextPosition {
+  x: number
+  y: number
+  align: 'left' | 'center' | 'right'
+  baseline: 'top' | 'middle' | 'bottom' | 'alphabetic'
+}
+
+const UNDERLINE_OFFSET = { top: 0.92, middle: 0.4, bottom: -0.08, alphabetic: 0.12 }
+
+function paintText(ctx: CanvasRenderingContext2D, size: number, layer: TextLayer, position: TextPosition) {
+  const text = visibleText(layer)
+  const { x, y, align, baseline } = position
   const px = applyTextLayerFont(ctx, size, layer)
-  const height = getTextLayerHeight(ctx, text, px)
-  const anchor = layer.printZoneCorner
-    ? getPrintZoneCornerAnchor(ctx.canvas.width, ctx.canvas.height, layer.printZoneCorner, printZoneCornerOptions)
-    : null
-  const x = anchor ? anchor.x : clampTextPct(layer.xPct) * size
-  const y = anchor ? anchor.y : getTextLayerCenterY(ctx, layer, height)
-  ctx.textAlign = anchor ? anchor.horizontal : 'center'
-  ctx.textBaseline = anchor ? anchor.vertical : 'middle'
+  ctx.textAlign = align
+  ctx.textBaseline = baseline
   ctx.fillStyle = layer.color || '#ffffff'
   ctx.shadowColor = 'transparent'
   ctx.shadowBlur = 0
@@ -266,98 +294,146 @@ function drawTextLayer(
   }
   ctx.fillText(text, x, y)
   if (layer.underline) {
-    const metrics = ctx.measureText(text)
-    const textW = metrics.width
-    const lineY = anchor
-      ? anchor.vertical === 'top' ? y + px * 0.92 : y - px * 0.08
-      : y + px * 0.4
-    const left = anchor
-      ? anchor.horizontal === 'left' ? x : x - textW
-      : x - textW / 2
-    const right = anchor
-      ? anchor.horizontal === 'left' ? x + textW : x
-      : x + textW / 2
+    const width = ctx.measureText(text).width
+    const lineY = y + px * UNDERLINE_OFFSET[baseline]
+    const left = align === 'left' ? x : align === 'right' ? x - width : x - width / 2
     ctx.strokeStyle = layer.color || '#ffffff'
     ctx.lineWidth = Math.max(1, Math.round(px * 0.05))
     ctx.lineCap = 'round'
     ctx.beginPath()
     ctx.moveTo(left, lineY)
-    ctx.lineTo(right, lineY)
+    ctx.lineTo(left + width, lineY)
     ctx.stroke()
   }
 }
 
-export function getTextLayerBounds(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  layer: TextLayer,
-  printZoneCornerOptions?: PrintZoneCornerAnchorOptions,
-) {
-  if (!layer?.visible) return null
-  const text = (layer.text || '').trim()
-  if (!text) return null
+export function drawFreeText(ctx: CanvasRenderingContext2D, size: number, layer: TextLayer) {
+  const text = visibleText(layer)
+  if (!text || layer.printZoneCorner) return
+  ctx.save()
   const px = applyTextLayerFont(ctx, size, layer)
-  const metrics = ctx.measureText(text)
-  const width = Math.max(metrics.width, px * 0.5)
-  const height = getTextLayerHeight(ctx, text, px)
-  const anchor = layer.printZoneCorner
-    ? getPrintZoneCornerAnchor(ctx.canvas.width, ctx.canvas.height, layer.printZoneCorner, printZoneCornerOptions)
-    : null
-  const x = anchor ? anchor.x : clampTextPct(layer.xPct) * size
-  const y = anchor ? anchor.y : getTextLayerCenterY(ctx, layer, height)
-  const left = anchor
-    ? anchor.horizontal === 'left' ? x : x - width
-    : x - width / 2
-  const top = anchor
-    ? anchor.vertical === 'top' ? y : y - height
-    : y - height / 2
-  return { left, top, width, height }
+  paintText(ctx, size, layer, {
+    x: clampTextPct(layer.xPct) * ctx.canvas.width,
+    y: getTextLayerCenterY(ctx, layer, getTextLayerHeight(ctx, text, px)),
+    align: 'center',
+    baseline: 'middle',
+  })
+  ctx.restore()
 }
 
-export function getPrintZoneCornerImageRect(
-  ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
-  cornerImage: PrintZoneCornerImage,
-  printZoneCornerOptions?: PrintZoneCornerAnchorOptions,
-) {
-  if (!cornerImage.enabled || !cornerImage.src) return null
-  const anchor = getPrintZoneCornerAnchor(
-    ctx.canvas.width,
-    ctx.canvas.height,
-    cornerImage.corner,
-    printZoneCornerOptions,
-  )
-  if (!anchor) return null
-  const naturalW = image.naturalWidth || image.width
-  const naturalH = image.naturalHeight || image.height
-  if (naturalW <= 0 || naturalH <= 0) return null
-  const sizePct = clampCornerImageSizePct(cornerImage.sizePct)
-  const maxW = anchor.printZoneWidth * sizePct
-  const maxH = anchor.printZoneHeight * sizePct
-  let width = maxW
-  let height = width * (naturalH / naturalW)
-  if (height > maxH) {
-    height = maxH
-    width = height * (naturalW / naturalH)
-  }
+export function getFreeTextBounds(ctx: CanvasRenderingContext2D, size: number, layer: TextLayer) {
+  const text = visibleText(layer)
+  if (!text || layer.printZoneCorner) return null
+  const px = applyTextLayerFont(ctx, size, layer)
+  const width = Math.max(ctx.measureText(text).width, px * 0.5)
+  const height = getTextLayerHeight(ctx, text, px)
   return {
-    x: anchor.horizontal === 'left' ? anchor.x : anchor.x - width,
-    y: anchor.vertical === 'top' ? anchor.y : anchor.y - height,
+    left: clampTextPct(layer.xPct) * ctx.canvas.width - width / 2,
+    top: getTextLayerCenterY(ctx, layer, height) - height / 2,
     width,
     height,
   }
 }
 
-function drawPrintZoneCornerImage(
+interface CornerBox {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface CornerLayout {
+  logo: CornerBox | null
+  texts: Array<{ layer: TextLayer; box: CornerBox; position: TextPosition }>
+}
+
+interface CornerItems {
+  layers: TextLayer[]
+  logo: PrintZoneCornerImage | null | undefined
+  logoElement: HTMLImageElement | null | undefined
+  anchorFor: (corner: PrintZoneCorner) => CornerAnchor | null
+}
+
+const PRINT_ZONE_CORNERS: PrintZoneCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+const STACK_GAP = 0.5
+
+function cornerLogoSize(image: HTMLImageElement, sizePct: number, anchor: CornerAnchor) {
+  const naturalW = image.naturalWidth || image.width
+  const naturalH = image.naturalHeight || image.height
+  if (naturalW <= 0 || naturalH <= 0) return null
+  const pct = clampCornerImageSizePct(sizePct)
+  const scale = Math.min((anchor.printZoneWidth * pct) / naturalW, (anchor.printZoneHeight * pct) / naturalH)
+  return { w: naturalW * scale, h: naturalH * scale }
+}
+
+export function layoutCornerItems(
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement | null | undefined,
-  cornerImage: PrintZoneCornerImage | null | undefined,
-  printZoneCornerOptions?: PrintZoneCornerAnchorOptions,
-) {
-  if (!image || !cornerImage) return
-  const rect = getPrintZoneCornerImageRect(ctx, image, cornerImage, printZoneCornerOptions)
-  if (!rect) return
-  ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height)
+  size: number,
+  { layers, logo, logoElement, anchorFor }: CornerItems,
+): CornerLayout {
+  const layout: CornerLayout = { logo: null, texts: [] }
+  for (const corner of PRINT_ZONE_CORNERS) {
+    const texts = layers.filter((layer) => layer.printZoneCorner === corner && visibleText(layer))
+    const showsLogo = !!logo?.enabled && !!logo.src && !!logoElement && logo.corner === corner
+    if (texts.length === 0 && !showsLogo) continue
+    const anchor = anchorFor(corner)
+    if (!anchor) continue
+    const { horizontal, vertical } = anchor
+    const logoSize = showsLogo ? cornerLogoSize(logoElement!, logo!.sizePct, anchor) : null
+
+    const lines = texts.map((layer) => {
+      ctx.save()
+      ctx.textBaseline = 'alphabetic'
+      const px = applyTextLayerFont(ctx, size, layer)
+      const metrics = ctx.measureText(visibleText(layer))
+      const ascent = metrics.actualBoundingBoxAscent || px * 0.75
+      const height = getTextLayerHeight(ctx, visibleText(layer), px)
+      ctx.restore()
+      return { layer, px, ascent, w: Math.max(metrics.width, px * 0.5), h: height }
+    })
+    const blockW = Math.max(logoSize?.w ?? 0, ...lines.map((line) => line.w))
+    const gapBefore = (index: number) => (index > 0 || logoSize ? lines[index].px * STACK_GAP : 0)
+    const blockH = lines.reduce((sum, line, index) => sum + gapBefore(index) + line.h, logoSize?.h ?? 0)
+    const blockX = horizontal === 'left' ? anchor.x : anchor.x - blockW
+    const xFor = (w: number) => {
+      if (logoSize) return blockX + (blockW - w) / 2
+      return horizontal === 'left' ? blockX : blockX + blockW - w
+    }
+
+    let y = vertical === 'top' ? anchor.y : anchor.y - blockH
+    if (logoSize) {
+      layout.logo = { x: xFor(logoSize.w), y, ...logoSize }
+      y += logoSize.h
+    }
+    if (!logoSize && lines.length === 1) {
+      const [line] = lines
+      layout.texts.push({
+        layer: line.layer,
+        box: { x: xFor(line.w), y, w: line.w, h: line.h },
+        position: { x: anchor.x, y: anchor.y, align: horizontal, baseline: vertical },
+      })
+      continue
+    }
+    lines.forEach((line, index) => {
+      y += gapBefore(index)
+      const x = xFor(line.w)
+      layout.texts.push({
+        layer: line.layer,
+        box: { x, y, w: line.w, h: line.h },
+        position: { x: x + line.w / 2, y: y + line.ascent, align: 'center', baseline: 'alphabetic' },
+      })
+      y += line.h
+    })
+  }
+  return layout
+}
+
+export function drawCornerItems(ctx: CanvasRenderingContext2D, size: number, items: CornerItems) {
+  const { logo, texts } = layoutCornerItems(ctx, size, items)
+  ctx.save()
+  if (logo) ctx.drawImage(items.logoElement!, logo.x, logo.y, logo.w, logo.h)
+  for (const { layer, position } of texts) paintText(ctx, size, layer, position)
+  ctx.restore()
 }
 
 export function getLayerId() {
@@ -582,17 +658,6 @@ interface CompositeOpts {
   textLayers?: TextLayer[]
   compositionZoom?: number
   bgScale?: number
-  omitArtwork?: boolean
-  omitText?: boolean
-  omitFreeText?: boolean
-  omitCornerItems?: boolean
-  productType?: string
-  mockupPlacement?: Placement
-  printZoneSide?: 'front' | 'back'
-  mockupBaseNaturalWidth?: number | null
-  mockupBaseNaturalHeight?: number | null
-  printZoneCornerImage?: PrintZoneCornerImage
-  printZoneCornerImageElement?: HTMLImageElement | null
 }
 
 export function clampBgScale(v: number) {
@@ -700,17 +765,6 @@ export function drawCompositeContent(
     textLayers: layers = [],
     compositionZoom = 1,
     bgScale: bgScaleVal = 1,
-    omitArtwork = false,
-    omitText = false,
-    omitFreeText = false,
-    omitCornerItems = false,
-    productType,
-    mockupPlacement,
-    printZoneSide = 'front',
-    mockupBaseNaturalWidth,
-    mockupBaseNaturalHeight,
-    printZoneCornerImage,
-    printZoneCornerImageElement,
   } = opts
   const layout = getCompositeLayout(size, bgImg, carImg, {
     cropBackgroundToArtwork,
@@ -725,47 +779,21 @@ export function drawCompositeContent(
   const { x: bgX, y: bgY, w: bgW, h: bgH } = layout.bg
   const { x: carX, y: carY, w: carW, h: carH } = layout.car
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-  if (!omitArtwork) {
-    if (!omitBackground) {
-      if (bgBounds) {
-        ctx.drawImage(bgImg!, bgBounds.minX, bgBounds.minY, bgBounds.w, bgBounds.h, bgX, bgY, bgW, bgH)
-      } else {
-        ctx.drawImage(bgImg!, bgX, bgY, bgW, bgH)
-      }
-      if (!keepBackgroundDarks) stripOutsideCircleDarkCorners(ctx, size)
-    }
-    if (carDrawSource) {
-      const { minX, minY, sw, sh } = carDrawSource
-      ctx.drawImage(carImg, minX, minY, sw, sh, carX, carY, carW, carH)
+  if (!omitBackground) {
+    if (bgBounds) {
+      ctx.drawImage(bgImg!, bgBounds.minX, bgBounds.minY, bgBounds.w, bgBounds.h, bgX, bgY, bgW, bgH)
     } else {
-      ctx.drawImage(carImg, carX, carY, carW, carH)
+      ctx.drawImage(bgImg!, bgX, bgY, bgW, bgH)
     }
+    if (!keepBackgroundDarks) stripOutsideCircleDarkCorners(ctx, size)
   }
-
-  if (!omitText) {
-    const printZoneCornerOptions = mockupPlacement
-      ? {
-          productType,
-          side: printZoneSide,
-          placement: mockupPlacement,
-          mockupBaseNaturalWidth,
-          mockupBaseNaturalHeight,
-        }
-      : undefined
-    for (const layer of layers) {
-      const isCornerLayer = !!layer.printZoneCorner
-      if (isCornerLayer && omitCornerItems) continue
-      if (!isCornerLayer && omitFreeText) continue
-      ctx.save()
-      drawTextLayer(ctx, size, layer, printZoneCornerOptions)
-      ctx.restore()
-    }
-    if (!omitCornerItems) {
-      ctx.save()
-      drawPrintZoneCornerImage(ctx, printZoneCornerImageElement, printZoneCornerImage, printZoneCornerOptions)
-      ctx.restore()
-    }
+  if (carDrawSource) {
+    const { minX, minY, sw, sh } = carDrawSource
+    ctx.drawImage(carImg, minX, minY, sw, sh, carX, carY, carW, carH)
+  } else {
+    ctx.drawImage(carImg, carX, carY, carW, carH)
   }
+  for (const layer of layers) drawFreeText(ctx, size, layer)
 }
 
 export function readFileAsDataUrl(file: File, onDone: (result: string) => void) {

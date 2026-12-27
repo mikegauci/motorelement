@@ -48,14 +48,18 @@ export function useTextLayers(availableFontOptions: FontOption[], defaults: Text
     [textLayers, selectedTextLayerId]
   )
 
-  function addTextLayer() {
+  function addTextLayer({ side = null, start }: { side?: TextLayer['side']; start?: Partial<TextLayer> } = {}) {
     const id = getLayerId()
-    const sourceLayer = selectedTextLayer ?? textLayersRef.current[textLayersRef.current.length - 1]
+    const siblings = textLayersRef.current.filter((l) => side === null || l.side === side)
+    const sourceLayer = siblings.find((l) => l.id === selectedTextLayerId) ?? siblings[siblings.length - 1]
     const layer = createTextLayer(id, availableFontOptions[0]?.value || 'Arial')
     layer.color = defaultsRef.current.color
     layer.shadow = defaultsRef.current.shadow
     layer.yPct = defaultsRef.current.yPct
+    layer.side = side
+    if (!sourceLayer) Object.assign(layer, start)
     if (sourceLayer) {
+      if (side) layer.printZoneCorner = sourceLayer.printZoneCorner
       layer.fontSizePct = sourceLayer.fontSizePct
       layer.yPct = clampTextPct(sourceLayer.yPct + 0.1)
     }
@@ -93,8 +97,9 @@ export function useTextLayers(availableFontOptions: FontOption[], defaults: Text
     setTextLayers((prev) => {
       const index = prev.findIndex((l) => l.id === layerId)
       if (index < 0) return prev
-      const target = index + direction
-      if (target < 0 || target >= prev.length) return prev
+      let target = index + direction
+      while (prev[target] && prev[target].side !== prev[index].side) target += direction
+      if (!prev[target]) return prev
       const next = [...prev]
       const [moved] = next.splice(index, 1)
       next.splice(target, 0, moved)

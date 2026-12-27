@@ -16,16 +16,14 @@ interface CustomizerContextValue {
   setArtworkUrl: (url: string | null) => void
   compositeDataUrl: string | null
   setCompositeDataUrl: (url: string | null) => void
-  artworkOnlyDataUrl: string | null
-  setArtworkOnlyDataUrl: (url: string | null) => void
   textOnlyDataUrl: string | null
   setTextOnlyDataUrl: (url: string | null) => void
   cornersOnlyDataUrl: string | null
   setCornersOnlyDataUrl: (url: string | null) => void
-  frontCornerDataUrl: string | null
-  setFrontCornerDataUrl: (url: string | null) => void
-  frontCornerDetached: boolean
-  setFrontCornerDetached: (detached: boolean) => void
+  otherCornersDataUrl: string | null
+  setOtherCornersDataUrl: (url: string | null) => void
+  logosReady: boolean
+  setLogosReady: (ready: boolean) => void
   mockupPlacement: MockupPlacement
   setMockupPlacement: (p: MockupPlacement) => void
   generationStatus: 'idle' | 'running' | 'done' | 'error'
@@ -130,11 +128,10 @@ export function CustomizerProvider({
 }) {
   const [artworkUrl, setArtworkUrl] = useState<string | null>(null)
   const [compositeDataUrl, setCompositeDataUrl] = useState<string | null>(null)
-  const [artworkOnlyDataUrl, setArtworkOnlyDataUrl] = useState<string | null>(null)
   const [textOnlyDataUrl, setTextOnlyDataUrl] = useState<string | null>(null)
   const [cornersOnlyDataUrl, setCornersOnlyDataUrl] = useState<string | null>(null)
-  const [frontCornerDataUrl, setFrontCornerDataUrl] = useState<string | null>(null)
-  const [frontCornerDetached, setFrontCornerDetached] = useState(false)
+  const [otherCornersDataUrl, setOtherCornersDataUrl] = useState<string | null>(null)
+  const [logosReady, setLogosReady] = useState(true)
   const [productType, setProductType] = useState('t-shirt')
   const [mockupPlacement, setMockupPlacementRaw] = useState<MockupPlacement>({
     xPct: 0.5,
@@ -214,16 +211,14 @@ export function CustomizerProvider({
         setArtworkUrl,
         compositeDataUrl,
         setCompositeDataUrl,
-        artworkOnlyDataUrl,
-        setArtworkOnlyDataUrl,
         textOnlyDataUrl,
         setTextOnlyDataUrl,
         cornersOnlyDataUrl,
         setCornersOnlyDataUrl,
-        frontCornerDataUrl,
-        setFrontCornerDataUrl,
-        frontCornerDetached,
-        setFrontCornerDetached,
+        otherCornersDataUrl,
+        setOtherCornersDataUrl,
+        logosReady,
+        setLogosReady,
         mockupPlacement,
         setMockupPlacement,
         generationStatus,

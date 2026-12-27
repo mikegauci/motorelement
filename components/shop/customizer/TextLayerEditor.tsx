@@ -34,6 +34,9 @@ interface TextLayerEditorProps {
   onNudgeTextFontSize: (layerId: string, delta: number) => void
   getPrintZoneCornerPosition: (corner: PrintZoneCorner) => { xPct: number; yPct: number } | null
   cornerLogo?: CornerLogoControls
+  takenCorner?: PrintZoneCorner | null
+  logoCorner?: PrintZoneCorner | null
+  onSnapToLogo?: (layerId: string) => void
   designerMode?: boolean
 }
 
@@ -50,6 +53,9 @@ export default function TextLayerEditor({
   onNudgeTextFontSize,
   getPrintZoneCornerPosition,
   cornerLogo,
+  takenCorner = null,
+  logoCorner = null,
+  onSnapToLogo,
   setSelectedTextLayerId,
   designerMode = false,
 }: TextLayerEditorProps) {
@@ -65,6 +71,9 @@ export default function TextLayerEditor({
     if (selectedTextLayer.text !== 'Add text') return
     onUpdateTextLayer(selectedTextLayer.id, { text: '' })
   }, [selectedTextLayer, onUpdateTextLayer])
+
+  const cornerOptions = CORNER_OPTIONS.filter((corner) => corner.value !== takenCorner)
+  const underLogo = !!logoCorner && selectedTextLayer?.printZoneCorner === logoCorner
 
   function showTextSide() {
     setMockupViewSide(
@@ -89,12 +98,14 @@ export default function TextLayerEditor({
         printZoneCorner: null,
         xPct: layer.printZonePreviousXPct ?? 0.5,
         yPct: layer.printZonePreviousYPct ?? 0.2,
+        fontSizePct: layer.printZonePreviousFontSizePct ?? layer.fontSizePct,
+        printZonePreviousFontSizePct: undefined,
         printZonePreviousXPct: undefined,
         printZonePreviousYPct: undefined,
       })
       return
     }
-    const corner = layer.printZoneCorner ?? 'top-right'
+    const corner = takenCorner === 'top-right' ? 'top-left' : 'top-right'
     const position = getPrintZoneCornerPosition(corner)
     onUpdateTextLayer(layer.id, {
       printZoneCorner: corner,
@@ -245,7 +256,7 @@ export default function TextLayerEditor({
   return (
     <div
       className={designerMode ? styles.textOverlayBlock : undefined}
-      onPointerDown={showTextSide}
+      onPointerDown={designerMode ? showTextSide : undefined}
     >
       {!showCornerImageStandalone && textLayers.length === 0 ? (
         <p className={styles.textOverlayEmpty}>No text layers yet.</p>
@@ -434,6 +445,22 @@ export default function TextLayerEditor({
               )}
             </>
           )}
+          {logoCorner && onSnapToLogo && (
+            <div className={styles.setupBlock}>
+              {underLogo ? (
+                <p className={styles.hint}>Sits under your logo. Pick another corner to move it on its own.</p>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.btn}
+                  onClick={() => onSnapToLogo(selectedTextLayer.id)}
+                  disabled={backgroundControlsLocked}
+                >
+                  Under the logo
+                </button>
+              )}
+            </div>
+          )}
           <div className={styles.setupBlock}>
             <button
               type="button"
@@ -452,7 +479,7 @@ export default function TextLayerEditor({
             </button>
             {selectedTextLayer.printZoneCorner && (
               <div className={styles.printZoneCornerGrid}>
-                {CORNER_OPTIONS.map((corner) => (
+                {cornerOptions.map((corner) => (
                   <button
                     key={corner.value}
                     type="button"
