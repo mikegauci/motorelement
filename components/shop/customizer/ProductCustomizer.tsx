@@ -108,7 +108,7 @@ export default function ProductCustomizer() {
     setOppositeSideHasContent,
     illustrationMode,
     setIllustrationMode,
-    setCustomerPhotoDataUrl,
+    setCustomerPhotoDataUrl, setLargeCarPhotoDataUrl,
     setCustomerNotes: setContextCustomerNotes,
     setDesignerBackgroundUrl,
     setDesignerRequestedText,
@@ -284,6 +284,11 @@ export default function ProductCustomizer() {
   useEffect(() => {
     setCustomerPhotoDataUrl(carImageDataUrl)
   }, [carImageDataUrl, setCustomerPhotoDataUrl])
+
+  const largeCarPhoto = twoCar && second.firstOnChest && !second.sameAsFirst ? second.photo : carImageDataUrl
+  useEffect(() => {
+    setLargeCarPhotoDataUrl(largeCarPhoto)
+  }, [largeCarPhoto, setLargeCarPhotoDataUrl])
 
   useEffect(() => {
     if (!isFrontOnlyProduct(productType)) return

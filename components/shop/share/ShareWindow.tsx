@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Download, Link2, Loader2, Share, X } from "lucide-react";
+import { Check, Download, Link2, Loader2, Share, X } from "lucide-react";
 import { REFERRAL_CREDIT, REFERRAL_MINIMUM, REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 import { formatDownloadArtworkPrice } from "@/lib/shop/downloadArtwork";
+import { SOCIAL_HANDLE } from "@/lib/shop/siteInfo";
 import { findOwnLink, forgetOwnLink, saveOwnLink, type OwnLink } from "@/lib/sharedDesigns/ownLinks";
 import {
   isSharedTheme,
@@ -19,10 +20,12 @@ import {
 } from "@/lib/sharedDesigns/path";
 import { trackSharedDesign } from "@/lib/sharedDesigns/track";
 import { fingerprint, reducedArtwork } from "./artworkFile";
+import { useFramedPhoto } from "./photoFile";
 import { RemoveOwnLink } from "./RemoveOwnLink";
 
 const PICTURE_NAME = "motor-element-artwork.jpg";
 const SHARE_TITLE = "My car, drawn by Motor Element";
+const CAPTION = `Artwork done by 👉 ${SOCIAL_HANDLE}`;
 
 const actionClass =
   "flex min-h-[52px] w-full items-center justify-center gap-2.5 px-2 font-sub font-bold uppercase tracking-widest text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50";
@@ -31,6 +34,8 @@ const plainClass = `${actionClass} border border-border bg-carbon text-sm hover:
 
 const subscribe = () => () => undefined;
 const canUseShareSheet = () => typeof navigator.share === "function";
+const canSharePictures = () =>
+  canUseShareSheet() && !!navigator.canShare?.({ files: [new File([""], PICTURE_NAME, { type: "image/jpeg" })] });
 const savesThroughShareSheet = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 type NewDesign = { productSlug: string; artwork: string };
@@ -149,10 +154,12 @@ function prepareOnce(design: Design) {
 
 export function ShareWindow({
   design,
+  photo = null,
   download,
   onClose,
 }: {
   design: Design;
+  photo?: string | null;
   download?: { added: boolean; onAdd: () => void };
   onClose: () => void;
 }) {
@@ -161,9 +168,15 @@ export function ShareWindow({
   const [message, setMessage] = useState<string | null>(null);
   const [coloring, setColoring] = useState<SharedTheme | null>(null);
   const [addedHere, setAddedHere] = useState(false);
+  const [withPhoto, setWithPhoto] = useState(false);
+  const [captionCopied, setCaptionCopied] = useState(false);
   const canShare = useSyncExternalStore(subscribe, canUseShareSheet, () => false);
+  const sharesPictures = useSyncExternalStore(subscribe, canSharePictures, () => false);
   const ready = state.status === "ready" ? state : null;
   const usable = ready && !coloring ? ready : null;
+  const both = withPhoto && !!photo;
+  const framed = useFramedPhoto(both ? photo : null, ready && SHARE_BACKGROUNDS[ready.picture.theme ?? "dark"].color);
+  const picturesUsable = both && !framed.picture ? null : usable;
   const id = designId(design);
   const latestDesign = useRef(design);
   const removable = !!ready?.link.key || ("access" in design && design.access.via === "account");
@@ -208,13 +221,25 @@ export function ShareWindow({
   const pictureUrl = ready?.pictureUrl;
   useEffect(() => () => void (pictureUrl && URL.revokeObjectURL(pictureUrl)), [pictureUrl]);
 
-  async function share({ link, url }: Ready) {
+  const pictures = (current: Ready) => [
+    { file: current.picture.file, url: current.pictureUrl },
+    ...(both && framed.picture ? [framed.picture] : []),
+  ];
+
+  async function share(current: Ready) {
+    const { link, url } = current;
     setMessage(null);
     try {
-      await navigator.share({ title: SHARE_TITLE, url });
+      await navigator.share(
+        sharesPictures ? { files: pictures(current).map(({ file }) => file) } : { title: SHARE_TITLE, url }
+      );
       trackSharedDesign(link.token, "share");
     } catch (error) {
-      if ((error as Error).name !== "AbortError") setMessage("Couldn't open sharing. Copy the link instead.");
+      if ((error as Error).name !== "AbortError") {
+        setMessage(
+          sharesPictures ? "Couldn't open sharing. Save and post it yourself instead." : "Couldn't open sharing. Copy the link instead."
+        );
+      }
     }
   }
 
@@ -225,6 +250,16 @@ export function ShareWindow({
       trackSharedDesign(link.token, "share");
     } catch {
       setMessage(`Couldn't copy. Here is your link: ${url}`);
+    }
+  }
+
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(CAPTION);
+      setCaptionCopied(true);
+      setMessage("Caption copied. Paste it into your post.");
+    } catch {
+      setMessage(`Couldn't copy. Here is the caption: ${CAPTION}`);
     }
   }
 
@@ -244,16 +279,21 @@ export function ShareWindow({
     }
   }
 
-  async function save({ picture: { file }, pictureUrl: href }: Ready) {
-    if (savesThroughShareSheet() && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file] }).catch(() => undefined);
+  async function save(current: Ready) {
+    const saving = pictures(current);
+    const files = saving.map(({ file }) => file);
+    if (savesThroughShareSheet() && navigator.canShare?.({ files })) {
+      await navigator.share({ files }).catch(() => undefined);
       return;
     }
-    const anchor = document.createElement("a");
-    anchor.href = href;
-    anchor.download = PICTURE_NAME;
-    anchor.click();
-    setMessage("Picture saved");
+    for (const { file, url } of saving) {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    setMessage(saving.length > 1 ? "Pictures saved" : "Picture saved");
   }
 
   return (
@@ -288,29 +328,70 @@ export function ShareWindow({
           </div>
         ) : (
           <>
-            <div className="mx-auto relative mt-4 flex aspect-[4/5] h-[min(340px,40dvh)] items-center justify-center bg-carbon">
-              {state.status === "loading" && (
-                <p role="status" className="flex flex-col items-center gap-3 text-sm text-muted">
-                  <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
-                  Making your picture…
-                </p>
-              )}
-              {state.status === "failed" && (
-                <div role="alert" className="px-5 text-center text-sm">
-                  <p>{state.error}</p>
-                  <button type="button" onClick={retry} className="mt-3 underline underline-offset-4">
-                    Try again
+            {photo && (
+              <div role="group" aria-label="What to share" className="mt-4 grid grid-cols-2 border border-border">
+                {[false, true].map((option) => (
+                  <button
+                    key={String(option)}
+                    type="button"
+                    aria-pressed={both === option}
+                    onClick={() => {
+                      setWithPhoto(option);
+                      setMessage(null);
+                    }}
+                    className={`min-h-11 px-1 font-sub text-[13px] font-bold uppercase tracking-widest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      both === option ? "bg-white text-obsidian" : "text-muted hover:text-white"
+                    }`}
+                  >
+                    {option ? "Before and after" : "Artwork only"}
                   </button>
-                </div>
-              )}
-              {ready && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={ready.pictureUrl} alt="Your artwork, ready to share" className="h-full w-full object-contain" />
-              )}
-              {coloring && (
-                <div role="status" className="absolute inset-0 flex items-center justify-center bg-void/60">
-                  <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
-                  <span className="sr-only">Changing the color…</span>
+                ))}
+              </div>
+            )}
+            <div className={both ? "mt-3 grid grid-cols-2 gap-2" : "mt-3"}>
+              <div
+                className={`relative mx-auto flex aspect-[4/5] items-center justify-center bg-carbon ${
+                  both ? "w-full" : "h-[min(300px,36dvh)]"
+                }`}
+              >
+                {state.status === "loading" && (
+                  <p role="status" className="flex flex-col items-center gap-3 text-sm text-muted">
+                    <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
+                    Making your picture…
+                  </p>
+                )}
+                {state.status === "failed" && (
+                  <div role="alert" className="px-5 text-center text-sm">
+                    <p>{state.error}</p>
+                    <button type="button" onClick={retry} className="mt-3 underline underline-offset-4">
+                      Try again
+                    </button>
+                  </div>
+                )}
+                {ready && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={ready.pictureUrl} alt="Your artwork, ready to share" className="h-full w-full object-contain" />
+                )}
+                {coloring && (
+                  <div role="status" className="absolute inset-0 flex items-center justify-center bg-void/60">
+                    <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
+                    <span className="sr-only">Changing the color…</span>
+                  </div>
+                )}
+              </div>
+
+              {both && (
+                <div className="flex aspect-[4/5] w-full items-center justify-center bg-carbon">
+                  {framed.picture ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={framed.picture.url} alt="Your photo, ready to share" className="h-full w-full object-contain" />
+                  ) : framed.failed ? (
+                    <p role="alert" className="px-4 text-center text-sm">
+                      We couldn&apos;t use this photo. You can still share your artwork.
+                    </p>
+                  ) : (
+                    <Loader2 className="motion-safe:animate-spin text-muted" size={24} aria-label="Preparing your photo" />
+                  )}
                 </div>
               )}
             </div>
@@ -342,9 +423,14 @@ export function ShareWindow({
             </div>
 
             {canShare && (
-              <button type="button" disabled={!usable} onClick={() => usable && share(usable)} className={`${mainClass} mt-4`}>
+              <button
+                type="button"
+                disabled={!picturesUsable}
+                onClick={() => picturesUsable && share(picturesUsable)}
+                className={`${mainClass} mt-4`}
+              >
                 <Share size={18} aria-hidden />
-                Share
+                {!sharesPictures ? "Share" : both ? "Share both pictures" : "Share picture"}
               </button>
             )}
             <div className={`grid grid-cols-2 gap-3 ${canShare ? "mt-3" : "mt-4"}`}>
@@ -357,9 +443,29 @@ export function ShareWindow({
                 <Link2 size={18} aria-hidden />
                 Copy link
               </button>
-              <button type="button" disabled={!usable} onClick={() => usable && save(usable)} className={plainClass}>
+              <button
+                type="button"
+                disabled={!picturesUsable}
+                onClick={() => picturesUsable && save(picturesUsable)}
+                className={plainClass}
+              >
                 <Download size={18} aria-hidden />
-                Save picture
+                {both ? "Save both" : "Save picture"}
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 border border-border border-l-2 border-l-ignition px-4 py-3">
+              <p className="text-sm">
+                Tag <strong>{SOCIAL_HANDLE}</strong>
+                <span className="mt-0.5 block text-[13px] text-neutral-400">We feature our favorites.</span>
+              </p>
+              <button
+                type="button"
+                onClick={copyCaption}
+                className="flex min-h-11 shrink-0 items-center gap-1.5 border border-border px-3 font-sub text-xs font-bold uppercase tracking-widest hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              >
+                {captionCopied && <Check size={14} aria-hidden />}
+                {captionCopied ? "Copied" : "Copy caption"}
               </button>
             </div>
 
@@ -367,17 +473,15 @@ export function ShareWindow({
               {message}
             </p>
             <p className="mt-3 text-[13px] leading-normal text-neutral-400">
-              Anyone with the link can see your artwork.{" "}
               {ready && !removable && (
                 <>
-                  To remove it,{" "}
+                  To remove your link,{" "}
                   <Link href="/account" className="underline underline-offset-4 hover:text-white">
                     sign in to your account
                   </Link>
                   .
                 </>
               )}
-              {(!ready || removable) && "You can remove it here at any time. "}
               {ready && removable && (
                 <RemoveOwnLink
                   link={ready.link}

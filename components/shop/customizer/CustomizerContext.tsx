@@ -57,6 +57,8 @@ interface CustomizerContextValue {
   setIllustrationMode: (mode: IllustrationMode) => void
   customerPhotoDataUrl: string | null
   setCustomerPhotoDataUrl: (url: string | null) => void
+  largeCarPhotoDataUrl: string | null
+  setLargeCarPhotoDataUrl: (url: string | null) => void
   customerNotes: string
   setCustomerNotes: (notes: string) => void
   designerBackgroundUrl: string | null
@@ -147,6 +149,7 @@ export function CustomizerProvider({
   const [oppositeSideHasContent, setOppositeSideHasContent] = useState(false)
   const [illustrationMode, setIllustrationMode] = useState<IllustrationMode>(null)
   const [customerPhotoDataUrl, setCustomerPhotoDataUrl] = useState<string | null>(null)
+  const [largeCarPhotoDataUrl, setLargeCarPhotoDataUrl] = useState<string | null>(null)
   const [customerNotes, setCustomerNotes] = useState('')
   const [designerBackgroundUrl, setDesignerBackgroundUrl] = useState<string | null>(null)
   const [designerRequestedText, setDesignerRequestedText] = useState('')
@@ -253,6 +256,8 @@ export function CustomizerProvider({
         setIllustrationMode,
         customerPhotoDataUrl,
         setCustomerPhotoDataUrl,
+        largeCarPhotoDataUrl,
+        setLargeCarPhotoDataUrl,
         customerNotes,
         setCustomerNotes,
         designerBackgroundUrl,
