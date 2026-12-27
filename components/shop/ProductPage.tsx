@@ -133,7 +133,7 @@ export default function ProductPage({
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
     customersCornerOptIn, carGenerating, carGenerationId,
     setDownloadArtworkEnabled, setCustomersCornerOptIn,
-    twoCar, secondCarStatus, chestLayer,
+    twoCar, secondCarStatus, chestLayer, largeCarPhotoDataUrl,
   } = useCustomizer();
   const data = options;
   const isStudio = !!renderActions;
@@ -948,6 +948,7 @@ export default function ProductPage({
                     <ShareArtwork
                       productSlug={product.slug}
                       artwork={printSourceFor(currentPrintSources())}
+                      photo={largeCarPhotoDataUrl}
                       downloadAdded={downloadArtworkEnabled}
                       onAddDownload={() => setDownloadArtworkEnabled(true)}
                     />

@@ -7,6 +7,8 @@ export const SOCIAL_LINKS = {
   tiktok: "https://www.tiktok.com/@motorelement",
 } as const;
 
+export const SOCIAL_HANDLE = "@motorelement";
+
 export const SHIPPING_COUNTRIES = [
   { code: "US", name: "United States" },
   { code: "CA", name: "Canada" },

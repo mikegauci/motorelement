@@ -7,11 +7,13 @@ import { ShareWindow } from "./ShareWindow";
 export function ShareArtwork({
   productSlug,
   artwork,
+  photo,
   downloadAdded,
   onAddDownload,
 }: {
   productSlug: string;
   artwork: string | null;
+  photo: string | null;
   downloadAdded: boolean;
   onAddDownload: () => void;
 }) {
@@ -42,6 +44,7 @@ export function ShareArtwork({
       {open && (
         <ShareWindow
           design={{ productSlug, artwork }}
+          photo={photo}
           download={{ added: downloadAdded, onAdd: onAddDownload }}
           onClose={() => setOpen(false)}
         />
