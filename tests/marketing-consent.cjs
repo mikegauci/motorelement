@@ -28,6 +28,7 @@ const load = require("jiti")(__filename, {
     "@": path.resolve(__dirname, ".."),
   },
 });
+const { artworkUrl } = load("../lib/downloads/artwork");
 const { getStripe } = load("../lib/stripe/client");
 const { processDueMarketingEmails, scheduleCheckoutRecovery } = load("../lib/marketing/queue");
 const { suppressMarketing } = load("../lib/marketing/suppression");
@@ -209,4 +210,17 @@ test("win-backs continue beyond a full page without consent", async () => {
     from generate_series(1,200) i`);
   await processDueMarketingEmails();
   assert.equal(mailTo(email).length, 1);
+});
+
+test("the abandoned checkout email shows the product photo when an item has no preview, never the print file", async () => {
+  const email = person("no-preview");
+  const orderId = await abandoned(email, false);
+  const print = artworkUrl(`prints/2026-12-20/${randomUUID()}.png`);
+  await sql(`update public.order_items set front_artwork_url='${print}' where order_id='${orderId}';
+    update public.products set thumbnail_url='/images/catalog/tee.webp' where id='${TEE}'`);
+  await makeDue(email);
+  await processDueMarketingEmails();
+  const [{ html }] = mailTo(email);
+  assert.ok(html.includes('src="https://shop.example/images/catalog/tee.webp"'));
+  assert.doesNotMatch(html, /prints(\/|%2F)|api\/artwork/);
 });

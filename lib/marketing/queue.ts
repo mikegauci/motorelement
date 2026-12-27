@@ -4,6 +4,7 @@ import { getOrderById } from '@/lib/supabase/queries/orders'
 import { getStorefrontProductsByIds } from '@/lib/supabase/queries/products'
 import { sanitizeBriefImageUrl } from '@/lib/email/safeImageUrl'
 import { siteUrl } from '@/lib/email/layout'
+import { emailImageUrl, orderItemImage } from '@/lib/orders/itemImage'
 import { brandTeeLabel, BRAND_TEE_NAME } from '@/lib/shop/upsells'
 import { getStripe } from '@/lib/stripe/client'
 import { createRecoveryCode, RECOVERY_PERCENT_OFF } from '@/lib/stripe/recoveryCode'
@@ -324,11 +325,7 @@ async function checkoutRecoveryEmail(row: MarketingRow, code: MarketingCode | nu
         size: item.size,
         color: item.color,
         quantity: item.quantity,
-        thumbnailUrl:
-          sanitizeBriefImageUrl(item.customization?.thumbnailUrl) ??
-          sanitizeBriefImageUrl(item.frontArtworkUrl) ??
-          sanitizeBriefImageUrl(item.backArtworkUrl) ??
-          null,
+        thumbnailUrl: emailImageUrl(orderItemImage(item, products)),
       })),
       recoveryUrl: row.recovery_url,
       code,
@@ -430,7 +427,7 @@ async function reviewRequestEmail(row: MarketingRow) {
     email: renderReviewRequestEmail({
       firstName: loaded.firstName || null,
       productName: reviewProductLabel(loaded.productNames),
-      thumbnailUrl: loaded.thumbnailUrl,
+      thumbnailUrl: emailImageUrl(loaded.thumbnailUrl),
       reviewUrl: reviewPageUrl(loaded.order.id),
       shareUrl: await shareUrlFor(loaded.order),
       rewardPercentOff: REVIEW_REWARD_PERCENT_OFF,
@@ -457,7 +454,7 @@ async function winBackEmail(row: MarketingRow, code: MarketingCode | null) {
     email: renderWinBackEmail({
       firstName: loaded.firstName || null,
       productName: reviewProductLabel(loaded.productNames),
-      thumbnailUrl: loaded.thumbnailUrl,
+      thumbnailUrl: emailImageUrl(loaded.thumbnailUrl),
       code,
       unsubscribeUrl: unsubscribePageUrl(row.email),
     }),

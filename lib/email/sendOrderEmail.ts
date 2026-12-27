@@ -1,6 +1,5 @@
 import { getResend, reportEmailFailure } from './resend'
 import { emailFrom, emailReplyTo, siteUrl } from './layout'
-import { sanitizeBriefImageUrl } from './safeImageUrl'
 import { sendAdminAlert } from './sendAdminAlert'
 import {
   renderOrderEmail,
@@ -11,6 +10,7 @@ import { requireServiceClient } from '@/lib/supabase/storage'
 import { addOrderEvent, getOrderById } from '@/lib/supabase/queries/orders'
 import { getStorefrontProductsByIds } from '@/lib/supabase/queries/products'
 import { brandTeeLabel, BRAND_TEE_NAME } from '@/lib/shop/upsells'
+import { emailImageUrl, orderItemImage } from '@/lib/orders/itemImage'
 import { orderItemDownloadLinks } from '@/lib/shop/downloadArtwork'
 import type { Order } from '@/types/order'
 
@@ -126,11 +126,7 @@ async function buildOrderEmailData(
       color: item.color,
       quantity: item.quantity,
       lineTotal: item.lineTotal,
-      thumbnailUrl:
-        sanitizeBriefImageUrl(item.customization?.thumbnailUrl) ??
-        sanitizeBriefImageUrl(item.frontArtworkUrl) ??
-        sanitizeBriefImageUrl(item.backArtworkUrl) ??
-        null,
+      thumbnailUrl: emailImageUrl(orderItemImage(item, products)),
       designer: item.illustrationMode === 'designer',
       designerPriority: item.designerPriority,
       downloads: orderItemDownloadLinks(item, order.stripeSessionId, siteUrl()),

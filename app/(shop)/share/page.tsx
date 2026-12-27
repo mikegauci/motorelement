@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ShareOrderItem } from "@/components/shop/share/ShareOrderItem";
 import { Button } from "@/components/ui/Button";
-import { sanitizeBriefImageUrl } from "@/lib/email/safeImageUrl";
 import { verifyShareToken } from "@/lib/marketing/orderLinks";
+import { orderItemPreview } from "@/lib/orders/itemImage";
 import { shareableItemIds } from "@/lib/sharedDesigns/orderDesigns";
 import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 import { getOrderById } from "@/lib/supabase/queries/orders";
@@ -56,7 +56,7 @@ export default async function SharePage({ searchParams }: { searchParams: Promis
       </p>
       <ul className="mt-8 space-y-4">
         {items.map((item) => {
-          const thumbnail = sanitizeBriefImageUrl(item.customization?.thumbnailUrl);
+          const thumbnail = orderItemPreview(item);
           const name = products?.find(({ id }) => id === item.productId)?.name ?? "Your design";
           return (
             <li key={item.id} className="flex items-center gap-4 border border-border bg-obsidian p-4">

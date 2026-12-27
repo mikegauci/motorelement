@@ -1,7 +1,8 @@
-import { sanitizeBriefImageUrl } from '@/lib/email/safeImageUrl'
+import { orderItemImage } from '@/lib/orders/itemImage'
 import { orderItemDownloadLinks, PAID_ORDER_STATUSES } from '@/lib/shop/downloadArtwork'
 import { getStorefrontProductsByIds } from '@/lib/supabase/queries/products'
 import type { Order, OrderStatus } from '@/types/order'
+import type { Product } from '@/types/product'
 import { shippingLabel } from '@/lib/shop/shipping'
 
 export type CustomerOrderItemView = {
@@ -96,7 +97,7 @@ function trackingFor(order: Order): CustomerOrderTracking[] {
   ]
 }
 
-function toView(order: Order, names: Map<string, string>): CustomerOrderView {
+function toView(order: Order, products: Product[]): CustomerOrderView {
   const isPaid = PAID_ORDER_STATUSES.includes(order.status)
   const copy = STATUS_COPY[order.status] ?? { label: order.status, message: '' }
   return {
@@ -109,7 +110,7 @@ function toView(order: Order, names: Map<string, string>): CustomerOrderView {
     deliveredAt: order.deliveredAt,
     items: (order.items ?? []).map((item) => ({
       id: item.id,
-      name: names.get(item.productId) ?? 'Item',
+      name: products.find(({ id }) => id === item.productId)?.name ?? 'Item',
       details: [
         item.color,
         `Size ${item.size}`,
@@ -119,11 +120,7 @@ function toView(order: Order, names: Map<string, string>): CustomerOrderView {
         .join(' · '),
       quantity: item.quantity,
       lineTotal: item.lineTotal,
-      imageUrl:
-        sanitizeBriefImageUrl(item.customization?.thumbnailUrl) ??
-        sanitizeBriefImageUrl(item.frontArtworkUrl) ??
-        sanitizeBriefImageUrl(item.backArtworkUrl) ??
-        null,
+      imageUrl: orderItemImage(item, products),
       downloads: isPaid ? orderItemDownloadLinks(item, order.stripeSessionId) : [],
     })),
     shipping:
@@ -142,6 +139,5 @@ function toView(order: Order, names: Map<string, string>): CustomerOrderView {
 export async function toCustomerOrderViews(orders: Order[]): Promise<CustomerOrderView[]> {
   const ids = Array.from(new Set(orders.flatMap((order) => (order.items ?? []).map((item) => item.productId))))
   const { data } = await getStorefrontProductsByIds(ids)
-  const names = new Map((data ?? []).map((product) => [product.id, product.name]))
-  return orders.map((order) => toView(order, names))
+  return orders.map((order) => toView(order, data ?? []))
 }
