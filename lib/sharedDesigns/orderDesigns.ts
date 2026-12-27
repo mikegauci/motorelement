@@ -27,7 +27,7 @@ function mainArtwork(item: OrderItem) {
 function candidates(order: Order): Candidate[] {
   if (!PAID_ORDER_STATUSES.includes(order.status) || order.offerParentId) return [];
   return (order.items ?? [])
-    .filter((item) => item.customization?.lineKind !== "brand")
+    .filter((item) => item.customization?.lineKind !== "brand" && !item.customization?.listing)
     .filter((item) => item.illustrationMode !== "designer" || item.artworkApprovedAt)
     .flatMap((item) => {
       const file = storedDownloadObject(mainArtwork(item) ?? undefined);

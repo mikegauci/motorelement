@@ -1,3 +1,5 @@
+import type { ProductType } from "@/types/product";
+
 export type OrderStatus =
   | "pending"
   | "paid"
@@ -15,6 +17,13 @@ export type OrderChannel = "web" | "etsy" | "manual";
 export type OrderShippingMethod = "standard" | "express";
 
 export type IllustrationMode = "ai" | "designer";
+
+export interface ListedDesign {
+  id: string;
+  slug: string;
+  name: string;
+  source: { type: ProductType; mainSide: "front" | "back"; front?: string; back?: string };
+}
 
 export interface OrderItemCustomization {
   artworkSide?: "front" | "back";
@@ -43,6 +52,7 @@ export interface OrderItemCustomization {
   dropBackgroundLabel?: string;
   oppositeSide?: "front" | "back";
   oppositeSideFee?: number;
+  listing?: ListedDesign;
 }
 
 export interface OrderItem {

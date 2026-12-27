@@ -4,12 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { PRIMARY_BUILD_HREF } from "@/components/shop/homeCta";
+import { useCart } from "@/hooks/useCart";
 import type { CornerListing } from "@/lib/customersCorner/listings";
-import { isApparel, isLandscapeSize, PAGE_IMAGE_WIDTH, previewPath } from "@/lib/customersCorner/path";
+import { isApparel, isLandscapeSize, listingPath, PAGE_IMAGE_WIDTH, previewPath } from "@/lib/customersCorner/path";
 import type { CornerProductOption } from "@/lib/customersCorner/products";
 import type { PrintSide } from "@/lib/shop/oppositeSide";
 import { formatCents } from "@/lib/shop/upsells";
-import { variantParamKey } from "@/lib/shop/variantParams";
+import { VARIANT_COLOR_PARAM, VARIANT_SIZE_PARAM, variantParamKey } from "@/lib/shop/variantParams";
 
 type Wanted = { color: string | null; size: string | null };
 
@@ -48,6 +49,7 @@ export function ListingOptions({
   products: CornerProductOption[];
   initial: Wanted & { product: string | null };
 }) {
+  const { addItem, openCart } = useCart();
   const first = products.find(({ type }) => type === initial.product) ?? products[0];
   const [type, setType] = useState(first?.type);
   const [picked, setPicked] = useState<Wanted>(() => (first ? choose(first, listing, initial) : { color: null, size: null }));
@@ -87,6 +89,26 @@ export function ListingOptions({
   const variant = product.variants.find(({ color, size }) => color === picked.color && size === picked.size);
   const twoSided = apparel && listing.two_sided;
   const src = previewPath(listing.slug, { type: product.type, color: picked.color, side, size: picked.size }, PAGE_IMAGE_WIDTH);
+
+  const addToCart = () => {
+    if (!variant) return;
+    const query = new URLSearchParams({ product: product.type, [VARIANT_COLOR_PARAM]: variant.color, [VARIANT_SIZE_PARAM]: variant.size });
+    addItem({
+      productId: product.id,
+      name: `${name} ${product.label}`,
+      type: product.type,
+      size: variant.size,
+      color: variant.color,
+      price: variant.price,
+      thumbnailUrl: previewPath(
+        listing.slug,
+        { type: product.type, color: variant.color, side: listing.main_side, size: variant.size },
+        PAGE_IMAGE_WIDTH
+      ),
+      listing: { slug: listing.slug, path: `${listingPath(listing)}?${query}` },
+    });
+    openCart();
+  };
 
   const changeProduct = (next: CornerProductOption) => {
     setType(next.type);
@@ -210,10 +232,11 @@ export function ListingOptions({
 
         <button
           type="button"
-          disabled
+          disabled={!variant}
+          onClick={addToCart}
           className="mt-10 min-h-[52px] w-full bg-ignition px-8 font-sub text-base font-bold uppercase tracking-widest text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Buying opens soon
+          Add to cart
         </button>
         <p className="mt-6 text-sm text-neutral-400">
           Have a car of your own?{" "}

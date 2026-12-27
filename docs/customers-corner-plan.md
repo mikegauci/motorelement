@@ -21,10 +21,18 @@ Product costs and margins are the owner's call and are not part of this plan.
 - Every item costs $3 less than the custom version. A design printed on both sides includes the usual $8 for the second side on t-shirts and hoodies.
 - Google Shopping only gets designs that staff tick.
 
+## Buying a design
+
+- All discount codes and gift cards work, on top of the $3.
+- There are no "Complete the set" offers for listed designs. That can be added later.
+- A listed design lets the buyer add the discounted Motor Element tee.
+- Buyers get the printed product only, never the artwork file.
+
 ## Taking a design down
 
 - A full refund or a cancelled original order takes the listing down. A part refund doesn't.
 - Anonymising a customer deletes their listings.
+- New checkouts stop at once. Someone who finishes an already open payment still gets their item.
 - The page and its pictures stop at once. Pictures already cached can show for up to 5 minutes.
 
 ## Commission
@@ -44,9 +52,9 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 2: Buying a listed design
 
-- [ ] Add a listed design to the cart, with the price worked out on the server.
-- [ ] Checkout, and print files made with the same placement as the previews.
-- [ ] Save the listing on the order item.
+- [x] Add a listed design to the cart, with the price worked out on the server.
+- [x] Checkout, and print files made with the same placement as the previews.
+- [x] Save the listing on the order item.
 
 ## PR 3: Listing fees
 

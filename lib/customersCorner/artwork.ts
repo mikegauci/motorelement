@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import { getBlankMockupImage, getMockupPrintZone } from "@/components/shop/customizer/constants";
 import type { Rect } from "@/components/shop/customizer/placement";
 import { storedDownloadObject } from "@/lib/downloads/privateDownloads";
@@ -11,7 +11,7 @@ import { mainArtworkSide } from "@/lib/sharedDesigns/orderDesigns";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { OrderItem } from "@/types/order";
 import type { ProductType } from "@/types/product";
-import { isApparel, type PreviewOptions } from "./path";
+import { isApparel, type CornerProduct, type PreviewOptions } from "./path";
 import { placeArtwork, printAreaRect } from "./placement";
 
 const PREVIEW_BUCKET = "customers-corner";
@@ -48,7 +48,7 @@ async function contentOf(file: Buffer, width: number, height: number): Promise<R
   return { x, y, w, h };
 }
 
-async function previewOf(source: string): Promise<PreviewFile> {
+export async function openPrintFile(source: string) {
   const object = storedDownloadObject(source);
   if (!object) throw new ListingArtworkError("The print file for this item can't be opened.");
   const { data, error } = await requireServiceClient().storage.from(object.bucket).download(object.path);
@@ -56,19 +56,28 @@ async function previewOf(source: string): Promise<PreviewFile> {
   const file = Buffer.from(await data.arrayBuffer());
   const { width, height } = await sharp(file, { limitInputPixels: MAX_PRINT_PIXELS }).metadata();
   const content = await contentOf(file, width, height);
-  const preview = await sharp(file, { limitInputPixels: MAX_PRINT_PIXELS })
-    .extract({ left: content.x, top: content.y, width: content.w, height: content.h })
+  return {
+    trimmed: sharp(file, { limitInputPixels: MAX_PRINT_PIXELS }).extract({
+      left: content.x,
+      top: content.y,
+      width: content.w,
+      height: content.h,
+    }),
+    fileRatio: width / height,
+    content: { x: content.x / width, y: content.y / height, w: content.w / width, h: content.h / height },
+  };
+}
+
+async function previewOf(source: string): Promise<PreviewFile> {
+  const { trimmed, fileRatio, content } = await openPrintFile(source);
+  const preview = await trimmed
     .resize(PREVIEW_MAX_EDGE, PREVIEW_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
     .webp({ quality: 88 })
     .toBuffer();
   const name = `${randomUUID()}.webp`;
   const upload = await bucket().upload(name, preview, { contentType: "image/webp" });
   if (upload.error) throw new Error(`Listing preview upload: ${upload.error.message}`);
-  return {
-    path: name,
-    fileRatio: width / height,
-    content: { x: content.x / width, y: content.y / height, w: content.w / width, h: content.h / height },
-  };
+  return { path: name, fileRatio, content };
 }
 
 export async function createListingArtwork(item: OrderItem, type: ProductType) {
@@ -125,20 +134,49 @@ function visible(rect: Rect, clip: Rect) {
   return right > left && bottom > top ? { left, top, right, bottom } : null;
 }
 
-export async function renderListingPreview(
-  artwork: ListingArtwork,
-  mainSide: PrintSide,
+export function sourceSide(source: ProductType, mainSide: PrintSide, target: CornerProduct, side: PrintSide): PrintSide | null {
+  if (isApparel(source) && isApparel(target)) return side;
+  return side === "front" ? mainSide : null;
+}
+
+export async function drawArtwork(
+  art: Buffer,
+  place: Rect,
+  area: Rect,
+  canvas: { width: number; height: number },
+  opacity = 1
+): Promise<OverlayOptions | null> {
+  const part = visible(place, area);
+  if (!part) return null;
+  const size = { w: Math.max(1, Math.round(place.w * canvas.width)), h: Math.max(1, Math.round(place.h * canvas.height)) };
+  const crop = {
+    left: Math.min(size.w - 1, Math.round((part.left - place.x) * canvas.width)),
+    top: Math.min(size.h - 1, Math.round((part.top - place.y) * canvas.height)),
+  };
+  const left = Math.round(part.left * canvas.width);
+  const top = Math.round(part.top * canvas.height);
+  const { data: input, info } = await sharp(art, { limitInputPixels: MAX_PRINT_PIXELS })
+    .resize(size.w, size.h, { fit: "fill" })
+    .ensureAlpha()
+    .extract({
+      ...crop,
+      width: Math.min(size.w - crop.left, canvas.width - left, Math.max(1, Math.round((part.right - part.left) * canvas.width))),
+      height: Math.min(size.h - crop.top, canvas.height - top, Math.max(1, Math.round((part.bottom - part.top) * canvas.height))),
+    })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  if (opacity < 1) for (let alpha = 3; alpha < input.length; alpha += 4) input[alpha] = Math.round(input[alpha] * opacity);
+  return { input, raw: { width: info.width, height: info.height, channels: 4 }, left, top };
+}
+
+export async function drawMockup(
+  { art, ...source }: { art: Buffer; type: ProductType; side: PrintSide; fileRatio: number; content: Rect },
   options: PreviewOptions,
   width: number
 ): Promise<Buffer | null> {
   const blank = blankFor(options);
+  if (!blank) return null;
   const target = isApparel(options.type) ? options.side : "front";
-  const source = isApparel(artwork.type) && isApparel(options.type) ? target : target === "front" ? mainSide : null;
-  const file = source && artwork[source];
-  if (!blank || !file) return null;
-  const { data, error } = await bucket().download(file.path);
-  if (error || !data) return null;
-
   const zone = getMockupPrintZone(options.type, target, options.size);
   const onMockup = (rect: Rect): Rect => ({
     x: zone.xPct + rect.x * zone.widthPct,
@@ -146,32 +184,31 @@ export async function renderListingPreview(
     w: rect.w * zone.widthPct,
     h: rect.h * zone.heightPct,
   });
-  const place = onMockup(
-    placeArtwork({ type: artwork.type, side: source, fileRatio: file.fileRatio, content: file.content }, { ...options, side: target })
+  const layer = await drawArtwork(
+    art,
+    onMockup(placeArtwork(source, { ...options, side: target })),
+    onMockup(printAreaRect(options.type, target)),
+    { width, height: width },
+    INK_OPACITY
   );
-  const part = visible(place, onMockup(printAreaRect(options.type, target)));
-  const base = sharp(path.join(process.cwd(), "public", blank)).resize(width, width, { fit: "contain", background: "#ffffff" });
-  if (!part) return base.jpeg({ quality: 86 }).toBuffer();
-
-  const size = { w: Math.max(1, Math.round(place.w * width)), h: Math.max(1, Math.round(place.h * width)) };
-  const crop = {
-    left: Math.min(size.w - 1, Math.round((part.left - place.x) * width)),
-    top: Math.min(size.h - 1, Math.round((part.top - place.y) * width)),
-  };
-  const { data: pixels, info } = await sharp(Buffer.from(await data.arrayBuffer()))
-    .resize(size.w, size.h, { fit: "fill" })
-    .ensureAlpha()
-    .extract({
-      ...crop,
-      width: Math.min(size.w - crop.left, Math.max(1, Math.round((part.right - part.left) * width))),
-      height: Math.min(size.h - crop.top, Math.max(1, Math.round((part.bottom - part.top) * width))),
-    })
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  for (let alpha = 3; alpha < pixels.length; alpha += 4) pixels[alpha] = Math.round(pixels[alpha] * INK_OPACITY);
-  const raw = { width: info.width, height: info.height, channels: 4 as const };
-  return base
-    .composite([{ input: pixels, raw, left: Math.round(part.left * width), top: Math.round(part.top * width) }])
+  return sharp(path.join(process.cwd(), "public", blank))
+    .resize(width, width, { fit: "contain", background: "#ffffff" })
+    .composite(layer ? [layer] : [])
     .jpeg({ quality: 86 })
     .toBuffer();
+}
+
+export async function renderListingPreview(
+  artwork: ListingArtwork,
+  mainSide: PrintSide,
+  options: PreviewOptions,
+  width: number
+): Promise<Buffer | null> {
+  const side = sourceSide(artwork.type, mainSide, options.type, isApparel(options.type) ? options.side : "front");
+  const file = side && artwork[side];
+  if (!file || !blankFor(options)) return null;
+  const { data, error } = await bucket().download(file.path);
+  if (error || !data) return null;
+  const art = Buffer.from(await data.arrayBuffer());
+  return drawMockup({ art, type: artwork.type, side, fileRatio: file.fileRatio, content: file.content }, options, width);
 }

@@ -1,3 +1,4 @@
+import { prepareListedPrints } from "@/lib/customersCorner/prints";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { sendAdminAlert } from "@/lib/email/sendAdminAlert";
 import {
@@ -115,6 +116,7 @@ export async function fulfillOrder(
   }
 
   try {
+    const ready = await prepareListedPrints(items);
     const combined: OrderItem[] = [];
     if (order.hasCombinedShipping) {
       const { data, error } = await requireServiceClient().from("orders").select("id")
@@ -126,7 +128,7 @@ export async function fulfillOrder(
         combined.push(...child.items);
       }
     }
-    const { printifyOrderId, payload, expressRejected } = await submitOrder({...order, items:[...items,...combined]});
+    const { printifyOrderId, payload, expressRejected } = await submitOrder({...order, items:[...ready,...combined]});
 
     if (!printifyOrderId) {
       await addOrderEvent({

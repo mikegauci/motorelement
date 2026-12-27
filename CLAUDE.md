@@ -179,7 +179,7 @@ A button makes a link (`/s/<token>`) and a picture. It is under a finished desig
 
 ### Customer's Corner
 
-A customer's finished design can be listed so other people can buy it on a t-shirt, hoodie, poster or canvas. The code is in `lib/customersCorner/`, with the pages in `components/shop/corner/` and staff pages at `/admin/customers-corner/listings`. The decisions and the four PRs are in [docs/customers-corner-plan.md](docs/customers-corner-plan.md). Buying isn't built yet, so the button is disabled.
+A customer's finished design can be listed so other people can buy it on a t-shirt, hoodie, poster or canvas. The code is in `lib/customersCorner/`, with the pages in `components/shop/corner/` and staff pages at `/admin/customers-corner/listings`. The decisions and the four PRs are in [docs/customers-corner-plan.md](docs/customers-corner-plan.md). Buying works for whoever can see the shop.
 
 - **Off switch**: `customers_corner_settings.enabled`, off by default and changed at `/admin/customers-corner/listings`. While it is off, customers see the older gallery (`CornerGallery`, from `customers_corner_builds`) and only signed-in staff see the shop. The menu link, sitemap, JSON-LD and `llms.txt` follow it. Preview deployments are always staff only. Keep it off until the owner links and commission are live.
 - **Reading**: RLS lets the public read live listings only while the switch is on, and only safe columns. Never grant order ids, customer ids or `artwork`. Pages read with the anon key when the shop is open and the service role only for staff.
@@ -188,6 +188,9 @@ A customer's finished design can be listed so other people can buy it on a t-shi
 - **Pictures**: print files never leave the server. `artwork.ts` keeps a trimmed copy of at most 1200px in the private `customers-corner` bucket, and `/customers-corner/images/<slug>/<file>` draws it on the blank product as a JPEG. Never send the copy itself. Use plain `<img>`, because the Next image cache would outlive a take-down. Pictures are cached for 5 minutes.
 - **Placement** (`placement.ts`): the only place that decides where artwork goes on each product. The print files for listed designs must use it too, so buyers get what the preview showed. A design keeps its sides on t-shirts and hoodies; posters and canvas get the main side.
 - **Price** (`price.ts`): the variant price minus $3, plus the $8 second side fee on two-sided apparel.
+- **Buying** (`buying.ts`): the cart sends only the design's slug, product, color, size and quantity. `priceCheckoutItems` looks the design up, checks that it is live and sets the price. All codes and gift cards work, but there are no set offers, downloads or share links for a bought design, and the buyer can't list it. A cart with a listed design gets no abandoned checkout email, because its link would reopen the checkout after a take-down.
+- **On the order item**: `customization.listing` keeps the listing id, the name and the original print files, so a paid order can still be printed after a take-down or after the owner is anonymised. Never send `listing.source` to the browser. `orderItemName` in `lib/orders/itemName.ts` gives the name to show.
+- **Print files** (`prints.ts`): made in `fulfillOrder` just before Printify, from the original file, never from the 1200px copy. Until then the item has no print file, so it can't be submitted by mistake. A failure stops the order at `fulfillment_failed`, and a retry is safe. The same step saves a picture for the order, because the preview stops after a take-down.
 - **Public details**: first name and an optional Instagram handle. Never the car photo or the surname.
 
 ### Car pages

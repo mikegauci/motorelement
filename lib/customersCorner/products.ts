@@ -14,6 +14,7 @@ interface CornerVariant {
 }
 
 export interface CornerProductOption {
+  id: string;
   type: CornerProduct;
   label: string;
   colors: { name: string; hex: string }[];
@@ -40,6 +41,7 @@ export async function cornerProducts(
       if (variants.length === 0) return null;
       const colors = new Map(variants.map((variant) => [variant.color!, variant.colorHex ?? "#808080"]));
       return {
+        id: product.id,
         type,
         label: CORNER_PRODUCT_LABELS[type],
         colors: Array.from(colors, ([name, hex]) => ({ name, hex })),

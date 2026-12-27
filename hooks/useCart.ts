@@ -41,6 +41,7 @@ export interface CartItem {
   teePosition?: string;
   lineKind?: CartLineKind;
   bundleSourceRef?: string;
+  listing?: { slug: string; path: string };
 }
 
 interface CartContextValue {

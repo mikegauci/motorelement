@@ -10,6 +10,15 @@ function artworkBySide(item: CartItem) {
 }
 
 export function toCheckoutItem(item: CartItem) {
+  if (item.listing) {
+    return {
+      listing: item.listing.slug,
+      productId: item.productId,
+      size: item.size,
+      color: item.color,
+      quantity: item.quantity,
+    };
+  }
   const isDesigner = item.illustrationMode === "designer";
   return {
     productId: item.productId,

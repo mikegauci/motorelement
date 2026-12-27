@@ -43,7 +43,7 @@ export function renderNewOrderAlert(order: Order, productNames: Map<string, stri
     ['Next step', step],
   ]
   const items = (order.items ?? []).map((item) => ({
-    title: [productNames.get(item.productId) ?? 'Custom item', item.size, item.color, `× ${item.quantity}`]
+    title: [item.customization?.listing?.name ?? productNames.get(item.productId) ?? 'Custom item', item.size, item.color, `× ${item.quantity}`]
       .filter(Boolean)
       .join(' · '),
     designer: item.illustrationMode === 'designer',

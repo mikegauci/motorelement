@@ -63,6 +63,9 @@ export function useCartEditActions(enabled: boolean, onNavigate?: () => void) {
           onClick: () => setEditingBrand(expanded ? null : key),
         };
       }
+      if (item.listing) {
+        return { label: `View ${item.name}`, href: item.listing.path, onClick: () => onNavigate?.() };
+      }
       const slug = slugs?.get(item.productId);
       if (!slug) return null;
       const plain = `/product/${slug}`;

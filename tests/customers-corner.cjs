@@ -37,6 +37,14 @@ const { cornerAccess, cornerPromoted } = load("../lib/customersCorner/settings")
 const { cornerProducts } = load("../lib/customersCorner/products");
 const { listedPriceCents } = load("../lib/customersCorner/price");
 const { placeArtwork } = load("../lib/customersCorner/placement");
+const { priceCheckoutItems, CheckoutValidationError } = load("../lib/checkout/pricing");
+const { prepareListedPrints } = load("../lib/customersCorner/prints");
+const { fulfillOrder } = load("../lib/orders/fulfillOrder");
+const { createPendingOrder, getOrderById } = load("../lib/supabase/queries/orders");
+const { offerSource } = load("../lib/offers/rules");
+const { shareableItemIds } = load("../lib/sharedDesigns/orderDesigns");
+const { toCheckoutItem } = load("../lib/checkout/cartItem");
+const { cartItemKey, designRef } = load("../lib/shop/upsells");
 const { sweepListingPreviews } = load("../lib/customersCorner/artwork");
 const { listingDetailsSchema } = load("../lib/customersCorner/details");
 const { carName } = load("../lib/customersCorner/brands");
@@ -132,6 +140,7 @@ async function storage(url, method, init) {
     }
     return Response.json([]);
   }
+  if (method === "POST" && bucket === "sign") return Response.json({ signedURL: `/object/sign/${name}?token=t` });
   if (method === "POST") {
     files.set(`${bucket}/${name}`, Buffer.from(await new Response(init.body).arrayBuffer()));
     await sql(`insert into storage.objects(bucket_id,name) values('${bucket}','${name}')`, "postgres");
@@ -154,10 +163,14 @@ test.before(async () => {
     alter table public.products add column updated_at timestamptz default now();
     create table public.generated_car_images(id uuid primary key default gen_random_uuid(), tags jsonb);
     ${Object.entries(PRODUCTS).map(([type, id]) => `insert into public.products(id,slug,name,type) values('${id}','${type}','${type}','${type}');`).join("")}
-    ${variants.map(([type, size, color, price]) => `insert into public.product_variants(product_id,size,color,color_hex,price,title) values('${PRODUCTS[type]}','${size}','${color}','#000000',${price},'x');`).join("")}`);
+    ${variants.map(([type, size, color, price]) => `insert into public.product_variants(product_id,size,color,color_hex,price,title) values('${PRODUCTS[type]}','${size}','${color}','#000000',${price},'x');`).join("")}
+    update public.product_variants set printify_variant_id=33750 where size='12×18';`);
   db.migrate("20261227190000_customers_corner_listings.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
+    if (url.origin === "https://api.printify.com") {
+      return Response.json({ blueprint_id: 1, print_provider_id: 2, variants: [{ id: 33750, placeholders: [{ position: "front", width: 3600, height: 5400 }] }] });
+    }
     assert.equal(url.origin, DATABASE_URL);
     const method = init.method ?? "GET";
     if (url.pathname.startsWith("/storage/v1/")) return storage(url, method, init);
@@ -461,4 +474,161 @@ test("preview addresses can be read back", () => {
     const address = paths.previewPath("slug-abcde", options, paths.PAGE_IMAGE_WIDTH);
     assert.deepEqual(paths.parsePreviewFile(address.split("/").pop()), options);
   }
+});
+
+const wanted = (slug, type, options = {}) => ({
+  listing: slug, productId: PRODUCTS[type], size: type === "poster" ? "12×18" : "L", color: "Black", quantity: 1, ...options,
+});
+
+async function bought(slug, type, options) {
+  const lines = await priceCheckoutItems([wanted(slug, type, options)]);
+  const { data } = await createPendingOrder({ total: lines[0].order.price, channel: "web", shippingMethod: "standard", amountShipping: 0, items: lines.map((line) => line.order) });
+  await sql(`update public.orders set status='paid', paid_at=now(), customer_email='buyer@example.com', shipping_address='{"name":"Bea Buyer","line1":"2 Road","city":"X","postalCode":"1","country":"US"}' where id='${data.id}'`, "postgres");
+  return (await getOrderById(data.id)).data;
+}
+
+const storedFile = (url) => {
+  const parsed = new URL(url);
+  const name = parsed.searchParams.get("path");
+  return files.get(name ? `private-artwork/${name}` : parsed.pathname.split("/object/public/")[1]);
+};
+
+async function printed(url) {
+  const file = storedFile(url);
+  const { width, height } = await sharp(file).metadata();
+  const { data, info } = await sharp(file).resize(400, null).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const box = { left: 1, top: 1, right: 0, bottom: 0, width, height, color: null };
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4;
+      if (data[i + 3] < 128) continue;
+      box.color = isRed(data[i], data[i + 1], data[i + 2]) ? "red" : "green";
+      box.left = Math.min(box.left, x / info.width);
+      box.right = Math.max(box.right, (x + 1) / info.width);
+      box.top = Math.min(box.top, y / info.height);
+      box.bottom = Math.max(box.bottom, (y + 1) / info.height);
+    }
+  }
+  return box;
+}
+
+test("the server sets the price and ignores what the browser sends", async () => {
+  const { slug, id } = await listed({ back: await printFile(GREEN) });
+  await switchShop(true);
+  const sent = { price: 1, artwork: { front: "https://evil.example/x.png" }, addons: { downloadArtwork: true }, customersCornerOptIn: true, kind: "bundle", bundleSourceRef: "x" };
+  const [tee, poster] = await priceCheckoutItems([wanted(slug, "t-shirt", sent), wanted(slug, "poster", { quantity: 2 })]);
+  assert.deepEqual([tee.order.price, poster.order.price, poster.order.quantity], [4300, 2500, 2]);
+  assert.deepEqual([tee.order.frontArtworkUrl, tee.order.backArtworkUrl, tee.order.downloadArtwork, tee.order.customersCornerOptIn], [null, null, false, false]);
+  assert.deepEqual([tee.order.customization.listing.id, tee.order.customization.listing.name], [id, "1994 Toyota Supra MK4 T-Shirt"]);
+  assert.equal(tee.order.customization.lineKind, undefined);
+});
+
+test("only live designs can be bought, on the listed products, while the buyer can see the shop", async () => {
+  const live = await listed({}, { product_types: ["poster"] });
+  const down = await listed();
+  await listings.takeDownListing(down.id, "staff");
+  const refused = (item) => assert.rejects(priceCheckoutItems([item]), CheckoutValidationError, JSON.stringify(item));
+  await refused(wanted(live.slug, "poster"));
+  signIn();
+  assert.equal((await priceCheckoutItems([wanted(live.slug, "poster")])).length, 1);
+  Object.assign(staff, { user: null, staff: false });
+  await switchShop(true);
+  for (const item of [
+    wanted(live.slug, "t-shirt"), wanted(live.slug, "mug", { size: "L" }), wanted(live.slug, "poster", { size: "99×99" }), wanted(live.slug, "poster", { color: "Pink" }),
+    wanted("no-such-design", "poster"), wanted(null, "poster"), wanted("", "poster"), wanted({ slug: live.slug }, "poster"),
+  ]) await refused(item);
+  await assert.rejects(priceCheckoutItems([wanted(down.slug, "t-shirt")]), /1994 Toyota Supra MK4 design is no longer for sale/);
+  await sql(`update public.orders set status='refunded' where id='${live.orderId}'`, "postgres");
+  await refused(wanted(live.slug, "poster"));
+});
+
+test("a buyer's print file puts the artwork where the preview showed it", async () => {
+  const { slug } = await listed({ back: await printFile(GREEN), customization: { oppositeSide: "front" } });
+  await switchShop(true);
+  const zones = { front: { x: 0.37, y: 0.33, w: 0.24, scale: 0.63, ratio: 2609 / 2872 }, back: { x: 0.35, y: 0.3, w: 0.323, scale: 1, ratio: 4200 / 4800 } };
+  const [hoodie] = await prepareListedPrints((await bought(slug, "hoodie")).items);
+  for (const [side, color, matches] of [["front", "red", isRed], ["back", "green", isGreen]]) {
+    const print = await printed(side === "front" ? hoodie.frontArtworkUrl : hoodie.backArtworkUrl);
+    assert.equal(print.color, color);
+    const shown = await painted(await preview(slug, `hoodie_black_${side}.jpg`), matches);
+    const zone = zones[side];
+    const width = zone.w / zone.scale;
+    const height = width / zone.ratio;
+    const left = zone.x - (width - zone.w) / 2;
+    const top = zone.y - (height - zone.w / zone.ratio) / 2;
+    near(left + print.left * width, shown.left);
+    near(left + print.right * width, shown.right);
+    near(top + print.top * height, shown.top);
+    near(top + print.bottom * height, shown.bottom);
+  }
+  const [poster] = await prepareListedPrints((await bought(slug, "poster")).items);
+  const print = await printed(poster.frontArtworkUrl);
+  assert.deepEqual([print.color, poster.backArtworkUrl, print.height], ["green", null, 4096]);
+  assert.match(poster.customization.thumbnailUrl, /\/public\/artwork\/mockups\//);
+  near((print.left + print.right) / 2, 0.5);
+  near((print.top + print.bottom) / 2, 0.5);
+});
+
+test("the same product reuses the original file, and preparing twice changes nothing", async () => {
+  const front = await printFile(RED);
+  const { slug } = await listed({ front });
+  await switchShop(true);
+  const order = await bought(slug, "t-shirt");
+  assert.deepEqual([order.items[0].frontArtworkUrl, order.items[0].customization.listing.source.front], [null, front]);
+  const [item] = await prepareListedPrints(order.items);
+  assert.equal(item.frontArtworkUrl, front);
+  assert.match(item.customization.thumbnailUrl, /\/public\/artwork\/mockups\//);
+  assert.equal((await sharp(storedFile(item.customization.thumbnailUrl)).metadata()).format, "jpeg");
+  const before = files.size;
+  const saved = (await getOrderById(order.id)).data.items;
+  assert.equal(saved[0].frontArtworkUrl, front);
+  assert.deepEqual(await prepareListedPrints(saved), saved);
+  assert.equal(files.size, before);
+});
+
+test("a paid design is printed even if it was taken down or its owner was anonymised", async () => {
+  process.env.PRINTIFY_DRY_RUN = "true";
+  process.env.PRINTIFY_API_KEY = "fixture";
+  process.env.PRINTIFY_SHOP_ID = "1";
+  const owner = await listed();
+  await switchShop(true);
+  const order = await bought(owner.slug, "poster");
+  await sql(`update public.customers set anonymised_at=now() where id='${owner.customer}'`, "postgres");
+  assert.equal(await row(owner.id), null);
+  assert.equal(await fulfillOrder(order), "dry_run");
+  const [item] = (await getOrderById(order.id)).data.items;
+  assert.ok(storedFile(item.frontArtworkUrl));
+  assert.equal(item.customization.listing.id, owner.id);
+});
+
+test("an order whose print file can't be made stops for staff and can be retried", async () => {
+  process.env.PRINTIFY_DRY_RUN = "true";
+  const { slug } = await listed();
+  await switchShop(true);
+  const order = await bought(slug, "poster");
+  const kept = new Map(files);
+  files.clear();
+  assert.equal(await fulfillOrder(order), "failed");
+  assert.equal(await sql(`select status from public.orders where id='${order.id}'`), "fulfillment_failed");
+  for (const [name, file] of kept) files.set(name, file);
+  assert.equal(await fulfillOrder((await getOrderById(order.id)).data), "dry_run");
+});
+
+test("a bought design is not the buyer's to list, share or get set offers for", async () => {
+  const { slug } = await listed();
+  await switchShop(true);
+  const order = await bought(slug, "t-shirt");
+  order.items = await prepareListedPrints(order.items);
+  assert.equal(listings.isListable(order, order.items[0]), false);
+  assert.equal((await shareableItemIds([order])).size, 0);
+  assert.equal(offerSource({ ...order, offerTerms: null }, "confirmation"), null);
+  await assert.rejects(listings.createListing(order.items[0].id, DETAILS, { listedBy: "staff" }), listings.ListingError);
+});
+
+test("the cart keeps designs apart and sends only the choice", () => {
+  const item = { productId: PRODUCTS["t-shirt"], name: "x", type: "t-shirt", size: "L", color: "Black", price: 3500, quantity: 1, listing: { slug: "a-b", path: "/x" } };
+  assert.notEqual(cartItemKey(item), cartItemKey({ ...item, listing: { slug: "a-c", path: "/x" } }));
+  assert.notEqual(cartItemKey(item), cartItemKey({ ...item, listing: undefined }));
+  assert.equal(designRef(item), null);
+  assert.deepEqual(toCheckoutItem(item), { listing: "a-b", productId: item.productId, size: "L", color: "Black", quantity: 1 });
 });

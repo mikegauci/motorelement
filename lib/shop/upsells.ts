@@ -49,8 +49,8 @@ export function brandTeePrintPath(color: string, {
   return `/brand-tee/${design}-${position}-${resolved === 'White' ? 'white' : 'black'}.png`
 }
 
-export function cartItemKey(item: TeeOptions & Pick<CartItem, 'productId' | 'size' | 'color' | 'lineKind' | 'bundleSourceRef'>) {
-  return [item.productId, item.size, item.color ?? '', item.lineKind ?? 'standard', item.lineKind === 'brand' ? brandTeeLabel(item) : item.bundleSourceRef ?? ''].join('::')
+export function cartItemKey(item: TeeOptions & Pick<CartItem, 'productId' | 'size' | 'color' | 'lineKind' | 'bundleSourceRef' | 'listing'>) {
+  return [item.productId, item.size, item.color ?? '', item.lineKind ?? 'standard', item.lineKind === 'brand' ? brandTeeLabel(item) : item.listing?.slug ?? item.bundleSourceRef ?? ''].join('::')
 }
 
 export function cartLineKey(item: Parameters<typeof cartItemKey>[0] & Pick<CartItem, 'lineId'>) {
