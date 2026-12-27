@@ -86,15 +86,24 @@ async function payOnStripe(page: Page, email: string, address = US_ADDRESS) {
   await form.getByRole("button", { name: "Pay", exact: true }).click();
 }
 
+async function openTwoCars(page: Page) {
+  await page.getByRole("button", { name: "Edit front" }).click();
+  const row = page.getByRole("button", { name: /^Two cars/ });
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 30_000 });
+}
+
 async function addSecondCar(page: Page) {
-  await page.getByRole("button", { name: /^Small front \+ large back/ }).click();
+  await page.getByRole("button", { name: "Edit back" }).click();
+  await page.getByRole("button", { name: /^Second car, large/ }).click();
   await expect(page.getByRole("button", { name: /^Add your second photo/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Add to cart · / })).toHaveCount(0);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: /^Upload the (front corner|large back) photo$/ }).click();
   await (await chooser).setFiles(SECOND_CAR_PHOTO);
   await page.getByRole("button", { name: "Create second illustration" }).click();
-  await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 90_000 });
+  await openTwoCars(page);
 }
 
 async function reachCheckout(
@@ -191,12 +200,68 @@ test("two-car design survives a reload, a swap and going back to one car", async
   await reachCheckout(page, { twoCars: true, stopBeforeCart: true });
   await page.waitForTimeout(1000);
   await page.reload();
-  await expect(page.getByText("Front corner car")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Edit front" })).toBeVisible({ timeout: 30_000 });
+  await openTwoCars(page);
   await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Car on back/ }).click();
+  await page.getByRole("button", { name: "Go back to one car" }).click();
   await expect(page.getByText("Front corner car")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+});
+
+test("logo and text go on the side being edited, for one fee", async ({ page }) => {
+  const uploads = await mockWrites(page);
+  await reachCheckout(page, { stopBeforeCart: true });
+  const cart = page.getByRole("button", { name: /^Add to cart · / }).first();
+  const price = async () => Number((await cart.innerText()).replace(/[^0-9.]/g, ""));
+  const front = page.getByRole("button", { name: "Edit front" });
+  const back = page.getByRole("button", { name: "Edit back" });
+  const base = await price();
+
+  await back.click();
+  await page.getByRole("button", { name: /^Logo or badge/ }).click();
+  await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+  await expect(back).toContainText("Logo");
+  await expect.poll(price).toBeGreaterThan(base);
+  const withBack = await price();
+
+  await page.getByRole("button", { name: /^Text/ }).click();
+  await page.getByPlaceholder(/text/i).first().fill("TYPE R");
+  await expect(back).toContainText("Logo, Text");
+  expect(await price()).toBe(withBack);
+
+  await page.getByRole("button", { name: "Car on back" }).click();
+  await expect(back).toContainText("Car");
+  await expect(front).toContainText("Logo, Text");
+  expect(await price()).toBe(withBack);
+  await page.getByRole("button", { name: "Car on front" }).click();
+  await expect(back).toContainText("Logo, Text");
+
+  await front.click();
+  await page.getByRole("button", { name: /^Move your logo here/ }).click();
+  await expect(front).toContainText("Car, Logo");
+  await expect(back).toContainText("Text");
+  await page.getByRole("button", { name: /^Move your text here/ }).click();
+  await expect(back).toContainText("Empty");
+  await expect.poll(price).toBe(base);
+
+  await back.click();
+  await page.getByRole("button", { name: /^Move your text here/ }).click();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(back).toContainText("Text", { timeout: 30_000 });
+  await expect(front).toContainText("Car, Logo");
+  await expect(cart).toBeEnabled({ timeout: 30_000 });
+  await cart.click();
+  await page.getByRole("button", { name: "Proceed to Checkout" }).click();
+  await page.waitForURL("**/checkout");
+  const request = page.waitForRequest("**/api/checkout");
+  await page.getByRole("button", { name: "PAY SECURELY" }).click();
+  const [item] = (await request).postDataJSON().items;
+  expect(uploads).toEqual(expect.arrayContaining(["print", "text"]));
+  expect(item.artworkSide).toBe("front");
+  expect(item.artwork.front).toContain("path=print");
+  expect(item.artwork.back).toContain("path=text");
 });
 
 test.describe("phone", () => {
@@ -319,8 +384,9 @@ test.describe("phone", () => {
     expect(await swipe()).toBeGreaterThan(50);
 
     if (process.env.LAYOUT_SHOTS) {
-      await page.getByLabel("Choose your layout").screenshot({ path: `${process.env.LAYOUT_SHOTS}/layout.png` });
-      await page.getByRole("button", { name: /^Small front/ }).click();
+      await page.getByRole("region", { name: "Design each side" }).screenshot({ path: `${process.env.LAYOUT_SHOTS}/layout.png` });
+      await page.getByRole("button", { name: "Edit back" }).click();
+      await page.getByRole("button", { name: /^Second car, large/ }).click();
       await page.getByRole("region", { name: "Second car" }).screenshot({ path: `${process.env.LAYOUT_SHOTS}/second.png` });
     }
   });

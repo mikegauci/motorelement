@@ -118,7 +118,7 @@ export default function SecondCarPanel({
   }
 
   return (
-    <section className="mb-6 border border-border bg-obsidian p-4" aria-label="Second car">
+    <section className="border border-border bg-obsidian p-4" aria-label="Second car">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <CarSlot label="Front corner" url={chestUrl} {...slotUpload} />
         <button
@@ -287,6 +287,9 @@ export default function SecondCarPanel({
               </button>
             </div>
           )}
+          <button type="button" className={`${LINK} mt-3 block`} onClick={onContinueWithOne} disabled={gen.running}>
+            Go back to one car
+          </button>
         </>
       )}
       <input

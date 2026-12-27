@@ -184,7 +184,7 @@ function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession
       drag: (delta) => {
         const corner = allowedImageCorner(
           cornerAfterDrag(startCorner, delta.zoneX, delta.zone),
-          start.printZoneCornerImage.side,
+          start.printZoneCornerImage.presetId,
         )
         if (corner !== deps().printZoneCornerImage.corner) start.updatePrintZoneCornerImage({ corner })
       },
@@ -251,7 +251,8 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
     .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.canDrag}`))
     .join('|')
 
-  const { corner: logoCorner, side: logoPin } = deps.printZoneCornerImage
+  const { corner: logoCorner, presetId: logoPresetId } = deps.printZoneCornerImage
+  const logoIsBadge = !!cornerBadge(logoPresetId)
 
   const controller = useMemo<MockupGestureController>(() => {
     return {
@@ -265,7 +266,7 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
         if (layerId) depsRef.current.setSelectedTextLayerId(layerId)
       },
       logoCorner,
-      logoCorners: logoPin === 'front' ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS,
+      logoCorners: logoIsBadge ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS,
       moveLogo: (corner) => depsRef.current.updatePrintZoneCornerImage({ corner }),
       resizeLogo: (step) => {
         const current = depsRef.current.printZoneCornerImage.sizePct
@@ -274,7 +275,7 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
         })
       },
     }
-  }, [targetsKey, logoCorner, logoPin, setGestureTargetId])
+  }, [targetsKey, logoCorner, logoIsBadge, setGestureTargetId])
 
   useEffect(() => {
     setMockupGestures(deps.enabled ? controller : null)

@@ -178,7 +178,7 @@ export default function MockupPreview() {
           ctx.font = `600 ${Math.round(13 * strokeScale)}px sans-serif`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
-          ctx.fillText(isOppositeSideTextOnly ? 'YOUR BADGE HERE' : 'YOUR CAR HERE', pzr.x + pzr.w / 2, pzr.y + pzr.h / 2)
+          ctx.fillText(isOppositeSideTextOnly ? 'ADD A LOGO OR TEXT' : 'YOUR CAR HERE', pzr.x + pzr.w / 2, pzr.y + pzr.h / 2)
         }
       }
 
