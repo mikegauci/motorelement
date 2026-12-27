@@ -3,8 +3,8 @@ import { captureServerError } from "@/lib/observability/server";
 import { PAID_ORDER_STATUSES } from "@/lib/shop/downloadArtwork";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Order, OrderItem } from "@/types/order";
-import { storeSharedDesign } from "./designs";
-import type { SharedDesignSource } from "./path";
+import { replaceSharedPicture, storeSharedDesign } from "./designs";
+import type { SharedDesignSource, SharedTheme } from "./path";
 import { MAX_PRINT_PIXELS, renderSharePicture } from "./picture";
 
 type StoredFile = NonNullable<ReturnType<typeof storedDownloadObject>>;
@@ -66,24 +66,32 @@ export async function shareableItemIds(orders: Order[]): Promise<Set<string>> {
 async function liveItemLink(itemId: string) {
   const { data, error } = await requireServiceClient()
     .from("shared_designs")
-    .select("token")
+    .select("id,token,theme,picture_path")
     .eq("order_item_id", itemId)
     .is("removed_at", null)
     .maybeSingle();
   if (error) throw new Error(`Shared order item: ${error.message}`);
-  return data && { token: data.token, key: null };
+  return data;
 }
 
-export async function shareOrderItem(order: Order, itemId: string, source: SharedDesignSource) {
+export async function shareOrderItem(order: Order, itemId: string, source: SharedDesignSource, chosen?: SharedTheme) {
   const shareable = (await shareableItems(order)).find(({ item }) => item.id === itemId);
   if (!shareable) throw new NotShareableError("This artwork can't be shared.");
   const existing = await liveItemLink(itemId);
-  if (existing) return existing;
+  if (existing && (!chosen || existing.theme === chosen)) return { token: existing.token, key: null };
 
   const { bucket, path } = shareable.file;
   const { data, error } = await requireServiceClient().storage.from(bucket).download(path);
   if (error) throw new Error(`Order artwork: ${error.message}`);
-  const { picture, theme } = await renderSharePicture(Buffer.from(await data.arrayBuffer()), MAX_PRINT_PIXELS);
+  const { picture, theme } = await renderSharePicture(Buffer.from(await data.arrayBuffer()), {
+    maxPixels: MAX_PRINT_PIXELS,
+    theme: chosen,
+  });
+  if (existing?.picture_path) {
+    const replaced = await replaceSharedPicture({ id: existing.id, picturePath: existing.picture_path }, picture, theme);
+    if (!replaced) throw new NotShareableError("This link just changed. Please try again.");
+    return { token: existing.token, key: null };
+  }
   try {
     return await storeSharedDesign(picture, {
       theme,
@@ -95,7 +103,7 @@ export async function shareOrderItem(order: Order, itemId: string, source: Share
     });
   } catch (failure) {
     const other = await liveItemLink(itemId);
-    if (other) return other;
+    if (other) return { token: other.token, key: null };
     throw failure;
   }
 }

@@ -145,7 +145,7 @@ export default function EmailMyDesign({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-3 flex w-full items-center justify-center gap-2 border border-border px-4 py-3 font-sub text-xs font-bold uppercase tracking-widest text-muted transition hover:border-white/30 hover:text-white"
+        className="mt-3 flex w-full items-center justify-center gap-2 border border-border bg-carbon px-4 py-3 font-sub text-xs font-bold uppercase tracking-widest text-white transition hover:border-white/30 hover:bg-white/10"
       >
         <Mail size={14} />
         Email me my design

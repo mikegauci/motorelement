@@ -99,12 +99,12 @@ async function order({ email = person("buyer"), items = [{}], ...values } = {}) 
 
 const signIn = (email) => Object.assign(session, { user: email && { id: randomUUID(), email, email_confirmed_at: "now" }, staff: false });
 
-async function share(itemId, access, origin = ORIGIN) {
+async function share(itemId, access, origin = ORIGIN, theme) {
   const response = await orderRoute.POST(
     new Request(`${ORIGIN}/api/shared-designs/order`, {
       method: "POST",
       headers: { origin, "content-type": "application/json", "x-forwarded-for": `10.3.0.${(ip += 1) % 250}` },
-      body: JSON.stringify({ itemId, access }),
+      body: JSON.stringify({ itemId, access, theme }),
     })
   );
   return { status: response.status, body: await response.json() };
@@ -136,7 +136,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     create table public.reviews(id uuid primary key default gen_random_uuid(), order_id uuid);
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt'),('${MUG}','mug','Mug','mug');`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order", "20261227110000_share_colors"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
@@ -199,6 +199,22 @@ test("sharing an item again reuses its link from any place, unless it was remove
   const fresh = (await share(placed.itemId, { via: "account" })).body;
   assert.notEqual(fresh.token, first.token);
   assert.equal((await designs.findSharedDesign(fresh.token)).orderId, placed.id);
+});
+
+test("a buyer can change the color of an order's link from any place, and strangers can't", async () => {
+  const placed = await order();
+  const stranger = await order();
+  const first = (await fromPage(placed)).body;
+  const red = await share(placed.itemId, { via: "order", sessionId: placed.sessionId }, ORIGIN, "red");
+  assert.deepEqual([red.status, red.body.token, red.body.key], [200, first.token, null]);
+  assert.equal((await share(placed.itemId, { via: "email", token: emailToken(placed.id) }, ORIGIN, "blue")).body.token, first.token);
+  assert.equal((await share(placed.itemId, { via: "order", sessionId: stranger.sessionId }, ORIGIN, "white")).status, 400);
+  assert.equal((await share(placed.itemId, { via: "order", sessionId: placed.sessionId }, ORIGIN, "pink")).status, 400);
+  assert.equal((await fromPage(placed)).body.token, first.token);
+  const [saved, ...rest] = await links();
+  assert.equal(rest.length, 0);
+  assert.equal(saved.theme, "blue");
+  assert.deepEqual([...files.keys()].filter((key) => key.startsWith("shared-designs/")), [`shared-designs/${saved.picture_path}`]);
 });
 
 test("two requests at once end with one link and one picture", async () => {

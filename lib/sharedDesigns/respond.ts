@@ -1,3 +1,4 @@
+import { SHARE_THEME_HEADER } from "./path";
 import { downloadSharedPicture, findSharedDesign, type SharedDesign } from "./designs";
 
 export async function sharedImageResponse(
@@ -10,6 +11,11 @@ export async function sharedImageResponse(
   const picture = await downloadSharedPicture(design);
   if (!picture) return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   return new Response(new Uint8Array(await render(picture, design)), {
-    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, noimageindex" },
+    headers: {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, noimageindex",
+      [SHARE_THEME_HEADER]: design.theme,
+    },
   });
 }

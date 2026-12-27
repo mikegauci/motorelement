@@ -66,6 +66,40 @@ export async function createSharedDesign(artwork: Buffer, productSlug: string) {
   return storeSharedDesign(picture, { theme, product_id: product.id, customer_id: customerId, source: "product" });
 }
 
+async function uploadPicture(picture: Buffer) {
+  const path = `${randomUUID()}.jpg`;
+  const { error } = await bucket().upload(path, picture, { contentType: "image/jpeg" });
+  if (error) throw new Error(`Shared picture upload: ${error.message}`);
+  return path;
+}
+
+export async function replaceSharedPicture(
+  { id, picturePath }: { id: string; picturePath: string },
+  picture: Buffer,
+  theme: SharedTheme
+): Promise<boolean> {
+  const path = await uploadPicture(picture);
+  const { data, error } = await requireServiceClient()
+    .from("shared_designs")
+    .update({ picture_path: path, theme })
+    .eq("id", id)
+    .eq("picture_path", picturePath)
+    .is("removed_at", null)
+    .select("id");
+  const replaced = !error && data.length > 0;
+  await deletePicture(replaced ? picturePath : path, "replace_picture");
+  if (error) throw new Error(`Shared design color: ${error.message}`);
+  return replaced;
+}
+
+export async function recolorOwnSharedDesign(token: string, key: string | null, artwork: Buffer, theme: SharedTheme) {
+  if (!isSharedDesignToken(token)) return false;
+  const [own] = await verifiedOwnDesigns([{ token, key }]);
+  if (!own?.picture_path) return false;
+  const { picture } = await renderSharePicture(artwork, { theme });
+  return replaceSharedPicture({ id: own.id, picturePath: own.picture_path }, picture, theme);
+}
+
 export async function storeSharedDesign(
   picture: Buffer,
   details: {
@@ -77,10 +111,7 @@ export async function storeSharedDesign(
     order_item_id?: string;
   }
 ) {
-  const path = `${randomUUID()}.jpg`;
-  const upload = await bucket().upload(path, picture, { contentType: "image/jpeg" });
-  if (upload.error) throw new Error(`Shared picture upload: ${upload.error.message}`);
-
+  const path = await uploadPicture(picture);
   const token = newToken();
   const key = randomBytes(24).toString("base64url");
   const { error } = await requireServiceClient().from("shared_designs").insert({
@@ -130,8 +161,12 @@ async function removeDesign(id: string, picturePath: string, removedBy: "custome
     .eq("id", id)
     .is("removed_at", null);
   if (error) throw new Error(`Shared design removal: ${error.message}`);
-  const { error: fileError } = await bucket().remove([picturePath]);
-  if (fileError) await captureServerError(new Error(fileError.message), "shared_designs", { step: "remove_picture" });
+  await deletePicture(picturePath, "remove_picture");
+}
+
+async function deletePicture(path: string, step: string) {
+  const { error } = await bucket().remove([path]);
+  if (error) await captureServerError(new Error(error.message), "shared_designs", { step });
 }
 
 async function verifiedOwnDesigns(links: { token: string; key: unknown }[]) {

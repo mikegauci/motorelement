@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { checkImageBuffer, imageError, readBodyWithLimit, rejectLargeBody } from "@/lib/api/imageInput";
 import { enforceRateLimits, ipRule, isSameOriginRequest } from "@/lib/api/rateLimit";
 import { captureServerError } from "@/lib/observability/server";
 import { createSharedDesign, UnknownProductError } from "@/lib/sharedDesigns/designs";
-import { SHARE_ARTWORK_MAX_BYTES } from "@/lib/sharedDesigns/path";
+import { readArtworkUpload } from "@/lib/sharedDesigns/upload";
 import { SharePictureError } from "@/lib/sharedDesigns/picture";
 import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 
@@ -33,15 +32,11 @@ export async function POST(request: Request) {
   if (!/^[a-z0-9-]{1,120}$/.test(productSlug)) {
     return NextResponse.json({ error: "Unknown product." }, { status: 400 });
   }
-  const tooLarge = rejectLargeBody(request, SHARE_ARTWORK_MAX_BYTES);
-  if (tooLarge) return tooLarge;
-  const body = await readBodyWithLimit(request, SHARE_ARTWORK_MAX_BYTES);
-  if (!body) return NextResponse.json({ error: "This artwork is too large to share." }, { status: 413 });
-  const image = checkImageBuffer(body, SHARE_ARTWORK_MAX_BYTES, ["image/png"]);
-  if (!image.ok) return imageError(image);
+  const upload = await readArtworkUpload(request);
+  if (upload.response) return upload.response;
 
   try {
-    return NextResponse.json(await createSharedDesign(image.buffer, productSlug), { headers: NO_STORE });
+    return NextResponse.json(await createSharedDesign(upload.artwork, productSlug), { headers: NO_STORE });
   } catch (error) {
     if (error instanceof SharePictureError || error instanceof UnknownProductError) {
       return NextResponse.json({ error: error.message }, { status: 400 });

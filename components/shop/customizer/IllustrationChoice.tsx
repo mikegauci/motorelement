@@ -36,9 +36,9 @@ function OptionCard({
   meta,
   price,
   description,
+  action,
   art,
   icon,
-  selected,
   disabled,
   highlight,
   onClick,
@@ -47,46 +47,51 @@ function OptionCard({
   meta: string
   price: string
   description: string
+  action: string
   art?: React.ReactNode
   icon: React.ReactNode
-  selected: boolean
   disabled: boolean
   highlight?: boolean
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={selected}
-      className={`group flex w-full flex-col overflow-hidden border text-left transition disabled:cursor-not-allowed ${
-        selected
-          ? 'border-ignition bg-ignition/10'
-          : 'border-border bg-carbon enabled:hover:border-white/40'
-      } ${disabled && !selected ? 'opacity-60' : ''} ${highlight ? 'animate-upload-pulse' : ''}`}
+    <div
+      className={`group relative flex w-full flex-col overflow-hidden border border-border bg-carbon text-left transition ${
+        disabled ? 'opacity-60' : 'hover:border-white/40'
+      } ${highlight ? 'animate-upload-pulse' : ''}`}
     >
       {art && (
-        <span className="block aspect-[16/9] w-full overflow-hidden border-b border-border bg-obsidian transition group-enabled:group-hover:brightness-110">
+        <div
+          className={`aspect-[16/9] w-full overflow-hidden border-b border-border bg-obsidian transition ${
+            disabled ? '' : 'group-hover:brightness-110'
+          }`}
+        >
           {art}
-        </span>
+        </div>
       )}
-      <span className="flex flex-1 flex-col gap-1.5 p-4">
-        <span className="flex items-center justify-between gap-2">
-          <span className="font-sub text-sm font-bold uppercase tracking-widest text-white">{title}</span>
-          {selected ? (
-            <Check size={16} className="shrink-0 text-ignition" />
-          ) : (
-            <span className="shrink-0 font-sub text-xs font-bold uppercase tracking-widest text-ignition">{price}</span>
-          )}
-        </span>
-        <span className="flex items-center gap-1.5 font-sub text-[11px] font-bold uppercase tracking-widest text-muted">
+      <div className="flex flex-1 flex-col gap-1.5 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-sub text-sm font-bold uppercase tracking-widest text-white">{title}</h3>
+          <span className="shrink-0 font-sub text-xs font-bold uppercase tracking-widest text-ignition">{price}</span>
+        </div>
+        <p className="flex items-center gap-1.5 font-sub text-[11px] font-bold uppercase tracking-widest text-muted">
           {icon}
           {meta}
-        </span>
-        <span className="font-body text-xs leading-relaxed text-muted">{description}</span>
-      </span>
-    </button>
+        </p>
+        <p className="font-body text-xs leading-relaxed text-muted">{description}</p>
+        <div className="mt-auto pt-3">
+          <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            aria-label={`${action}: ${title}`}
+            className="min-h-[44px] w-full bg-ignition px-4 font-sub text-xs font-bold uppercase tracking-widest text-white transition-colors after:absolute after:inset-0 after:content-[''] group-hover:bg-ignition/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed"
+          >
+            {action}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -119,12 +124,12 @@ export default function IllustrationChoice({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <OptionCard
               title="Instant illustration"
+              action="Create instantly"
               meta="45 to 90 seconds"
               price="Included"
               description="Your illustration in about a minute. Refine it with quick tweaks, then style it."
               art={<InstantArt />}
               icon={<Zap size={12} />}
-              selected={false}
               disabled={!canRun}
               onClick={onGenerate}
               highlight={hasPhoto && canRun}
@@ -132,23 +137,23 @@ export default function IllustrationChoice({
             {studio ? (
               <OptionCard
                 title="Upload existing"
+                action="Upload artwork"
                 meta="Admin"
                 price="Studio"
                 description="Use an illustration you already have."
                 icon={<Upload size={12} />}
-                selected={false}
                 disabled={running}
                 onClick={onUploadIllustration}
               />
             ) : (
               <OptionCard
                 title="Designer illustration"
+                action="Choose designer"
                 meta="2 to 3 days"
                 price={`+${formatDesignerIllustrationPrice()}`}
                 description={`Hand-finished by our designer from your photo. Optional rush ${formatDesignerPriorityPrice()}, source files ${formatDesignerSourceFilesPrice()}.`}
                 art={<DesignerArt />}
                 icon={<Clock size={12} />}
-                selected={false}
                 disabled={!canRun || running}
                 onClick={onChooseDesigner}
               />
