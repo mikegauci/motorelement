@@ -13,8 +13,12 @@ import {
   TEXT_FONTS,
   resolveCornerLogoPresetSrc,
   resolveDesignerPlaceholderUrl,
+  findBackgroundPreset,
+  cornerBadge,
+  getCornerLogoPresetLabel,
+  BADGE_PRESET_PREFIX,
+  FLAG_PRESET_PREFIX,
   isRealBackgroundUrl,
-  LOGO_CORNER_PRESETS,
   getMockupPrintZone,
 } from './constants'
 import {
@@ -31,7 +35,7 @@ import VehicleInputForm from './VehicleInputForm'
 import IllustrationChoice from './IllustrationChoice'
 import StepSection, { type StepState } from '@/components/shop/product/StepSection'
 import { CAR_PHOTO_INPUT_ID, MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
-import BackgroundPresets from './BackgroundPresets'
+import BackgroundPresets, { type CornerBadgeControls } from './BackgroundPresets'
 import LockedBackgroundNote from './LockedBackgroundNote'
 import CompositeEditor from './CompositeEditor'
 import TextLayerEditor from './TextLayerEditor'
@@ -51,7 +55,7 @@ import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 import { useCustomizer, type SecondCarStatus } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
 import { useCarTags } from '@/hooks/useCarTags'
-import { rankPresetIds, textDefaultsFor } from '@/lib/shop/recommendations'
+import { rankPresetIds, suggestedEmblems, textDefaultsFor } from '@/lib/shop/recommendations'
 import { isFrontOnlyProduct, isWallArt } from '@/lib/shop/wallArt'
 import { fitPlacementToContent } from './wallArtFit'
 import { transparentRevision, useCarGeneration } from '@/hooks/useCarGeneration'
@@ -91,6 +95,8 @@ export default function ProductCustomizer() {
     setArtworkOnlyDataUrl,
     setTextOnlyDataUrl,
     setCornersOnlyDataUrl,
+    setFrontCornerDataUrl,
+    setFrontCornerDetached,
     compositeDataUrl,
     setCompositeDataUrl,
     setGenerationStatus,
@@ -115,6 +121,7 @@ export default function ProductCustomizer() {
     setDesignerTextCorner,
     setDesignerCornerImageUrl,
     setDesignerCornerImageLabel,
+    setDesignerCornerImageSide,
     aiArtworkUrl,
     setAiArtworkUrl,
     studio,
@@ -192,6 +199,14 @@ export default function ProductCustomizer() {
     () => rankPresetIds(BACKGROUND_PRESETS.map((p) => p.id), carTags),
     [carTags]
   )
+  const recommendedEmblemIds = useMemo(() => {
+    const { flag, badge } = suggestedEmblems(carTags)
+    return [
+      ...(flag ? [`${FLAG_PRESET_PREFIX}${flag}`] : []),
+      ...(badge ? [`${BADGE_PRESET_PREFIX}${badge}`] : []),
+    ]
+  }, [carTags])
+  const cornerImageSide = printZoneCornerImage.side ?? textSide
 
   const carGen = useCarGeneration({
     carImageDataUrl, customerNotes,
@@ -330,7 +345,7 @@ export default function ProductCustomizer() {
         : null,
     [lockedBackground]
   )
-  const selectedPreset = lockedPreset ?? BACKGROUND_PRESETS.find((p) => p.id === selectedPresetId)
+  const selectedPreset = lockedPreset ?? findBackgroundPreset(selectedPresetId, selectedColorTitle)
   const isCustomSavedSelection =
     !lockedPreset &&
     typeof selectedPresetId === 'string' &&
@@ -383,20 +398,19 @@ export default function ProductCustomizer() {
     if (!isDesignerMode) {
       setDesignerCornerImageUrl(null)
       setDesignerCornerImageLabel(null)
+      setDesignerCornerImageSide(null)
       return
     }
-    if (
-      !addTextEnabled ||
-      !printZoneCornerImage.enabled ||
-      !printZoneCornerImage.src
-    ) {
+    if (!printZoneCornerImage.enabled || !printZoneCornerImage.src) {
       setDesignerCornerImageUrl(null)
       setDesignerCornerImageLabel(null)
+      setDesignerCornerImageSide(null)
       return
     }
     setDesignerCornerImageUrl(printZoneCornerImage.src)
+    setDesignerCornerImageSide(printZoneCornerImage.side)
     const presetLabel = printZoneCornerImage.presetId
-      ? LOGO_CORNER_PRESETS.find((p) => p.id === printZoneCornerImage.presetId)?.label
+      ? getCornerLogoPresetLabel(printZoneCornerImage.presetId)
       : null
     const source = presetLabel
       ? `${presetLabel} preset`
@@ -404,13 +418,14 @@ export default function ProductCustomizer() {
     setDesignerCornerImageLabel(`${source} @ ${printZoneCornerImage.corner}`)
   }, [
     isDesignerMode,
-    addTextEnabled,
+    printZoneCornerImage.side,
     printZoneCornerImage.enabled,
     printZoneCornerImage.src,
     printZoneCornerImage.presetId,
     printZoneCornerImage.corner,
     setDesignerCornerImageUrl,
     setDesignerCornerImageLabel,
+    setDesignerCornerImageSide,
   ])
 
   useLayoutEffect(() => {
@@ -425,8 +440,13 @@ export default function ProductCustomizer() {
       !twoCar &&
       !!printZoneCornerImage.enabled &&
       (!!printZoneCornerImage.src || !!printZoneCornerImage.presetId)
-    setArtworkHasExtras(hasBackground || hasText || hasCornerText || hasCornerImage)
-    setOppositeSideHasContent(textPlacement === 'opposite' && (hasText || hasCornerImage))
+    const frontCornerDetached = hasCornerImage && cornerImageSide !== textSide
+    const cornerAloneOnFront = frontCornerDetached && textPlacement === 'same'
+    setFrontCornerDetached(frontCornerDetached)
+    setArtworkHasExtras(hasBackground || hasText || hasCornerText || (hasCornerImage && !cornerAloneOnFront))
+    setOppositeSideHasContent(
+      cornerAloneOnFront || (textPlacement === 'opposite' && (hasText || (hasCornerImage && !frontCornerDetached)))
+    )
   }, [
     twoCar,
     selectedBackgroundSrc,
@@ -436,6 +456,9 @@ export default function ProductCustomizer() {
     printZoneCornerImage.enabled,
     printZoneCornerImage.src,
     printZoneCornerImage.presetId,
+    cornerImageSide,
+    textSide,
+    setFrontCornerDetached,
     setArtworkHasExtras,
     setOppositeSideHasContent,
   ])
@@ -456,7 +479,7 @@ export default function ProductCustomizer() {
   })
 
   const chestCarUrl = twoCar ? (second.firstOnChest ? firstCarUrl : second.carUrl) : null
-  const chestLogo = addTextEnabled && printZoneCornerImage.enabled && printZoneCornerImage.src
+  const chestLogo = printZoneCornerImage.enabled && printZoneCornerImage.src
     ? printZoneCornerImage
     : null
   const chestLayer = useMemo<ChestLayer | null>(
@@ -573,6 +596,7 @@ export default function ProductCustomizer() {
     getGeometry: composite.getGestureGeometry,
     artworkSide,
     textSide,
+    logoSide: cornerImageSide,
     carAdjustYPct,
     setCarAdjustXPct,
     setCarAdjustYPct,
@@ -822,6 +846,7 @@ export default function ProductCustomizer() {
         enabled: true,
         src: dataUrl,
         presetId: null,
+        side: null,
       })
     })
   }
@@ -829,7 +854,22 @@ export default function ProductCustomizer() {
   function applyCornerPreset(presetId: string) {
     const src = resolveCornerLogoPresetSrc(presetId, selectedColorTitle)
     if (!src) return
-    updatePrintZoneCornerImage({ enabled: true, src, presetId })
+    updatePrintZoneCornerImage({ enabled: true, src, presetId, side: null })
+  }
+
+  function applyCornerBadge(presetId: string) {
+    const badge = cornerBadge(presetId)
+    if (!badge) return
+    updatePrintZoneCornerImage({
+      enabled: true,
+      src: resolveCornerLogoPresetSrc(presetId, selectedColorTitle),
+      presetId,
+      side: 'front',
+      sizePct: badge.sizePct,
+    })
+    if (isDesignerMode) return
+    if (!twoCar && textSide === 'back') setFrontCornerDetached(true)
+    setMockupViewSide('front')
   }
 
   useEffect(() => {
@@ -847,6 +887,7 @@ export default function ProductCustomizer() {
       ...prev,
       src: null,
       presetId: null,
+      side: null,
     }))
     if (cornerImageFileRef.current) cornerImageFileRef.current.value = ''
   }
@@ -860,8 +901,28 @@ export default function ProductCustomizer() {
       // Without text there is nothing to place; revert so toggling back ON
       // starts from the safe default.
       setTextPlacement('same')
-      setPrintZoneCornerImage(createPrintZoneCornerImage())
+      setPrintZoneCornerImage((prev) => (prev.side === 'front' ? prev : createPrintZoneCornerImage()))
     }
+  }
+
+  const frontIsExtraPrint = oppositeSideEligible(productType) && artworkSide === 'back'
+  const frontAlreadyCharged =
+    twoCar ||
+    (textPlacement === 'opposite' && addTextEnabled && textLayerHook.textLayers.some((l) => l.text.trim()))
+  const cornerBadgeControls: CornerBadgeControls = {
+    image: twoCar
+      ? { ...printZoneCornerImage, corner: freeLogoCorner(printZoneCornerImage.corner, second.chestCorner) }
+      : printZoneCornerImage,
+    takenCorner: twoCar ? second.chestCorner : null,
+    feeNote: !frontIsExtraPrint
+      ? null
+      : frontAlreadyCharged
+        ? 'Included in your front print.'
+        : `Your artwork is on the back, so this adds a front print (${formatOppositeSideFee()}).`,
+    sizeAdjustable: !isDesignerMode,
+    onSelect: applyCornerBadge,
+    onUpdate: updatePrintZoneCornerImage,
+    onRemove: removePrintZoneCornerImage,
   }
 
   function chooseLayout(next: DesignLayout) {
@@ -1003,6 +1064,7 @@ export default function ProductCustomizer() {
     setArtworkOnlyDataUrl(null)
     setTextOnlyDataUrl(null)
     setCornersOnlyDataUrl(null)
+    setFrontCornerDataUrl(null)
     setGenerationStatus('done')
     setDownloadArtworkEnabled(false)
     setArtworkHasExtras(false)
@@ -1225,6 +1287,10 @@ export default function ProductCustomizer() {
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
                 recommendedPresetIds={recommendedPresetIds}
+                recommendedEmblemIds={recommendedEmblemIds}
+                cornerBadge={cornerBadgeControls}
+                garmentColorTitle={selectedColorTitle}
+                garmentColorHex={selectedColorHex}
                 savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
                 backgroundControlsLocked={backgroundControlsLocked}
                 customBackgroundGenerating={bgGen.customBackgroundGenerating}
@@ -1351,6 +1417,10 @@ export default function ProductCustomizer() {
               <BackgroundPresets
                 selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
                 recommendedPresetIds={recommendedPresetIds}
+                recommendedEmblemIds={recommendedEmblemIds}
+                cornerBadge={cornerBadgeControls}
+                garmentColorTitle={selectedColorTitle}
+                garmentColorHex={selectedColorHex}
                 savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
                 backgroundControlsLocked={backgroundControlsLocked}
                 customBackgroundGenerating={bgGen.customBackgroundGenerating}

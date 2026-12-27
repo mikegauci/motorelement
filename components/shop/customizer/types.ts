@@ -4,6 +4,7 @@ export interface PrintZoneCornerImage {
   enabled: boolean
   src: string | null
   presetId: string | null
+  side: 'front' | null
   corner: PrintZoneCorner
   sizePct: number
 }
@@ -37,6 +38,10 @@ export interface BackgroundPreset {
   id: string
   name: string
   src: string
+}
+
+export interface EmblemPreset extends BackgroundPreset {
+  thumbSrc: string
 }
 
 export interface SavedCustomBackground {

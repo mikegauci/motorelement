@@ -96,6 +96,7 @@ export function createPrintZoneCornerImage(): PrintZoneCornerImage {
     enabled: false,
     src: null,
     presetId: null,
+    side: null,
     corner: 'top-right',
     sizePct: 0.12,
   }
@@ -116,6 +117,7 @@ export function normalizePrintZoneCornerImage(value: unknown): PrintZoneCornerIm
     enabled: image.enabled === true,
     src: typeof image.src === 'string' && image.src ? image.src : null,
     presetId,
+    side: image.side === 'front' ? 'front' : null,
     corner: getPrintZoneCorner(image.corner) ?? next.corner,
     sizePct: typeof image.sizePct === 'number' ? clampCornerImageSizePct(image.sizePct) : next.sizePct,
   }
@@ -565,6 +567,7 @@ function scanBackgroundArtworkBounds(img: HTMLImageElement): PixelBounds | null 
 }
 
 interface CompositeOpts {
+  keepBackgroundDarks?: boolean
   cropBackgroundToArtwork?: boolean
   carOffsetXPct?: number
   carOffsetYPct?: number
@@ -682,6 +685,7 @@ export function drawCompositeContent(
   opts: CompositeOpts = {}
 ) {
   const {
+    keepBackgroundDarks = false,
     cropBackgroundToArtwork = false,
     carOffsetXPct = 0,
     carOffsetYPct = 0,
@@ -721,7 +725,7 @@ export function drawCompositeContent(
       } else {
         ctx.drawImage(bgImg!, bgX, bgY, bgW, bgH)
       }
-      stripOutsideCircleDarkCorners(ctx, size)
+      if (!keepBackgroundDarks) stripOutsideCircleDarkCorners(ctx, size)
     }
     if (carDrawSource) {
       const { minX, minY, sw, sh } = carDrawSource

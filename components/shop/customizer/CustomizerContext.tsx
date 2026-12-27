@@ -22,6 +22,10 @@ interface CustomizerContextValue {
   setTextOnlyDataUrl: (url: string | null) => void
   cornersOnlyDataUrl: string | null
   setCornersOnlyDataUrl: (url: string | null) => void
+  frontCornerDataUrl: string | null
+  setFrontCornerDataUrl: (url: string | null) => void
+  frontCornerDetached: boolean
+  setFrontCornerDetached: (detached: boolean) => void
   mockupPlacement: MockupPlacement
   setMockupPlacement: (p: MockupPlacement) => void
   generationStatus: 'idle' | 'running' | 'done' | 'error'
@@ -69,6 +73,8 @@ interface CustomizerContextValue {
   setDesignerTextCorner: (v: string | null) => void
   designerCornerImageUrl: string | null
   setDesignerCornerImageUrl: (url: string | null) => void
+  designerCornerImageSide: ArtworkSide | null
+  setDesignerCornerImageSide: (side: ArtworkSide | null) => void
   designerCornerImageLabel: string | null
   setDesignerCornerImageLabel: (label: string | null) => void
   aiArtworkUrl: string | null
@@ -127,6 +133,8 @@ export function CustomizerProvider({
   const [artworkOnlyDataUrl, setArtworkOnlyDataUrl] = useState<string | null>(null)
   const [textOnlyDataUrl, setTextOnlyDataUrl] = useState<string | null>(null)
   const [cornersOnlyDataUrl, setCornersOnlyDataUrl] = useState<string | null>(null)
+  const [frontCornerDataUrl, setFrontCornerDataUrl] = useState<string | null>(null)
+  const [frontCornerDetached, setFrontCornerDetached] = useState(false)
   const [productType, setProductType] = useState('t-shirt')
   const [mockupPlacement, setMockupPlacementRaw] = useState<MockupPlacement>({
     xPct: 0.5,
@@ -155,6 +163,7 @@ export function CustomizerProvider({
   const [designerRequestedText, setDesignerRequestedText] = useState('')
   const [designerTextCorner, setDesignerTextCorner] = useState<string | null>(null)
   const [designerCornerImageUrl, setDesignerCornerImageUrl] = useState<string | null>(null)
+  const [designerCornerImageSide, setDesignerCornerImageSide] = useState<ArtworkSide | null>(null)
   const [designerCornerImageLabel, setDesignerCornerImageLabel] = useState<string | null>(null)
   const [aiArtworkUrl, setAiArtworkUrl] = useState<string | null>(null)
   const [designerIncludeSourceFiles, setDesignerIncludeSourceFiles] = useState(false)
@@ -221,6 +230,10 @@ export function CustomizerProvider({
         setTextOnlyDataUrl,
         cornersOnlyDataUrl,
         setCornersOnlyDataUrl,
+        frontCornerDataUrl,
+        setFrontCornerDataUrl,
+        frontCornerDetached,
+        setFrontCornerDetached,
         mockupPlacement,
         setMockupPlacement,
         generationStatus,
@@ -268,6 +281,8 @@ export function CustomizerProvider({
         setDesignerTextCorner,
         designerCornerImageUrl,
         setDesignerCornerImageUrl,
+        designerCornerImageSide,
+        setDesignerCornerImageSide,
         designerCornerImageLabel,
         setDesignerCornerImageLabel,
         aiArtworkUrl,

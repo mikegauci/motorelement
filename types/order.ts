@@ -31,6 +31,7 @@ export interface OrderItemCustomization {
   textCorner?: string;
   cornerImageUrl?: string;
   cornerImageLabel?: string;
+  cornerImageSide?: "front" | "back";
   cornerPhotoRef?: string;
   cornerMockupUrl?: string;
   teeDesign?: string;

@@ -19,6 +19,7 @@ export interface DesignerBriefItem {
   textCorner?: string
   cornerImageUrl?: string
   cornerImageLabel?: string
+  cornerImageSide?: 'front' | 'back'
   includeSourceFiles?: boolean
   designerPriority?: boolean
 }
@@ -86,6 +87,9 @@ function buildItemHtml(item: DesignerBriefItem, index: number) {
       ? `Corner image (${item.cornerImageLabel.trim()})`
       : 'Corner image'
     parts.push(imageBlock(cornerLabel, safeCornerImage))
+    if (item.cornerImageSide) {
+      parts.push(`<p><strong>Corner image side:</strong> ${item.cornerImageSide === 'front' ? 'Front' : 'Back'}</p>`)
+    }
   }
   const safeTextArtwork = sanitizeBriefImageUrl(item.textArtworkUrl)
   if (safeTextArtwork) {

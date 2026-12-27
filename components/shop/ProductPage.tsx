@@ -18,7 +18,7 @@ import { buildMockupThumbnail, encodeJpeg } from "./customizer/helpers";
 import {
   buildCarOnlyPrintBlob,
   buildPrintFileBlobs,
-  isOppositeText,
+  cornersForArtworkSide,
   printSourceFor,
   type PrintFileSources,
 } from "./customizer/printFiles";
@@ -122,6 +122,7 @@ export default function ProductPage({
   const {
     setTshirtBaseImage, tshirtBaseImage, artworkUrl, compositeDataUrl,
     artworkOnlyDataUrl, textOnlyDataUrl, cornersOnlyDataUrl,
+    frontCornerDataUrl, frontCornerDetached,
     mockupPlacement, setProductType, setSelectedColorHex, setSelectedColorTitle, generationStatus,
     artworkSide, textPlacement, mockupViewSide, downloadArtworkEnabled, artworkHasExtras,
     oppositeSideHasContent,
@@ -129,7 +130,7 @@ export default function ProductPage({
     designerBackgroundUrl, designerRequestedText, designerTextCorner,
     aiArtworkUrl,
     designerIncludeSourceFiles, designerPriority,
-    designerCornerImageUrl, designerCornerImageLabel,
+    designerCornerImageUrl, designerCornerImageLabel, designerCornerImageSide,
     setArtworkSide, setTextPlacement, setSelectedSizeTitle,
     customersCornerOptIn, carGenerating, carGenerationId,
     setDownloadArtworkEnabled, setCustomersCornerOptIn,
@@ -314,10 +315,11 @@ export default function ProductPage({
           requestedText: designerRequestedText,
           textCorner: designerTextCorner ?? undefined,
           cornerImageUrl: designerCornerImageUrl ?? undefined,
+          cornerImageSide: designerCornerImageSide ?? undefined,
         })
       : twoCar
         ? "front"
-        : textPlacement === "opposite" && oppositeSideHasContent
+        : oppositeSideHasContent
           ? otherSide(artworkSide)
           : null;
   const oppositeSideCents = oppositeSide ? OPPOSITE_SIDE_PRICE_CENTS : 0;
@@ -437,6 +439,7 @@ export default function ProductPage({
       artworkOnlyDataUrl,
       textOnlyDataUrl,
       cornersOnlyDataUrl,
+      frontCornerDataUrl,
       textPlacement,
       oppositeSideHasContent,
       artworkSide,
@@ -472,7 +475,7 @@ export default function ProductPage({
         size,
       });
     }
-    const thumbBlank = isOppositeText(sources)
+    const thumbBlank = oppositeSideHasContent
       ? (getBlankMockupImage(
           product.type,
           selectedColorObj?.title,
@@ -487,7 +490,7 @@ export default function ProductPage({
       mockupPlacement,
       product.type,
       artworkSide,
-      textPlacement === 'same' ? cornersOnlyDataUrl : null,
+      cornersForArtworkSide(sources),
       selectedSizeObj?.title,
       size,
     );
@@ -684,6 +687,9 @@ export default function ProductPage({
                 ...(designerCornerImageLabel
                   ? { cornerImageLabel: designerCornerImageLabel }
                   : {}),
+                ...(designerCornerImageSide
+                  ? { cornerImageSide: designerCornerImageSide }
+                  : {}),
               }
             : {}),
           ...(designerIncludeSourceFiles
@@ -708,6 +714,11 @@ export default function ProductPage({
     }
 
     if (!artworkUrl || generationStatus === "running" || !secondCarReady) return;
+
+    if (frontCornerDetached && !frontCornerDataUrl) {
+      setDownloadExportError("Your front badge is still loading. Please try again in a moment.");
+      return;
+    }
 
     const printSources = currentPrintSources();
     let persistedArtworkUrl: string | undefined;

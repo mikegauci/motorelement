@@ -29,7 +29,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     liveComposite,
   } = useCustomizer()
 
-  const { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, pz } =
+  const { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
     useMockupOverlay()
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -110,7 +110,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
 
     const MAX_OFFSCREEN_PX = 6144
     const live = liveComposite.active
-    const artNaturalW = artworkImgRef.current?.naturalWidth ?? 0
+    const artNaturalW = (artworkImgRef.current ?? cornersImgRef.current)?.naturalWidth ?? 0
     const required = artNaturalW > 0 && pz.widthPct > 0 && !live
       ? Math.ceil(artNaturalW / pz.widthPct)
       : 0
@@ -136,7 +136,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     if (artworkImg) {
       drawArtworkClipped(offCtx, artworkImg, pzr, overlayPlacement)
     }
-    const cornersImg = liveLayers ? (cornersUrl ? liveLayers.corners : null) : cornersImgRef.current
+    const cornersImg = liveLayers ? (cornersUrl ? liveLayers[cornersLayerKey] : null) : cornersImgRef.current
     if (cornersImg) {
       drawArtworkClipped(offCtx, cornersImg, pzr, { xPct: 0.5, yPct: 0.5, scale: 1 })
     }
@@ -159,14 +159,15 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
 
     ctx.drawImage(off, sx, sy, cropSide, cropSide, 0, 0, px, px)
 
-    if (artworkImg) {
+    const frameImg = artworkImg ?? cornersImg
+    if (frameImg) {
       const toVisible = (r: Rect): Rect => ({
         x: ((r.x - sx) / cropSide) * px,
         y: ((r.y - sy) / cropSide) * px,
         w: (r.w / cropSide) * px,
         h: (r.h / cropSide) * px,
       })
-      const aspect = sourceAspect(artworkImg)
+      const aspect = sourceAspect(frameImg)
       framesRef.current = {
         overlay: toVisible(getArtworkRect(pzr, aspect, overlayPlacement)),
         corners: toVisible(getArtworkRect(pzr, aspect, { xPct: 0.5, yPct: 0.5, scale: 1 })),
@@ -176,7 +177,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
       framesRef.current = null
     }
     refreshOutlineRef.current()
-  }, [mockupPlacement, pz, zoomedIn, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl])
+  }, [mockupPlacement, pz, zoomedIn, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
   paintRef.current = paint

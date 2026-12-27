@@ -1,4 +1,4 @@
-import type { BackgroundPreset, FontOption } from './types'
+import type { BackgroundPreset, EmblemPreset, FontOption, PrintZoneCorner } from './types'
 import { isWallArt, wallArtBlankMockup, wallArtMockupZone, wallArtPrintSize } from '@/lib/shop/wallArt'
 
 export const SESSION_KEY = 'car-vector-session-v1'
@@ -37,6 +37,90 @@ export const BACKGROUND_PRESETS: BackgroundPreset[] = [
   { id: 'touge', name: 'Touge', src: '/presets/touge.png' },
   { id: 'vaporwave', name: 'Vaporwave', src: '/presets/vaporwave.png' },
   { id: 'wangan', name: 'Wangan', src: '/presets/wangan.png' },
+]
+
+const FLAGS = [
+  { slug: 'japan', name: 'Japan' },
+  { slug: 'usa', name: 'USA' },
+  { slug: 'germany', name: 'Germany' },
+  { slug: 'italy', name: 'Italy' },
+  { slug: 'uk', name: 'UK' },
+  { slug: 'france', name: 'France' },
+  { slug: 'spain', name: 'Spain' },
+  { slug: 'mexico', name: 'Mexico' },
+  { slug: 'sweden', name: 'Sweden' },
+  { slug: 'canada', name: 'Canada' },
+]
+
+const BADGES: Array<{ slug: string; name: string; cornerSizePct?: number }> = [
+  { slug: 'toyota', name: 'Toyota' },
+  { slug: 'honda', name: 'Honda' },
+  { slug: 'nissan', name: 'Nissan' },
+  { slug: 'mazda', name: 'Mazda' },
+  { slug: 'subaru', name: 'Subaru' },
+  { slug: 'mitsubishi', name: 'Mitsubishi' },
+  { slug: 'lexus', name: 'Lexus' },
+  { slug: 'acura', name: 'Acura' },
+  { slug: 'bmw', name: 'BMW' },
+  { slug: 'mercedes', name: 'Mercedes' },
+  { slug: 'audi', name: 'Audi', cornerSizePct: 0.18 },
+  { slug: 'volkswagen', name: 'Volkswagen' },
+  { slug: 'porsche', name: 'Porsche' },
+  { slug: 'ferrari', name: 'Ferrari' },
+  { slug: 'lamborghini', name: 'Lamborghini' },
+  { slug: 'ford', name: 'Ford', cornerSizePct: 0.18 },
+  { slug: 'chevrolet', name: 'Chevrolet', cornerSizePct: 0.18 },
+  { slug: 'dodge', name: 'Dodge', cornerSizePct: 0.24 },
+  { slug: 'volvo', name: 'Volvo' },
+  { slug: 'mini', name: 'Mini', cornerSizePct: 0.18 },
+]
+
+export const FLAG_PRESET_PREFIX = 'flag-'
+export const BADGE_PRESET_PREFIX = 'badge-'
+
+export const FLAG_PRESETS: EmblemPreset[] = FLAGS.map(({ slug, name }) => ({
+  id: `${FLAG_PRESET_PREFIX}${slug}`,
+  name,
+  src: `/presets/flags/${slug}.png`,
+  thumbSrc: `/presets/flags/${slug}.svg`,
+}))
+
+function badgeTone(colorTitle: string | null | undefined) {
+  return isLightGarmentSlug(getGarmentColorSlug(colorTitle)) ? 'black' : 'white'
+}
+
+export function cornerBadge(presetId: string | null | undefined) {
+  const badge = BADGES.find(({ slug }) => `${BADGE_PRESET_PREFIX}${slug}` === presetId)
+  return badge ? { name: badge.name, sizePct: badge.cornerSizePct ?? 0.12 } : null
+}
+
+export function badgePresets(colorTitle: string | null | undefined): EmblemPreset[] {
+  const tone = badgeTone(colorTitle)
+  return BADGES.map(({ slug, name }) => ({
+    id: `${BADGE_PRESET_PREFIX}${slug}`,
+    name,
+    src: `/presets/badges/${slug}-${tone}.png`,
+    thumbSrc: `/presets/badges/${slug}-${tone}.svg`,
+  }))
+}
+
+export function findBackgroundPreset(
+  id: string | null,
+  colorTitle: string | null | undefined,
+): BackgroundPreset | undefined {
+  if (!id) return undefined
+  return [...BACKGROUND_PRESETS, ...FLAG_PRESETS, ...badgePresets(colorTitle)].find((p) => p.id === id)
+}
+
+export function isEmblemPresetUrl(url: string | null | undefined): boolean {
+  return !!url && /^\/presets\/(flags|badges)\//.test(url)
+}
+
+export const CORNER_OPTIONS: Array<{ value: PrintZoneCorner; label: string }> = [
+  { value: 'top-left', label: 'Top left' },
+  { value: 'top-right', label: 'Top right' },
+  { value: 'bottom-left', label: 'Bottom left' },
+  { value: 'bottom-right', label: 'Bottom right' },
 ]
 
 export const CUSTOM_BACKGROUND_NEW = 'custom-new'
@@ -193,10 +277,13 @@ export function resolveCornerPresetTileColor(
 }
 
 export function getCornerLogoPresetLabel(presetId: string): string | null {
-  return LOGO_CORNER_PRESETS.find((p) => p.id === presetId)?.label ?? null
+  return LOGO_CORNER_PRESETS.find((p) => p.id === presetId)?.label ?? cornerBadge(presetId)?.name ?? null
 }
 
 export function resolveCornerLogoPresetSrc(presetId: string, colorTitle: string | null | undefined): string {
+  if (cornerBadge(presetId)) {
+    return `/presets/badges/corner/${presetId.slice(BADGE_PRESET_PREFIX.length)}-${badgeTone(colorTitle)}.png`
+  }
   const preset = LOGO_CORNER_PRESETS.find((p) => p.id === presetId)
   if (!preset) return ''
   if (preset.kind === 'single') return preset.src
