@@ -46,6 +46,7 @@ export function toCheckoutItem(item: CartItem) {
             cornerImageUrl: item.cornerImageUrl,
             cornerImageLabel: item.cornerImageLabel,
             cornerImageSide: item.cornerImageSide,
+            designerLayout: item.designerLayout,
           },
         }
       : {

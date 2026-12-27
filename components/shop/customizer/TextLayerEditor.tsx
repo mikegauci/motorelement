@@ -1,24 +1,11 @@
 'use client'
 
-import Image from 'next/image'
-import { useEffect, useState } from 'react'
-import type { TextLayer, FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
+import { useEffect } from 'react'
+import type { TextLayer, FontOption, PrintZoneCorner } from './types'
 import styles from './styles'
 import SliderRow from './parts/SliderRow'
 import CornerIcon from './parts/CornerIcon'
-import CornerLogoPresetPicker from './parts/CornerLogoPresetPicker'
-import ImageLightbox from './parts/ImageLightbox'
-import { BADGE_CORNER_OPTIONS, CORNER_OPTIONS, cornerBadge, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
-import { useCustomizer } from './CustomizerContext'
-
-interface CornerLogoControls {
-  image: PrintZoneCornerImage
-  onUpdate: (patch: Partial<PrintZoneCornerImage>) => void
-  onUpload: () => void
-  onRemove: () => void
-  garmentColorTitle: string | null
-  onApplyPreset: (presetId: string) => void
-}
+import { CORNER_OPTIONS } from './constants'
 
 interface TextLayerEditorProps {
   textLayers: TextLayer[]
@@ -33,11 +20,9 @@ interface TextLayerEditorProps {
   onMoveTextLayer: (layerId: string, direction: number) => void
   onNudgeTextFontSize: (layerId: string, delta: number) => void
   getPrintZoneCornerPosition: (corner: PrintZoneCorner) => { xPct: number; yPct: number } | null
-  cornerLogo?: CornerLogoControls
   takenCorner?: PrintZoneCorner | null
   logoCorner?: PrintZoneCorner | null
   onSnapToLogo?: (layerId: string) => void
-  designerMode?: boolean
 }
 
 export default function TextLayerEditor({
@@ -52,20 +37,11 @@ export default function TextLayerEditor({
   onMoveTextLayer,
   onNudgeTextFontSize,
   getPrintZoneCornerPosition,
-  cornerLogo,
   takenCorner = null,
   logoCorner = null,
   onSnapToLogo,
   setSelectedTextLayerId,
-  designerMode = false,
 }: TextLayerEditorProps) {
-  const { artworkSide, textPlacement, setMockupViewSide, selectedColorHex } = useCustomizer()
-  const [presetPreviewOpen, setPresetPreviewOpen] = useState(false)
-  const presetTileColor = resolveCornerPresetTileColor(cornerLogo?.garmentColorTitle, selectedColorHex)
-  const cornerPresetLabel = cornerLogo?.image.presetId
-    ? getCornerLogoPresetLabel(cornerLogo.image.presetId)
-    : null
-
   useEffect(() => {
     if (!selectedTextLayer) return
     if (selectedTextLayer.text !== 'Add text') return
@@ -74,14 +50,6 @@ export default function TextLayerEditor({
 
   const cornerOptions = CORNER_OPTIONS.filter((corner) => corner.value !== takenCorner)
   const underLogo = !!logoCorner && selectedTextLayer?.printZoneCorner === logoCorner
-
-  function showTextSide() {
-    setMockupViewSide(
-      textPlacement === 'opposite'
-        ? (artworkSide === 'front' ? 'back' : 'front')
-        : artworkSide
-    )
-  }
 
   function setPrintZoneCorner(layer: TextLayer, corner: PrintZoneCorner) {
     const position = getPrintZoneCornerPosition(corner)
@@ -115,152 +83,11 @@ export default function TextLayerEditor({
     })
   }
 
-  const showCornerImageStandalone =
-    !selectedTextLayer && !!cornerLogo?.image.enabled
-
-  function cornerImageSection() {
-    if (!cornerLogo) return null
-    const { image, garmentColorTitle, onUpdate, onUpload, onRemove, onApplyPreset } = cornerLogo
-    return (
-          <div
-            className={styles.setupBlock}
-          >
-            <button
-              type="button"
-              className={`${styles.printZoneCheckboxLabel} ${image.enabled ? styles.printZoneCheckboxLabelActive : ''}`}
-              onClick={() => onUpdate({ enabled: !image.enabled })}
-              disabled={backgroundControlsLocked}
-            >
-              <input
-                type="checkbox"
-                className={styles.printZoneCheckbox}
-                checked={image.enabled}
-                readOnly
-                tabIndex={-1}
-              />
-              <span>Add image in corner?</span>
-            </button>
-            {image.enabled && (
-              <>
-                {image.side && (
-                  <p className={styles.hint}>This prints on the {image.side}.</p>
-                )}
-                {image.src ? (
-                  <div className={styles.printZoneImagePreviewRow}>
-                    {image.presetId ? (
-                      <button
-                        type="button"
-                        className={styles.printZoneImagePreviewButton}
-                        onClick={() => setPresetPreviewOpen(true)}
-                        aria-label={`Enlarge ${cornerPresetLabel ?? 'preset'} logo preview`}
-                        aria-haspopup="dialog"
-                      >
-                        <Image
-                          src={image.src}
-                          alt=""
-                          width={64}
-                          height={64}
-                          unoptimized
-                          className={styles.printZoneImagePreview}
-                          style={presetTileColor ? { backgroundColor: presetTileColor } : undefined}
-                        />
-                      </button>
-                    ) : (
-                      <Image
-                        src={image.src}
-                        alt="Corner image"
-                        width={64}
-                        height={64}
-                        unoptimized
-                        className={styles.printZoneImagePreview}
-                      />
-                    )}
-                    <div className={styles.printZoneImageActions}>
-                      {image.presetId ? (
-                        <CornerLogoPresetPicker
-                          disabled={backgroundControlsLocked}
-                          garmentColorTitle={garmentColorTitle}
-                          tileColor={presetTileColor}
-                          onSelect={onApplyPreset}
-                          buttonLabel="Replace preset"
-                          buttonClassName={styles.btn}
-                          wrapperClassName="relative"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          className={styles.btn}
-                          onClick={onUpload}
-                          disabled={backgroundControlsLocked}
-                        >
-                          Replace image
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={styles.btn}
-                        onClick={onRemove}
-                        disabled={backgroundControlsLocked}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className={`${styles.printZoneImageUpload} flex-1 min-w-0`}
-                      onClick={onUpload}
-                      disabled={backgroundControlsLocked}
-                    >
-                      Upload corner image
-                    </button>
-                    <CornerLogoPresetPicker
-                      disabled={backgroundControlsLocked}
-                      garmentColorTitle={garmentColorTitle}
-                      tileColor={presetTileColor}
-                      onSelect={onApplyPreset}
-                    />
-                  </div>
-                )}
-                {image.src && (
-                    <div className={styles.printZoneCornerGrid}>
-                      {(cornerBadge(image.presetId) ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS).map((corner) => (
-                        <button
-                          key={corner.value}
-                          type="button"
-                          className={`${styles.printZoneCornerBtn} ${image.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-                          onClick={() => onUpdate({ corner: corner.value })}
-                          disabled={backgroundControlsLocked}
-                          aria-label={corner.label}
-                          title={corner.label}
-                        >
-                          <CornerIcon corner={corner.value} />
-                        </button>
-                      ))}
-                    </div>
-                )}
-              </>
-            )}
-            <ImageLightbox
-              src={presetPreviewOpen && image.enabled && image.presetId ? image.src : null}
-              alt={`${cornerPresetLabel ?? 'Preset'} logo preview`}
-              panelColor={presetTileColor}
-              onClose={() => setPresetPreviewOpen(false)}
-            />
-          </div>
-    )
-  }
-
   return (
-    <div
-      className={designerMode ? styles.textOverlayBlock : undefined}
-      onPointerDown={designerMode ? showTextSide : undefined}
-    >
-      {!showCornerImageStandalone && textLayers.length === 0 ? (
+    <div>
+      {textLayers.length === 0 ? (
         <p className={styles.textOverlayEmpty}>No text layers yet.</p>
-      ) : !designerMode && textLayers.length > 1 ? (
+      ) : textLayers.length > 1 ? (
         <div className={styles.textLayerList}>
           {textLayers.map((layer, idx) => (
             <div
@@ -307,9 +134,9 @@ export default function TextLayerEditor({
         </div>
       ) : null}
       {selectedTextLayer && (
-        <div className={`${styles.textLayerEditor} ${designerMode ? '' : 'first:mt-0'}`}>
+        <div className={`${styles.textLayerEditor} first:mt-0`}>
           <div className={styles.setupBlock}>
-            {!designerMode && <label className={styles.label}>Text</label>}
+            <label className={styles.label}>Text</label>
             <input
               className={styles.input}
               type="text"
@@ -319,131 +146,127 @@ export default function TextLayerEditor({
               placeholder="Add Your Text Here"
             />
           </div>
-          {!designerMode && (
-            <>
-              <div className={styles.textLayerTextFontRow}>
-                <div className={styles.setupBlock}>
-                  <label className={styles.label}>Font style</label>
-                  <select
-                    className={styles.input}
-                    value={selectedTextLayer.fontFamily}
-                    onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { fontFamily: e.target.value })}
-                    disabled={backgroundControlsLocked}
-                  >
-                    {availableFontOptions.map((font) => (
-                      <option key={font.value} value={font.value}>
-                        {font.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className={styles.textLayerColorStyleRow}>
-                <div className={styles.setupBlock}>
-                  <label className={styles.label}>Color</label>
-                  <input
-                    className={styles.colorInput}
-                    type="color"
-                    value={selectedTextLayer.color}
-                    onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { color: e.target.value })}
-                    disabled={backgroundControlsLocked}
-                  />
-                </div>
-                <div className={styles.shadowSwatchGroup}>
-                  <label className={styles.label}>Format</label>
-                  <div className={styles.styleToggleGroup}>
-                    <button
-                      type="button"
-                      className={`${styles.styleToggle} ${selectedTextLayer.bold ? styles.styleToggleActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { bold: !selectedTextLayer.bold })}
-                      disabled={backgroundControlsLocked}
-                      title="Bold"
-                    >
-                      <span className={styles.styleToggleBold}>B</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.styleToggle} ${selectedTextLayer.italic ? styles.styleToggleActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { italic: !selectedTextLayer.italic })}
-                      disabled={backgroundControlsLocked}
-                      title="Italic"
-                    >
-                      <span className={styles.styleToggleItalic}>I</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.styleToggle} ${selectedTextLayer.underline ? styles.styleToggleActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { underline: !selectedTextLayer.underline })}
-                      disabled={backgroundControlsLocked}
-                      title="Underline"
-                    >
-                      <span className={styles.styleToggleUnderline}>U</span>
-                    </button>
-                  </div>
-                </div>
-                <div className={styles.shadowSwatchGroup}>
-                  <label className={styles.label}>Shadow</label>
-                  <div className={styles.shadowSwatches}>
-                    <button
-                      type="button"
-                      className={`${styles.shadowSwatch} ${styles.shadowSwatchOff} ${selectedTextLayer.shadow === 'off' ? styles.shadowSwatchActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'off' })}
-                      disabled={backgroundControlsLocked}
-                      title="No shadow"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><line x1="3" y1="3" x2="13" y2="13" stroke="#999" strokeWidth="1.5" strokeLinecap="round"/><line x1="13" y1="3" x2="3" y2="13" stroke="#999" strokeWidth="1.5" strokeLinecap="round"/></svg>
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.shadowSwatch} ${styles.shadowSwatchBlack} ${selectedTextLayer.shadow === 'black' ? styles.shadowSwatchActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'black' })}
-                      disabled={backgroundControlsLocked}
-                      title="Dark shadow"
-                    >
-                      <span className={styles.shadowSwatchPreview} style={{ background: '#000' }} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.shadowSwatch} ${styles.shadowSwatchWhite} ${selectedTextLayer.shadow === 'white' ? styles.shadowSwatchActive : ''}`}
-                      onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'white' })}
-                      disabled={backgroundControlsLocked}
-                      title="Light shadow"
-                    >
-                      <span className={styles.shadowSwatchPreview} style={{ background: '#fff' }} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div className={styles.setupBlock}>
-                <SliderRow
-                  label="Font size"
-                  displayValue={`${Math.round(selectedTextLayer.fontSizePct * 100)}%`}
-                  min={3}
-                  max={25}
-                  value={Math.round(selectedTextLayer.fontSizePct * 100)}
+          <div className={styles.textLayerTextFontRow}>
+            <div className={styles.setupBlock}>
+              <label className={styles.label}>Font style</label>
+              <select
+                className={styles.input}
+                value={selectedTextLayer.fontFamily}
+                onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { fontFamily: e.target.value })}
+                disabled={backgroundControlsLocked}
+              >
+                {availableFontOptions.map((font) => (
+                  <option key={font.value} value={font.value}>
+                    {font.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className={styles.textLayerColorStyleRow}>
+            <div className={styles.setupBlock}>
+              <label className={styles.label}>Color</label>
+              <input
+                className={styles.colorInput}
+                type="color"
+                value={selectedTextLayer.color}
+                onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { color: e.target.value })}
+                disabled={backgroundControlsLocked}
+              />
+            </div>
+            <div className={styles.shadowSwatchGroup}>
+              <label className={styles.label}>Format</label>
+              <div className={styles.styleToggleGroup}>
+                <button
+                  type="button"
+                  className={`${styles.styleToggle} ${selectedTextLayer.bold ? styles.styleToggleActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { bold: !selectedTextLayer.bold })}
                   disabled={backgroundControlsLocked}
-                  onNudgeDown={() => onNudgeTextFontSize(selectedTextLayer.id, -0.005)}
-                  onNudgeUp={() => onNudgeTextFontSize(selectedTextLayer.id, 0.005)}
-                  onChange={(v) => onUpdateTextLayer(selectedTextLayer.id, { fontSizePct: v / 100 })}
-                />
+                  title="Bold"
+                >
+                  <span className={styles.styleToggleBold}>B</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.styleToggle} ${selectedTextLayer.italic ? styles.styleToggleActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { italic: !selectedTextLayer.italic })}
+                  disabled={backgroundControlsLocked}
+                  title="Italic"
+                >
+                  <span className={styles.styleToggleItalic}>I</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.styleToggle} ${selectedTextLayer.underline ? styles.styleToggleActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { underline: !selectedTextLayer.underline })}
+                  disabled={backgroundControlsLocked}
+                  title="Underline"
+                >
+                  <span className={styles.styleToggleUnderline}>U</span>
+                </button>
               </div>
-              {!selectedTextLayer.printZoneCorner && (
-                <div className={styles.setupBlock}>
-                  <SliderRow
-                    label="Vertical position"
-                    displayValue={Math.round(selectedTextLayer.yPct * 100)}
-                    min={0}
-                    max={100}
-                    value={Math.round(selectedTextLayer.yPct * 100)}
-                    disabled={backgroundControlsLocked}
-                    onNudgeDown={() => onUpdateTextLayer(selectedTextLayer.id, { yPct: Math.max(0, selectedTextLayer.yPct - 0.01) })}
-                    onNudgeUp={() => onUpdateTextLayer(selectedTextLayer.id, { yPct: Math.min(1, selectedTextLayer.yPct + 0.01) })}
-                    onChange={(v) => onUpdateTextLayer(selectedTextLayer.id, { yPct: v / 100 })}
-                  />
-                  <p className="mt-2 text-xs text-muted">Tip: drag the text on the shirt preview to move it.</p>
-                </div>
-              )}
-            </>
+            </div>
+            <div className={styles.shadowSwatchGroup}>
+              <label className={styles.label}>Shadow</label>
+              <div className={styles.shadowSwatches}>
+                <button
+                  type="button"
+                  className={`${styles.shadowSwatch} ${styles.shadowSwatchOff} ${selectedTextLayer.shadow === 'off' ? styles.shadowSwatchActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'off' })}
+                  disabled={backgroundControlsLocked}
+                  title="No shadow"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><line x1="3" y1="3" x2="13" y2="13" stroke="#999" strokeWidth="1.5" strokeLinecap="round"/><line x1="13" y1="3" x2="3" y2="13" stroke="#999" strokeWidth="1.5" strokeLinecap="round"/></svg>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.shadowSwatch} ${styles.shadowSwatchBlack} ${selectedTextLayer.shadow === 'black' ? styles.shadowSwatchActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'black' })}
+                  disabled={backgroundControlsLocked}
+                  title="Dark shadow"
+                >
+                  <span className={styles.shadowSwatchPreview} style={{ background: '#000' }} />
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.shadowSwatch} ${styles.shadowSwatchWhite} ${selectedTextLayer.shadow === 'white' ? styles.shadowSwatchActive : ''}`}
+                  onClick={() => onUpdateTextLayer(selectedTextLayer.id, { shadow: 'white' })}
+                  disabled={backgroundControlsLocked}
+                  title="Light shadow"
+                >
+                  <span className={styles.shadowSwatchPreview} style={{ background: '#fff' }} />
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className={styles.setupBlock}>
+            <SliderRow
+              label="Font size"
+              displayValue={`${Math.round(selectedTextLayer.fontSizePct * 100)}%`}
+              min={3}
+              max={25}
+              value={Math.round(selectedTextLayer.fontSizePct * 100)}
+              disabled={backgroundControlsLocked}
+              onNudgeDown={() => onNudgeTextFontSize(selectedTextLayer.id, -0.005)}
+              onNudgeUp={() => onNudgeTextFontSize(selectedTextLayer.id, 0.005)}
+              onChange={(v) => onUpdateTextLayer(selectedTextLayer.id, { fontSizePct: v / 100 })}
+            />
+          </div>
+          {!selectedTextLayer.printZoneCorner && (
+            <div className={styles.setupBlock}>
+              <SliderRow
+                label="Vertical position"
+                displayValue={Math.round(selectedTextLayer.yPct * 100)}
+                min={0}
+                max={100}
+                value={Math.round(selectedTextLayer.yPct * 100)}
+                disabled={backgroundControlsLocked}
+                onNudgeDown={() => onUpdateTextLayer(selectedTextLayer.id, { yPct: Math.max(0, selectedTextLayer.yPct - 0.01) })}
+                onNudgeUp={() => onUpdateTextLayer(selectedTextLayer.id, { yPct: Math.min(1, selectedTextLayer.yPct + 0.01) })}
+                onChange={(v) => onUpdateTextLayer(selectedTextLayer.id, { yPct: v / 100 })}
+              />
+              <p className="mt-2 text-xs text-muted">Tip: drag the text on the shirt preview to move it.</p>
+            </div>
           )}
           {logoCorner && onSnapToLogo && (
             <div className={styles.setupBlock}>
@@ -475,7 +298,7 @@ export default function TextLayerEditor({
                 readOnly
                 tabIndex={-1}
               />
-              <span>{designerMode ? 'Add text in corner?' : 'Place in a corner'}</span>
+              <span>Place in a corner</span>
             </button>
             {selectedTextLayer.printZoneCorner && (
               <div className={styles.printZoneCornerGrid}>
@@ -495,29 +318,23 @@ export default function TextLayerEditor({
               </div>
             )}
           </div>
-          {cornerImageSection()}
         </div>
       )}
-      {showCornerImageStandalone && (
-        <div className={styles.textLayerEditor}>{cornerImageSection()}</div>
-      )}
-      {!designerMode && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className={styles.btn} onClick={onAddTextLayer} disabled={backgroundControlsLocked}>
-            + Add another text
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" className={styles.btn} onClick={onAddTextLayer} disabled={backgroundControlsLocked}>
+          + Add another text
+        </button>
+        {textLayers.length === 1 && (
+          <button
+            type="button"
+            className={styles.btn}
+            onClick={() => onRemoveTextLayer(textLayers[0].id)}
+            disabled={backgroundControlsLocked}
+          >
+            Remove
           </button>
-          {textLayers.length === 1 && (
-            <button
-              type="button"
-              className={styles.btn}
-              onClick={() => onRemoveTextLayer(textLayers[0].id)}
-              disabled={backgroundControlsLocked}
-            >
-              Remove
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

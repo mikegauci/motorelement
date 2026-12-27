@@ -106,6 +106,26 @@ export async function buildCutoutPng(carUrl: string): Promise<Blob> {
   return canvasToBlob(canvas, 'image/png')
 }
 
+async function drawChestMockup(frontBase: string, chestLayer: ChestLayer, productType: string, size: number) {
+  const [baseImg, chest] = await Promise.all([
+    loadImageElement(frontBase),
+    renderChestLayer(chestLayer, productType, PREVIEW_WIDTH),
+  ])
+  const front = document.createElement('canvas')
+  front.width = size
+  front.height = size
+  const ctx = front.getContext('2d', { alpha: false })!
+  ctx.imageSmoothingQuality = 'high'
+  const baseRect = letterbox(baseImg.naturalWidth, baseImg.naturalHeight, size)
+  ctx.drawImage(baseImg, baseRect.x, baseRect.y, baseRect.w, baseRect.h)
+  drawArtworkClipped(ctx, chest, printZoneRect(baseRect, getChestPrintZone(productType)), CENTERED)
+  return front
+}
+
+export async function buildChestMockup(frontBase: string, chestLayer: ChestLayer, productType: string): Promise<Blob> {
+  return canvasToBlob(await drawChestMockup(frontBase, chestLayer, productType, 1600), 'image/jpeg', 0.93)
+}
+
 export async function buildTwoSidedThumbnail({
   frontBase,
   chestLayer,
@@ -120,19 +140,10 @@ export async function buildTwoSidedThumbnail({
   size?: number
 }): Promise<Blob> {
   const garment = Math.round(size * 0.64)
-  const [baseImg, chest, backCanvas] = await Promise.all([
-    loadImageElement(frontBase),
-    renderChestLayer(chestLayer, productType, PREVIEW_WIDTH),
+  const [front, backCanvas] = await Promise.all([
+    drawChestMockup(frontBase, chestLayer, productType, size),
     drawMockupCanvas(...back),
   ])
-  const front = document.createElement('canvas')
-  front.width = size
-  front.height = size
-  const frontCtx = front.getContext('2d', { alpha: false })!
-  frontCtx.imageSmoothingQuality = 'high'
-  const baseRect = letterbox(baseImg.naturalWidth, baseImg.naturalHeight, size)
-  frontCtx.drawImage(baseImg, baseRect.x, baseRect.y, baseRect.w, baseRect.h)
-  drawArtworkClipped(frontCtx, chest, printZoneRect(baseRect, getChestPrintZone(productType)), CENTERED)
 
   const canvas = document.createElement('canvas')
   canvas.width = size

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { largeCarDesign } from "@/lib/shop/designerLayout";
 import { CartPreview } from "@/components/shared/CartPreview";
 import { useRouter } from "next/navigation";
 import { Check, Plus, SlidersHorizontal, X } from "lucide-react";
@@ -277,6 +278,7 @@ function BundleOffer({
           cornerImageUrl: anchor.cornerImageUrl,
           cornerImageLabel: anchor.cornerImageLabel,
           cornerImageSide: anchor.cornerImageSide,
+          ...largeCarDesign(anchor),
         });
       } else {
         const art = await trimmedArtwork(artworkSource!);

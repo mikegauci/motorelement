@@ -36,13 +36,10 @@ import VehicleInputForm from './VehicleInputForm'
 import IllustrationChoice from './IllustrationChoice'
 import StepSection, { type StepState } from '@/components/shop/product/StepSection'
 import { CAR_PHOTO_INPUT_ID, MOCKUP_ANCHOR_ID, PRODUCT_STEPS, productStepStatus } from '@/components/shop/product/steps'
-import BackgroundPresets, { type CornerBadgeControls } from './BackgroundPresets'
+import BackgroundPresets from './BackgroundPresets'
 import LockedBackgroundNote from './LockedBackgroundNote'
 import CompositeEditor from './CompositeEditor'
 import TextLayerEditor from './TextLayerEditor'
-import TextOverlayToggle from './TextOverlayToggle'
-import TextPlacementSelector from './TextPlacementSelector'
-import ArtworkPositionSelector from './ArtworkPositionSelector'
 import SideDesigner, { type DesignAddition, type DesignItem, type DesignItemId } from './SideDesigner'
 import LogoPanel from './LogoPanel'
 import SecondCarPanel from './SecondCarPanel'
@@ -52,7 +49,6 @@ import {
   contentBySide,
   createSideLogos,
   defaultTextYPct,
-  forDesigner,
   hasLogo,
   hasText,
   logoSlot,
@@ -70,7 +66,7 @@ import GestureGuide from './GestureGuide'
 import CollapsibleTweak from './parts/CollapsibleTweak'
 import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 
-import { useCustomizer, type ArtworkSide, type SecondCarStatus } from './CustomizerContext'
+import { useCustomizer, type ArtworkSide, type DesignerSpec, type SecondCarStatus } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
 import { useCarTags } from '@/hooks/useCarTags'
 import { rankPresetIds, suggestedEmblems, textDefaultsFor } from '@/lib/shop/recommendations'
@@ -107,8 +103,6 @@ export default function ProductCustomizer() {
     artworkUrl,
     artworkSide,
     setArtworkSide,
-    textPlacement,
-    setTextPlacement,
     setArtworkUrl,
     setTextOnlyDataUrl,
     setCornersOnlyDataUrl,
@@ -133,11 +127,7 @@ export default function ProductCustomizer() {
     setCustomerPhotoDataUrl, setLargeCarPhotoDataUrl,
     setCustomerNotes: setContextCustomerNotes,
     setDesignerBackgroundUrl,
-    setDesignerRequestedText,
-    setDesignerTextCorner,
-    setDesignerCornerImageUrl,
-    setDesignerCornerImageLabel,
-    setDesignerCornerImageSide,
+    setDesignerSpec,
     aiArtworkUrl,
     setAiArtworkUrl,
     studio,
@@ -185,10 +175,8 @@ export default function ProductCustomizer() {
   const [mobileDockDismissed, setMobileDockDismissed] = useState(false)
   const [adjustCompositionInView, setAdjustCompositionInView] = useState(false)
   const [customFontOptions, setCustomFontOptions] = useState<FontOption[]>([])
-  const [addTextEnabled, setAddTextEnabled] = useState(false)
   const [openItem, setOpenItem] = useState<DesignItemId | null>('background')
   const [choosingLogoOn, setChoosingLogoOn] = useState<ArtworkSide | null>(null)
-  const [printZoneCornerImage, setPrintZoneCornerImage] = useState<PrintZoneCornerImage>(() => createPrintZoneCornerImage())
   const [sideLogos, setSideLogos] = useState(createSideLogos)
   const carFileRef = useRef<HTMLInputElement>(null)
   const illustrationFileRef = useRef<HTMLInputElement>(null)
@@ -201,16 +189,15 @@ export default function ProductCustomizer() {
   const availableFontOptions = customFontOptions.length > 0 ? customFontOptions : TEXT_FONTS
 
   // ---- Hooks ----
-  const textSide = textPlacement === 'opposite'
-    ? (artworkSide === 'front' ? 'back' : 'front')
-    : artworkSide
+  const isDesignerMode = illustrationMode === 'designer'
+  const designerPlaceholderUrl = isDesignerMode ? resolveDesignerPlaceholderUrl(selectedColorTitle) : null
   const textDefaults = useMemo(
     () => textDefaultsFor({
       garmentColorHex: selectedColorHex,
-      textOnArtworkSide: illustrationMode !== 'designer' || textPlacement === 'same',
-      textSide,
+      textOnArtworkSide: true,
+      textSide: artworkSide,
     }),
-    [selectedColorHex, illustrationMode, textPlacement, textSide]
+    [selectedColorHex, artworkSide]
   )
   const textLayerHook = useTextLayers(availableFontOptions, textDefaults)
   const carTags = useCarTags(lockedBackground ? null : carGenerationId)
@@ -227,8 +214,6 @@ export default function ProductCustomizer() {
   }, [carTags])
   const twoSided = !isFrontOnlyProduct(productType)
   const currentSide: ArtworkSide = twoSided ? mockupViewSide : 'front'
-  const designerHasLogo = hasLogo(printZoneCornerImage)
-  const designerHasText = addTextEnabled && hasText(textLayerHook.textLayers)
 
   const carGen = useCarGeneration({
     carImageDataUrl, customerNotes,
@@ -239,17 +224,17 @@ export default function ProductCustomizer() {
     () => transparentRevision(carGen.revisions, carGen.viewIndex),
     [carGen.revisions, carGen.viewIndex]
   )
-  const firstCarUrl = firstRevision?.url ?? null
-  const second = useSecondCar(firstCarUrl)
+  const firstCarUrl = designerPlaceholderUrl ?? firstRevision?.url ?? null
+  const second = useSecondCar(firstCarUrl, designerPlaceholderUrl)
   const sides = useMemo(
     () => contentBySide({
       layers: textLayerHook.textLayers,
       logos: sideLogos,
-      textSide,
+      textSide: artworkSide,
       frontOnly: !twoSided,
       chestCorner: twoCar ? second.chestCorner : null,
     }),
-    [textLayerHook.textLayers, sideLogos, textSide, twoSided, twoCar, second.chestCorner]
+    [textLayerHook.textLayers, sideLogos, artworkSide, twoSided, twoCar, second.chestCorner]
   )
   const currentTexts = sides[currentSide].texts
   const currentLogo = sides[currentSide].logo
@@ -268,14 +253,13 @@ export default function ProductCustomizer() {
   const canRun = vehicleLocked ? baseReady && !!tweakNotes.trim() : baseReady
   const isRunning = carGen.status === 'running'
   const isDone = carGen.status === 'done'
-  const isDesignerMode = illustrationMode === 'designer'
   const showResults =
     !isDesignerMode &&
     (isRunning || carGen.status.startsWith('error') || carGen.revisions.length > 0)
   const viewingUrl = carGen.revisions.length > 0 ? carGen.revisions[carGen.viewIndex]?.url : null
   const hasTransparentRevision = carGen.revisions.some((r) => r.transparent)
 
-  const twoCarAllowed = oppositeSideEligible(productType) && !lockedBackground && !isDesignerMode
+  const twoCarAllowed = oppositeSideEligible(productType) && !lockedBackground
   const secondCarRunning = twoCar && second.gen.running
   const secondOnBack = twoCar && second.firstOnChest
 
@@ -345,16 +329,15 @@ export default function ProductCustomizer() {
   useEffect(() => {
     if (!isFrontOnlyProduct(productType)) return
     if (artworkSide === 'back') moveCar('front')
-    setTextPlacement('same')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productType, artworkSide, setTextPlacement])
+  }, [productType, artworkSide])
 
   useEffect(() => {
-    if (illustrationMode !== 'designer') return
-    setArtworkUrl(resolveDesignerPlaceholderUrl(selectedColorTitle))
+    if (!designerPlaceholderUrl) return
+    setArtworkUrl(designerPlaceholderUrl)
     setGenerationStatus('done')
     if (!vehicleLocked) setVehicleLocked(true)
-  }, [illustrationMode, vehicleLocked, selectedColorTitle, setArtworkUrl, setGenerationStatus])
+  }, [designerPlaceholderUrl, vehicleLocked, setArtworkUrl, setGenerationStatus])
 
   useEffect(() => {
     if (vehicleLocked && illustrationMode === null && carGen.revisions.length === 0 && !carGen.running) {
@@ -406,65 +389,60 @@ export default function ProductCustomizer() {
     )
   }, [isDesignerMode, selectedBackgroundSrc, setDesignerBackgroundUrl])
 
-  useEffect(() => {
-    if (!isDesignerMode) return
-    if (!addTextEnabled) {
-      setDesignerRequestedText('')
-      setDesignerTextCorner(null)
-      return
+  const designerSpec = useMemo<DesignerSpec | null>(() => {
+    if (!isDesignerMode) return null
+    const fontLabel = (value: string) => availableFontOptions.find((font) => font.value === value)?.label ?? value
+    const describe = ({ texts, logo }: (typeof sides)[ArtworkSide]) => ({
+      texts: texts
+        .filter((layer) => layer.visible && layer.text.trim())
+        .map((layer) => ({
+          text: layer.text.trim(),
+          style: [
+            fontLabel(layer.fontFamily),
+            layer.bold && 'bold',
+            layer.italic && 'italic',
+            layer.underline && 'underlined',
+            layer.shadow !== 'off' && `${layer.shadow} shadow`,
+          ].filter(Boolean).join(', '),
+          color: layer.color,
+          ...(layer.printZoneCorner ? { corner: layer.printZoneCorner.replace('-', ' ') } : {}),
+        })),
+      logo: hasLogo(logo) && logo.src
+        ? {
+            src: logo.src,
+            label: (logo.presetId && getCornerLogoPresetLabel(logo.presetId)) || 'Customer upload',
+            corner: logo.corner.replace('-', ' '),
+          }
+        : null,
+    })
+    return {
+      front: describe(sides.front),
+      back: describe(sides.back),
+      secondCar: twoCar
+        ? {
+            photo: second.sameAsFirst ? null : second.photo,
+            notes: second.sameAsFirst ? '' : second.notes.trim(),
+            aiArtworkUrl: second.sameAsFirst ? null : second.ownArtworkUrl,
+            sameCar: second.sameAsFirst,
+            smallCar: second.firstOnChest ? 'first' : 'second',
+          }
+        : null,
     }
-    const texts = textLayerHook.textLayers
-      .map((layer) => layer.text.trim())
-      .filter(Boolean)
-    setDesignerRequestedText(texts.join('\n'))
-
-    const corners: string[] = []
-    for (const layer of textLayerHook.textLayers) {
-      if (!layer.printZoneCorner) continue
-      corners.push(layer.printZoneCorner)
-    }
-    setDesignerTextCorner(corners.length ? corners.join('; ') : null)
   }, [
     isDesignerMode,
-    addTextEnabled,
-    textLayerHook.textLayers,
-    setDesignerRequestedText,
-    setDesignerTextCorner,
+    availableFontOptions,
+    sides,
+    twoCar,
+    second.sameAsFirst,
+    second.photo,
+    second.notes,
+    second.ownArtworkUrl,
+    second.firstOnChest,
   ])
 
-  useEffect(() => {
-    if (!isDesignerMode) {
-      setDesignerCornerImageUrl(null)
-      setDesignerCornerImageLabel(null)
-      setDesignerCornerImageSide(null)
-      return
-    }
-    if (!printZoneCornerImage.enabled || !printZoneCornerImage.src) {
-      setDesignerCornerImageUrl(null)
-      setDesignerCornerImageLabel(null)
-      setDesignerCornerImageSide(null)
-      return
-    }
-    setDesignerCornerImageUrl(printZoneCornerImage.src)
-    setDesignerCornerImageSide(printZoneCornerImage.side)
-    const presetLabel = printZoneCornerImage.presetId
-      ? getCornerLogoPresetLabel(printZoneCornerImage.presetId)
-      : null
-    const source = presetLabel
-      ? `${presetLabel} preset`
-      : 'Uploaded image'
-    setDesignerCornerImageLabel(`${source} @ ${printZoneCornerImage.corner}`)
-  }, [
-    isDesignerMode,
-    printZoneCornerImage.side,
-    printZoneCornerImage.enabled,
-    printZoneCornerImage.src,
-    printZoneCornerImage.presetId,
-    printZoneCornerImage.corner,
-    setDesignerCornerImageUrl,
-    setDesignerCornerImageLabel,
-    setDesignerCornerImageSide,
-  ])
+  useLayoutEffect(() => {
+    setDesignerSpec(designerSpec)
+  }, [designerSpec, setDesignerSpec])
 
   useLayoutEffect(() => {
     const onCarSide = sides[artworkSide]
@@ -474,7 +452,7 @@ export default function ProductCustomizer() {
   }, [sides, artworkSide, farSide, twoCar, selectedBackgroundSrc, setArtworkHasExtras, setOppositeSideHasContent])
 
   const composite = useCompositeCanvas({
-    transparentCarUrlForPreset: isDesignerMode ? null : transparentCarUrlForPreset,
+    transparentCarUrlForPreset,
     selectedBackgroundSrc, selectedBackgroundIsCustom,
     selectedPreset, isCustomSavedSelection, selectedCustomBg,
     carAdjustXPct, setCarAdjustXPct, carAdjustYPct, setCarAdjustYPct,
@@ -482,7 +460,7 @@ export default function ProductCustomizer() {
     sides, otherSideHasCar: twoCar,
     selectedTextLayerId: activeText?.id ?? null,
     updateTextLayer: textLayerHook.updateTextLayer,
-    backgroundControlsLocked, showResults, desktopDragEnabled,
+    backgroundControlsLocked, showResults: showResults || isDesignerMode, desktopDragEnabled,
     artworkSide, productType, mockupPlacement,
     mockupBaseNaturalWidth, mockupBaseNaturalHeight, sizeTitle: selectedSizeTitle,
   })
@@ -543,7 +521,7 @@ export default function ProductCustomizer() {
   )
 
   const wallArtContentKey =
-    isWallArt(productType) && !isDesignerMode && transparentCarUrlForPreset
+    isWallArt(productType) && transparentCarUrlForPreset
       ? `${transparentCarUrlForPreset}|${selectedBackgroundSrc ?? ''}`
       : null
   const wallArtFitRef = useRef<{ contentKey: string | null; staleComposite: string | null; fittedKey: string | null }>({
@@ -596,7 +574,7 @@ export default function ProductCustomizer() {
     const height = width + Math.ceil(width * 0.22)
     return getPrintZoneCornerTextPosition(width, height, corner, {
       productType,
-      side: isDesignerMode ? textSide : currentSide,
+      side: currentSide,
       placement: mockupPlacement,
       mockupBaseNaturalWidth,
       mockupBaseNaturalHeight,
@@ -605,7 +583,7 @@ export default function ProductCustomizer() {
   }
 
   useMockupGestureController({
-    enabled: !isDesignerMode && !!transparentCarUrlForPreset && !backgroundControlsLocked,
+    enabled: !!transparentCarUrlForPreset && !backgroundControlsLocked,
     getGeometry: composite.getGestureGeometry,
     artworkSide,
     viewSide: currentSide,
@@ -629,11 +607,11 @@ export default function ProductCustomizer() {
     updateLogo: (patch) => updateLogo(currentSide, patch),
   })
 
-  const mobileResultDockSrc = mockupThumbnailUrl || (twoCar ? null : viewingUrl)
+  const mobileResultDockSrc = mockupThumbnailUrl || (twoCar || isDesignerMode ? null : viewingUrl)
   const forceDockForComposition = adjustCompositionInView
   const beginTextDragRef = useRef(composite.beginTextDragAt)
   beginTextDragRef.current = composite.beginTextDragAt
-  const textDragEnabled = !isDesignerMode && !!activeText && !backgroundControlsLocked
+  const textDragEnabled = !!activeText && !backgroundControlsLocked
   useEffect(() => {
     if (!textDragEnabled) {
       setMockupTextDragStart(null)
@@ -654,7 +632,7 @@ export default function ProductCustomizer() {
   }, [])
 
   // ---- Session ----
-  const { sessionRestored } = useSession(
+  useSession(
     {
       customerNotes,
       carImageDataUrl, carImagePreview,
@@ -664,11 +642,8 @@ export default function ProductCustomizer() {
       customBackgroundImageDataUrl, customBackgroundImagePreview, customBackgroundValue,
       carAdjustXPct, carAdjustYPct, carScale, compositionZoom, bgScale,
       textLayers: textLayerHook.textLayers, selectedTextLayerId: textLayerHook.selectedTextLayerId,
-      printZoneCornerImage,
       sideLogos,
       artworkSide,
-      addTextEnabled,
-      textPlacement,
       illustrationMode,
       aiArtworkUrl,
       designerIncludeSourceFiles,
@@ -697,11 +672,8 @@ export default function ProductCustomizer() {
       setCustomBackgroundImageDataUrl, setCustomBackgroundImagePreview, setCustomBackgroundValue,
       setCarAdjustXPct, setCarAdjustYPct, setCarScale, setCompositionZoom, setBgScale,
       setTextLayers: textLayerHook.setTextLayers, setSelectedTextLayerId: textLayerHook.setSelectedTextLayerId,
-      setPrintZoneCornerImage,
       setSideLogos,
       setArtworkSide,
-      setAddTextEnabled,
-      setTextPlacement,
       setIllustrationMode,
       setAiArtworkUrl,
       setDesignerIncludeSourceFiles,
@@ -711,7 +683,6 @@ export default function ProductCustomizer() {
         if ((value as Partial<SecondCarSnapshot> | null | undefined)?.enabled !== true) return
         setTwoCar(true)
         setArtworkSide('back')
-        setTextPlacement('same')
       },
       setStatus: carGen.setStatus,
       resumePendingGeneration: carGen.resumePendingGeneration,
@@ -719,14 +690,6 @@ export default function ProductCustomizer() {
       resumePendingBackgroundGeneration: bgGen.resumePendingBackgroundGeneration,
     }
   )
-
-  useEffect(() => {
-    if (!sessionRestored) return
-    if (addTextEnabled && textLayerHook.textLayers.length === 0) {
-      textLayerHook.addTextLayer()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionRestored])
 
   // ---- Desktop media query ----
   useEffect(() => {
@@ -852,10 +815,6 @@ export default function ProductCustomizer() {
     }
   }
 
-  function updatePrintZoneCornerImage(patch: Partial<PrintZoneCornerImage>) {
-    setPrintZoneCornerImage((prev) => patchedCornerImage(prev, patch))
-  }
-
   function updateLogo(side: ArtworkSide, patch: Partial<PrintZoneCornerImage>) {
     setSideLogos((prev) => {
       const slot = logoSlot(prev, side, !twoSided)
@@ -867,27 +826,7 @@ export default function ProductCustomizer() {
     const file = e.target.files?.[0]
     if (!file) return
     readFileAsDataUrl(file, (dataUrl) => {
-      const upload = { enabled: true, src: dataUrl, presetId: null }
-      if (isDesignerMode) updatePrintZoneCornerImage({ ...upload, side: null })
-      else updateLogo(currentSide, upload)
-    })
-  }
-
-  function applyCornerPreset(presetId: string) {
-    const src = resolveCornerLogoPresetSrc(presetId, selectedColorTitle)
-    if (!src) return
-    updatePrintZoneCornerImage({ enabled: true, src, presetId, side: null })
-  }
-
-  function applyCornerBadge(presetId: string) {
-    const badge = cornerBadge(presetId)
-    if (!badge) return
-    updatePrintZoneCornerImage({
-      enabled: true,
-      src: resolveCornerLogoPresetSrc(presetId, selectedColorTitle),
-      presetId,
-      side: 'front',
-      sizePct: badge.sizePct,
+      updateLogo(currentSide, { enabled: true, src: dataUrl, presetId: null })
     })
   }
 
@@ -913,53 +852,15 @@ export default function ProductCustomizer() {
       const src = resolveCornerLogoPresetSrc(prev.presetId, selectedColorTitle)
       return !src || src === prev.src ? prev : { ...prev, src }
     }
-    setPrintZoneCornerImage(recolored)
     setSideLogos((prev) => {
       const front = recolored(prev.front)
       const back = recolored(prev.back)
       return front === prev.front && back === prev.back ? prev : { front, back }
     })
-  }, [selectedColorTitle, printZoneCornerImage.presetId, printZoneCornerImage.enabled, sideLogos])
-
-  function removePrintZoneCornerImage() {
-    setPrintZoneCornerImage((prev) => ({
-      ...prev,
-      src: null,
-      presetId: null,
-      side: null,
-    }))
-    if (cornerImageFileRef.current) cornerImageFileRef.current.value = ''
-  }
-
-  function handleAddTextToggle(enabled: boolean) {
-    setAddTextEnabled(enabled)
-    if (enabled) {
-      if (textLayerHook.textLayers.length === 0) textLayerHook.addTextLayer()
-    } else {
-      textLayerHook.resetTextLayers()
-      // Without text there is nothing to place; revert so toggling back ON
-      // starts from the safe default.
-      setTextPlacement('same')
-      setPrintZoneCornerImage((prev) => (
-        prev.side === 'front' && cornerBadge(prev.presetId) ? prev : createPrintZoneCornerImage()
-      ))
-    }
-  }
-
-  const cornerBadgeControls: CornerBadgeControls = {
-    image: printZoneCornerImage,
-    feeNote: !oppositeSideEligible(productType) || artworkSide === 'front'
-      ? null
-      : textPlacement === 'opposite' && designerHasText
-        ? 'Included in your front print.'
-        : `Your artwork is on the back, so this adds a front print (${formatOppositeSideFee()}).`,
-    onSelect: applyCornerBadge,
-    onUpdate: updatePrintZoneCornerImage,
-    onRemove: removePrintZoneCornerImage,
-  }
+  }, [selectedColorTitle, sideLogos])
 
   function placedItems(): PlacedItems {
-    return { layers: placeLayers(textLayerHook.textLayers, textSide), logos: sideLogos }
+    return { layers: placeLayers(textLayerHook.textLayers, artworkSide), logos: sideLogos }
   }
 
   function applyItems({ layers, logos }: PlacedItems) {
@@ -982,13 +883,7 @@ export default function ProductCustomizer() {
         ? { printZoneCorner: corner, fontSizePct: SMALL_TEXT_SIZE_PCT }
         : { yPct: defaultTextYPct(side, artworkSide) },
     })
-    setAddTextEnabled(true)
     setOpenItem('text')
-  }
-
-  function removeText(layerId: string) {
-    textLayerHook.removeTextLayer(layerId)
-    if (textLayerHook.textLayers.length <= 1) setAddTextEnabled(false)
   }
 
   function snapTextToLogo(layerId: string) {
@@ -1007,7 +902,6 @@ export default function ProductCustomizer() {
     const firstMovesToChest = artworkSide === 'front'
     applyItems(withSmallCar(placedItems(), artworkSide, second.chestCorner))
     second.setFirstOnChest(firstMovesToChest)
-    setTextPlacement('same')
     setArtworkSide('back')
     setTwoCar(true)
     setMockupViewSide(firstMovesToChest ? 'back' : 'front')
@@ -1016,13 +910,11 @@ export default function ProductCustomizer() {
 
   function continueWithOneCar() {
     const side: ArtworkSide = second.firstOnChest ? 'front' : 'back'
-    const items = withoutSmallCar(placedItems(), side)
-    applyItems(items)
+    applyItems(withoutSmallCar(placedItems(), side))
     setTwoCar(false)
     setArtworkSide(side)
     setMockupViewSide(side)
     setOpenItem('background')
-    return { items, side }
   }
 
   // ---- Reset ----
@@ -1045,21 +937,14 @@ export default function ProductCustomizer() {
     setIsDesignerHandoffOpen(false)
     setCarAdjustXPct(0); setCarAdjustYPct(0); setCarScale(1); setCompositionZoom(1); setBgScale(1)
     setArtworkSide('front')
-    setAddTextEnabled(false)
-    setPrintZoneCornerImage(createPrintZoneCornerImage())
     setSideLogos(createSideLogos())
-    setTextPlacement('same')
     setDownloadArtworkEnabled(false)
     setArtworkHasExtras(false)
     setTextOnlyDataUrl(null)
     setArtworkUrl(null)
     setGenerationStatus('idle')
     setIllustrationMode(null)
-    setDesignerRequestedText('')
-    setDesignerTextCorner(null)
     setDesignerBackgroundUrl(null)
-    setDesignerCornerImageUrl(null)
-    setDesignerCornerImageLabel(null)
     setAiArtworkUrl(null)
     setDesignerIncludeSourceFiles(false)
     setDesignerPriority(false)
@@ -1094,11 +979,6 @@ export default function ProductCustomizer() {
     if (carGen.running || !carImageDataUrl) return
 
     if (carGen.revisions.length > 0) {
-      textLayerHook.setTextLayers(placeLayers(textLayerHook.textLayers, textSide))
-      if (designerHasLogo && !hasLogo(sideLogos.front) && !hasLogo(sideLogos.back)) {
-        const side = printZoneCornerImage.side ?? textSide
-        setSideLogos({ ...sideLogos, [side]: { ...printZoneCornerImage, side } })
-      }
       setIllustrationMode('ai')
       setAiArtworkUrl(null)
       setDesignerIncludeSourceFiles(false)
@@ -1116,37 +996,12 @@ export default function ProductCustomizer() {
     setVehicleLocked(false)
     setArtworkUrl(null)
     setGenerationStatus('idle')
-    setTextOnlyDataUrl(null)
-    setDesignerBackgroundUrl(null)
-    setDesignerRequestedText('')
-    setDesignerTextCorner(null)
-    setDesignerCornerImageUrl(null)
-    setDesignerCornerImageLabel(null)
-    setAddTextEnabled(false)
-    setTextPlacement('same')
-    setPrintZoneCornerImage(createPrintZoneCornerImage())
-    setSideLogos(createSideLogos())
-    textLayerHook.resetTextLayers()
-    setSelectedPresetId(null)
     carGen.runGeneration()
   }
 
   function handleSwitchToDesigner() {
-    if (carGen.running || !viewingUrl) return
-    const textOnlyOnFarSide = hasText(sides[farSide].texts) && !hasText(sides[artworkSide].texts)
-    const carOnlyUrl =
-      (!twoCar && textOnlyOnFarSide ? compositeDataUrl : null) || firstCarUrl || viewingUrl
-    const { items, side: carSide } = twoCar
-      ? continueWithOneCar()
-      : { items: placedItems(), side: artworkSide }
-    const kept = forDesigner(items, carSide)
-    const logo = items.logos[kept.logoSide]
-    setPrintZoneCornerImage(hasLogo(logo) ? { ...logo, side: kept.logoSide } : createPrintZoneCornerImage())
-    setTextPlacement(kept.textSide === carSide ? 'same' : 'opposite')
-    const needsTextPanel = hasLogo(logo) && !cornerBadge(logo.presetId)
-    if (items.layers.length === 0 && needsTextPanel) textLayerHook.addTextLayer()
-    setAddTextEnabled(items.layers.length > 0 || needsTextPanel)
-    setAiArtworkUrl(carOnlyUrl)
+    if (carGen.running || secondCarRunning || !viewingUrl) return
+    setAiArtworkUrl(firstCarUrl || viewingUrl)
     if (tweakNotes.trim()) {
       const changeNote = tweakNotes.trim()
       setCustomerNotes((prev) =>
@@ -1223,8 +1078,6 @@ export default function ProductCustomizer() {
         selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
         recommendedPresetIds={recommendedPresetIds}
         recommendedEmblemIds={recommendedEmblemIds}
-        cornerBadge={isDesignerMode ? cornerBadgeControls : undefined}
-        embedded={!isDesignerMode}
         garmentColorTitle={selectedColorTitle}
         garmentColorHex={selectedColorHex}
         savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
@@ -1284,7 +1137,6 @@ export default function ProductCustomizer() {
     )
   }
   const smallCarCorner = twoCar && currentSide === 'front' ? second.chestCorner : null
-  const designerKeeps = forDesigner(placedItems(), artworkSide)
   const designItems: DesignItem[] = []
   const designAdditions: DesignAddition[] = []
   if (twoCar && (currentSide === 'front' || !second.carUrl)) {
@@ -1296,8 +1148,9 @@ export default function ProductCustomizer() {
       content: (
         <SecondCarPanel
           second={second}
-          firstCarUrl={firstCarUrl}
+          firstCarUrl={isDesignerMode ? carImageDataUrl : firstCarUrl}
           studio={studio}
+          designer={isDesignerMode}
           onSwap={() => second.setFirstOnChest(!second.firstOnChest)}
           onContinueWithOne={continueWithOneCar}
           onShowFront={() => setMockupViewSide('front')}
@@ -1388,7 +1241,7 @@ export default function ProductCustomizer() {
             backgroundControlsLocked={backgroundControlsLocked}
             onAddTextLayer={() => addText(currentSide)}
             onUpdateTextLayer={textLayerHook.updateTextLayer}
-            onRemoveTextLayer={removeText}
+            onRemoveTextLayer={textLayerHook.removeTextLayer}
             onMoveTextLayer={textLayerHook.moveTextLayer}
             onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
             getPrintZoneCornerPosition={getPrintZoneCornerPosition}
@@ -1453,7 +1306,7 @@ export default function ProductCustomizer() {
       <input ref={carFileRef} id={CAR_PHOTO_INPUT_ID} type="file" accept="image/*" aria-label="Upload a photo of your car" style={{ display: 'none' }} onChange={handleCarFile} />
       <input ref={illustrationFileRef} type="file" accept="image/*" aria-label="Upload your own illustration" style={{ display: 'none' }} onChange={handleIllustrationFile} />
 
-      <div ref={showResults ? composite.resultCardRef : undefined}>
+      <div ref={showResults || isDesignerMode ? composite.resultCardRef : undefined}>
         <StepSection
           id={PRODUCT_STEPS[2].id}
           number={3}
@@ -1531,7 +1384,7 @@ export default function ProductCustomizer() {
                       </div>
                     </CollapsibleTweak>
                   </div>
-                  {!!viewingUrl && !carGen.running && (
+                  {!!viewingUrl && !carGen.running && !secondCarRunning && (
                     <div className={styles.tweakDropdownCol}>
                       <CollapsibleTweak
                         label="Prefer a designer?"
@@ -1545,14 +1398,6 @@ export default function ProductCustomizer() {
                           <p className={styles.hint}>
                             Want a hand-drawn finish or a few refinements from a professional designer? We&apos;ll use your photo and this artwork as reference. Takes 2 to 3 days.
                           </p>
-                          {(designerKeeps.dropsLogo || designerKeeps.mergesText) && (
-                            <p className={styles.hint}>
-                              Designer orders take one logo, with all text on one side.
-                              {designerKeeps.dropsLogo && ` We'll keep the logo on the ${designerKeeps.logoSide}.`}
-                              {designerKeeps.mergesText && ` All your text moves to the ${designerKeeps.textSide}.`}
-                              {' '}You can change this afterwards.
-                            </p>
-                          )}
                           <button
                             type="button"
                             className={styles.btn}
@@ -1587,77 +1432,14 @@ export default function ProductCustomizer() {
           title={PRODUCT_STEPS[3].label}
           state={stepState(3)}
         >
-          {isDesignerMode ? (
+          {isDesignerMode || hasTransparentRevision ? (
             <div className={styles.results}>
-              {lockedPreset ? (
-                <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
-              ) : (
-                renderBackgroundPresets()
+              {isDesignerMode && (
+                <p className={`${styles.hint} mb-6`}>
+                  Our designer draws your car where it says “Your custom designed artwork”. Place everything roughly
+                  where you want it, and the designer will finalise the layout.
+                </p>
               )}
-              <input ref={customBackgroundFileRef} type="file" accept="image/*" aria-label="Upload a custom background" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
-
-              {!isFrontOnlyProduct(productType) && (
-                <ArtworkPositionSelector
-                  artworkSide={artworkSide}
-                  setArtworkSide={setArtworkSide}
-                  disabled={false}
-                />
-              )}
-              <TextOverlayToggle
-                enabled={addTextEnabled}
-                onChange={handleAddTextToggle}
-                disabled={false}
-              />
-              {addTextEnabled && !isFrontOnlyProduct(productType) && (
-                <TextPlacementSelector
-                  placement={textPlacement}
-                  onChange={setTextPlacement}
-                  disabled={false}
-                  oppositeFeeLabel={oppositeSideEligible(productType) ? formatOppositeSideFee() : undefined}
-                />
-              )}
-              {addTextEnabled && (
-                <TextLayerEditor
-                  textLayers={textLayerHook.textLayers}
-                  selectedTextLayerId={textLayerHook.selectedTextLayerId}
-                  setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
-                  selectedTextLayer={textLayerHook.selectedTextLayer}
-                  availableFontOptions={availableFontOptions}
-                  backgroundControlsLocked={false}
-                  onAddTextLayer={() => textLayerHook.addTextLayer()}
-                  onUpdateTextLayer={textLayerHook.updateTextLayer}
-                  onRemoveTextLayer={textLayerHook.removeTextLayer}
-                  onMoveTextLayer={textLayerHook.moveTextLayer}
-                  onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
-                  getPrintZoneCornerPosition={getPrintZoneCornerPosition}
-                  cornerLogo={{
-                    image: printZoneCornerImage,
-                    onUpdate: updatePrintZoneCornerImage,
-                    onUpload: () => cornerImageFileRef.current?.click(),
-                    onRemove: removePrintZoneCornerImage,
-                    garmentColorTitle: selectedColorTitle,
-                    onApplyPreset: applyCornerPreset,
-                  }}
-                  designerMode
-                />
-              )}
-              <DesignerYesNoSection
-                title="Include Source Files?"
-                ariaLabel="Include source files"
-                intro={`Get editable source files with your finished illustration for ${formatDesignerSourceFilesPrice()}.`}
-                enabled={designerIncludeSourceFiles}
-                onChange={setDesignerIncludeSourceFiles}
-              />
-              <DesignerYesNoSection
-                title="Priority"
-                ariaLabel="Priority rush order"
-                intro={`Rush order: a designer finishes it in under 24 hours for ${formatDesignerPriorityPrice()}.`}
-                enabled={designerPriority}
-                onChange={setDesignerPriority}
-              />
-            </div>
-          ) : hasTransparentRevision ? (
-            <div className={styles.results}>
               {lockedPreset && transparentCarUrlForPreset && currentSide === artworkSide && (
                 <div className="mb-6">
                   <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
@@ -1679,12 +1461,30 @@ export default function ProductCustomizer() {
                 disabled={backgroundControlsLocked}
               />
               <input ref={customBackgroundFileRef} type="file" accept="image/*" aria-label="Upload a custom background" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
-              {transparentCarUrlForPreset && !studio && (
+              {transparentCarUrlForPreset && !studio && !isDesignerMode && (
                 <DownloadArtworkSection
                   enabled={downloadArtworkEnabled}
                   onChange={setDownloadArtworkEnabled}
                   disabled={backgroundControlsLocked}
                 />
+              )}
+              {isDesignerMode && (
+                <>
+                  <DesignerYesNoSection
+                    title="Include Source Files?"
+                    ariaLabel="Include source files"
+                    intro={`Get editable source files with your finished illustration for ${formatDesignerSourceFilesPrice()}.`}
+                    enabled={designerIncludeSourceFiles}
+                    onChange={setDesignerIncludeSourceFiles}
+                  />
+                  <DesignerYesNoSection
+                    title="Priority"
+                    ariaLabel="Priority rush order"
+                    intro={`Rush order: a designer finishes it in under 24 hours for ${formatDesignerPriorityPrice()}.`}
+                    enabled={designerPriority}
+                    onChange={setDesignerPriority}
+                  />
+                </>
               )}
             </div>
           ) : (

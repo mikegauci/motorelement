@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { DesignerLayout } from "@/lib/shop/designerLayout";
 
 export type CartLineKind = "bundle" | "brand";
 
@@ -31,6 +32,7 @@ export interface CartItem {
   cornerImageUrl?: string;
   cornerImageLabel?: string;
   cornerImageSide?: "front" | "back";
+  designerLayout?: DesignerLayout;
   includeSourceFiles?: boolean;
   designerPriority?: boolean;
   customersCornerOptIn?: boolean;

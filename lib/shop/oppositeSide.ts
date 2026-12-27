@@ -1,3 +1,5 @@
+import { designerSideHasContent, type DesignerLayout } from './designerLayout'
+
 export const OPPOSITE_SIDE_PRICE_CENTS = 800
 
 const OPPOSITE_SIDE_PRODUCT_TYPES = ['t-shirt', 'hoodie']
@@ -27,8 +29,12 @@ export function designerOppositeSide(item: {
   textCorner?: string
   cornerImageUrl?: string
   cornerImageSide?: PrintSide
+  designerLayout?: DesignerLayout
 }): PrintSide | null {
   const opposite = otherSide(item.artworkSide ?? 'front')
+  if (item.designerLayout) {
+    return item.designerLayout.secondCar || designerSideHasContent(item.designerLayout[opposite]) ? opposite : null
+  }
   const textSide = item.textPlacement === 'opposite' ? opposite : null
   const cornerImageSide = item.cornerImageUrl ? (item.cornerImageSide ?? textSide) : null
   const hasText = !!item.requestedText?.trim() || !!item.textCorner?.trim()
@@ -48,6 +54,7 @@ export function cartItemOppositeSide(item: {
   textCorner?: string
   cornerImageUrl?: string
   cornerImageSide?: PrintSide
+  designerLayout?: DesignerLayout
 }): PrintSide | null {
   if (item.lineKind === 'brand' || !oppositeSideEligible(item.type)) return null
   if (item.illustrationMode === 'designer') return designerOppositeSide(item)

@@ -3,6 +3,7 @@ import { orderRef } from '@/lib/orders/orderRef'
 import { emailFrom } from './layout'
 import { isRealBackgroundUrl } from '@/components/shop/customizer/constants'
 import { sanitizeBriefImageUrl } from './safeImageUrl'
+import { designerSideLines, PRINT_SIDES, type DesignerLayout } from '@/lib/shop/designerLayout'
 
 export interface DesignerBriefItem {
   productType: string
@@ -20,6 +21,7 @@ export interface DesignerBriefItem {
   cornerImageUrl?: string
   cornerImageLabel?: string
   cornerImageSide?: 'front' | 'back'
+  designerLayout?: DesignerLayout
   includeSourceFiles?: boolean
   designerPriority?: boolean
 }
@@ -40,6 +42,37 @@ function imageBlock(label: string, url: string) {
   `
 }
 
+function noteBlock(label: string, notes: string) {
+  return `<p><strong>${escapeHtml(label)}:</strong></p><p>${escapeHtml(notes.trim()).replace(/\n/g, '<br/>')}</p>`
+}
+
+function layoutBlocks(layout: DesignerLayout, artworkSide: 'front' | 'back') {
+  const parts: string[] = []
+  const second = layout.secondCar
+  if (second) {
+    parts.push('<h3>Second car</h3>')
+    const photo = sanitizeBriefImageUrl(second.photoUrl)
+    if (photo) parts.push(imageBlock('Second car image', photo))
+    if (second.sameCar) parts.push('<p>Same car on both sides.</p>')
+    if (second.notes?.trim()) parts.push(noteBlock('Second car notes', second.notes))
+    const art = sanitizeBriefImageUrl(second.aiArtworkUrl)
+    if (art) parts.push(imageBlock('Generated second car artwork', art))
+  }
+  for (const side of PRINT_SIDES) {
+    const lines = designerSideLines(layout, side, artworkSide)
+    if (!lines.length) continue
+    parts.push(`<h3>${side === 'front' ? 'Front' : 'Back'}</h3>`)
+    for (const { label, value } of lines) {
+      parts.push(`<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value).replace(/\n/g, ' · ')}</p>`)
+    }
+    const preview = sanitizeBriefImageUrl(layout[side]?.previewUrl)
+    if (preview) parts.push(imageBlock(`${side === 'front' ? 'Front' : 'Back'} layout`, preview))
+    const logo = sanitizeBriefImageUrl(layout[side]?.logo?.url)
+    if (logo) parts.push(imageBlock('Logo file', logo))
+  }
+  return parts
+}
+
 function buildItemHtml(item: DesignerBriefItem, index: number) {
   const parts: string[] = [
     `<h2>Item ${index + 1}</h2>`,
@@ -50,7 +83,7 @@ function buildItemHtml(item: DesignerBriefItem, index: number) {
       item.designerPriority ? 'PRIORITY — under 24 hours' : 'Standard — 1–3 days'
     )}</p>`,
     `<p><strong>Include source files:</strong> ${item.includeSourceFiles ? 'Yes' : 'No'}</p>`,
-    imageBlock('Original car image', item.customerPhotoUrl),
+    imageBlock(item.designerLayout?.secondCar ? 'First car image' : 'Original car image', item.customerPhotoUrl),
   ]
 
   if (item.aiArtworkUrl) {
@@ -58,13 +91,17 @@ function buildItemHtml(item: DesignerBriefItem, index: number) {
     if (safeAi) parts.push(imageBlock('Generated car artwork', safeAi))
   }
   if (item.customerNotes?.trim()) {
-    parts.push(`<p><strong>Notes:</strong></p><p>${escapeHtml(item.customerNotes.trim()).replace(/\n/g, '<br/>')}</p>`)
+    parts.push(noteBlock('Notes', item.customerNotes))
   }
   const safeBackground = isRealBackgroundUrl(item.backgroundUrl)
     ? sanitizeBriefImageUrl(item.backgroundUrl)
     : undefined
   if (safeBackground) {
     parts.push(imageBlock('Background', safeBackground))
+  }
+  if (item.designerLayout) {
+    parts.push(...layoutBlocks(item.designerLayout, item.artworkSide ?? 'front'))
+    return parts.join('\n')
   }
   if (item.requestedText?.trim()) {
     parts.push(
