@@ -1,9 +1,10 @@
 import { requireServiceClient } from '@/lib/supabase/storage'
 import { getOrderById } from '@/lib/supabase/queries/orders'
 import { getStorefrontProductsByIds } from '@/lib/supabase/queries/products'
-import { sanitizeBriefImageUrl } from '@/lib/email/safeImageUrl'
+import { orderItemImage, orderItemPreview } from '@/lib/orders/itemImage'
 import { BRAND_TEE_NAME } from '@/lib/shop/upsells'
 import type { Order } from '@/types/order'
+import type { Product } from '@/types/product'
 
 const REVIEWABLE_STATUSES = ['shipped', 'delivered'] as const
 
@@ -39,42 +40,39 @@ export async function orderHasReview(orderId: string) {
   return (data?.length ?? 0) > 0
 }
 
-async function orderProductNames(order: Order) {
-  const items = order.items ?? []
-  const { data: products } = await getStorefrontProductsByIds(
-    Array.from(new Set(items.map((item) => item.productId)))
+async function orderProducts(order: Order) {
+  const { data } = await getStorefrontProductsByIds(
+    Array.from(new Set((order.items ?? []).map((item) => item.productId)))
   )
-  const names = new Map((products ?? []).map((product) => [product.id, product.name]))
+  return data ?? []
+}
+
+function orderProductNames(order: Order, products: Product[]) {
+  const names = new Map(products.map((product) => [product.id, product.name]))
   return Array.from(
     new Set(
-      items.map((item) =>
+      (order.items ?? []).map((item) =>
         item.customization?.lineKind === 'brand' ? BRAND_TEE_NAME : names.get(item.productId) ?? 'Custom item'
       )
     )
   )
 }
 
-function orderThumbnail(order: Order) {
-  for (const item of order.items ?? []) {
-    const url =
-      sanitizeBriefImageUrl(item.customization?.thumbnailUrl) ??
-      sanitizeBriefImageUrl(item.frontArtworkUrl) ??
-      sanitizeBriefImageUrl(item.backArtworkUrl)
-    if (url) return url
-  }
-  return null
+function orderThumbnail({ items = [] }: Order, products: Product[]) {
+  const item = items.find(orderItemPreview) ?? items.find((candidate) => orderItemImage(candidate, products))
+  return item ? orderItemImage(item, products) : null
 }
 
 export async function loadReviewableOrder(orderId: string): Promise<ReviewableOrder | null> {
   const { data: order, error } = await getOrderById(orderId)
   if (error) throw new Error(`order lookup: ${error}`)
   if (!order) return null
-  const [productNames, reviewed] = await Promise.all([orderProductNames(order), orderHasReview(order.id)])
+  const [products, reviewed] = await Promise.all([orderProducts(order), orderHasReview(order.id)])
   return {
     order,
     firstName: firstNameFrom(order.shippingAddress?.name),
-    productNames,
-    thumbnailUrl: orderThumbnail(order),
+    productNames: orderProductNames(order, products),
+    thumbnailUrl: orderThumbnail(order, products),
     reviewed,
     eligible: isReviewableOrder(order),
   }
