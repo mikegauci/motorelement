@@ -14,7 +14,21 @@ export type OrderShareAccess =
   | { via: "email"; token: string }
   | { via: "account" };
 export type SharedDesignEvent = "share" | "visit" | "make_yours";
-export type SharedTheme = "dark" | "light";
+
+export const SHARE_THEMES = ["dark", "light", "white", "red", "blue"] as const;
+export type SharedTheme = (typeof SHARE_THEMES)[number];
+export const SHARE_THEME_HEADER = "x-share-theme";
+export const SHARE_BACKGROUNDS: Record<SharedTheme, { label: string; color: string }> = {
+  dark: { label: "Black", color: "#121212" },
+  light: { label: "Cream", color: "#f3efe6" },
+  white: { label: "White", color: "#ffffff" },
+  red: { label: "Red", color: "#dc2626" },
+  blue: { label: "Blue", color: "#7db9e8" },
+};
+
+export function isSharedTheme(value: unknown): value is SharedTheme {
+  return SHARE_THEMES.some((theme) => theme === value);
+}
 
 export function isSharedDesignToken(value: unknown): value is string {
   return typeof value === "string" && TOKEN_PATTERN.test(value);

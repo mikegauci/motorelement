@@ -1,7 +1,7 @@
 import path from "node:path";
 import sharp from "sharp";
 import { computeAlphaBoundsRaw } from "@/lib/image/alphaBounds";
-import type { SharedTheme as Theme } from "./path";
+import { SHARE_BACKGROUNDS, type SharedTheme as Theme } from "./path";
 
 const PICTURE = { width: 1080, height: 1350 };
 const ARTWORK_AREA = { left: 140, top: 90, width: 800, height: 1040 };
@@ -22,13 +22,23 @@ const LOST_PART_HIDDEN = 0.85;
 type Rgb = [number, number, number];
 type Raster = { data: Buffer; width: number; height: number };
 
-const BACKGROUNDS: Record<Theme, Rgb> = { dark: [18, 18, 18], light: [243, 239, 230] };
+const OVERLAYS: Record<Theme, "dark" | "light" | "red"> = {
+  dark: "dark",
+  light: "light",
+  white: "light",
+  red: "red",
+  blue: "light",
+};
+const SHOWS_LIGHT_FRINGE: Theme[] = ["dark", "red", "blue"];
+
+const backgroundRgb = (theme: Theme) =>
+  [1, 3, 5].map((start) => parseInt(SHARE_BACKGROUNDS[theme].color.slice(start, start + 2), 16)) as Rgb;
 
 export class SharePictureError extends Error {}
 
 const luma = (data: Buffer, i: number) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
 
-const overlayPath = (theme: Theme) => path.join(process.cwd(), "public/images/share", `overlay-${theme}.png`);
+const overlayPath = (theme: Theme) => path.join(process.cwd(), "public/images/share", `overlay-${OVERLAYS[theme]}.png`);
 
 const rgb = ([r, g, b]: Rgb) => ({ r, g, b });
 
@@ -140,9 +150,9 @@ function hiddenOn({ data, width, height }: Raster, background: Rgb) {
 }
 
 function chooseTheme(artwork: Raster): Theme {
-  const dark = hiddenOn(artwork, BACKGROUNDS.dark);
+  const dark = hiddenOn(artwork, backgroundRgb("dark"));
   if (dark.hidden < HIDDEN_SHARE && dark.lost < LOST_PART_SHARE) return "dark";
-  const light = hiddenOn(artwork, BACKGROUNDS.light);
+  const light = hiddenOn(artwork, backgroundRgb("light"));
   return light.hidden + light.lost < dark.hidden + dark.lost ? "light" : "dark";
 }
 
@@ -160,14 +170,14 @@ async function readArtwork(source: Buffer, maxPixels: number): Promise<Raster> {
 
 export async function renderSharePicture(
   source: Buffer,
-  maxPixels = MAX_INPUT_PIXELS
+  { maxPixels = MAX_INPUT_PIXELS, theme: chosen }: { maxPixels?: number; theme?: Theme } = {}
 ): Promise<{ picture: Buffer; theme: Theme }> {
   const artwork = await readArtwork(source, maxPixels).catch((error) => {
     throw error instanceof SharePictureError ? error : new SharePictureError("The artwork couldn't be read.");
   });
-  const theme = chooseTheme(artwork);
-  const { data, width, height } = theme === "dark" ? removeLightFringe(artwork) : artwork;
-  const picture = await sharp({ create: { ...PICTURE, channels: 3, background: rgb(BACKGROUNDS[theme]) } })
+  const theme = chosen ?? chooseTheme(artwork);
+  const { data, width, height } = SHOWS_LIGHT_FRINGE.includes(theme) ? removeLightFringe(artwork) : artwork;
+  const picture = await sharp({ create: { ...PICTURE, channels: 3, background: rgb(backgroundRgb(theme)) } })
     .composite([
       {
         input: data,
@@ -183,7 +193,7 @@ export async function renderSharePicture(
 }
 
 export async function renderLinkPreview(picture: Buffer, theme: Theme): Promise<Buffer> {
-  const background = rgb(BACKGROUNDS[theme]);
+  const background = rgb(backgroundRgb(theme));
   const artwork = await sharp(await sharp(picture).extract(ARTWORK_AREA).toBuffer())
     .trim({ background, threshold: 16 })
     .resize(PREVIEW_ARTWORK.width, PREVIEW_ARTWORK.height, { fit: "inside" })

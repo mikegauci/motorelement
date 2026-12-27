@@ -61,6 +61,13 @@ const BLACK = { r: 8, g: 8, b: 8, alpha: 1 };
 const params = (token) => ({ params: Promise.resolve({ token }) });
 const post = (body, { slug = "tee", origin = ORIGIN } = {}) =>
   createRoute.POST(new Request(`${ORIGIN}/api/shared-designs?product=${slug}`, { method: "POST", headers: { origin, "content-type": "image/png" }, body }));
+const recolor = (token, key, theme, body, origin = ORIGIN) =>
+  tokenRoute.PUT(
+    new Request(`${ORIGIN}/api/shared-designs/${token}?theme=${theme}`, { method: "PUT", headers: { origin, "content-type": "image/png", "x-remove-key": key }, body }),
+    params(token)
+  );
+const pixel = async (image, left, top) => [...(await sharp(image).extract({ left, top, width: 1, height: 1 }).raw().toBuffer())];
+const near = (actual, expected) => actual.every((value, i) => Math.abs(value - expected[i]) <= 4);
 const event = (token, name, { agent = BROWSER, origin = ORIGIN } = {}) =>
   tokenRoute.POST(
     new Request(`${ORIGIN}/api/shared-designs/${token}`, { method: "POST", headers: { origin, "user-agent": agent }, body: JSON.stringify({ event: name }) }),
@@ -114,6 +121,7 @@ test.before(async () => {
   db.migrate("20261226194447_shared_designs.sql");
   db.migrate("20261226210000_shared_design_ownership.sql");
   db.migrate("20261226221500_share_after_order.sql");
+  db.migrate("20261227110000_share_colors.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     assert.equal(url.origin, DATABASE_URL);
@@ -190,6 +198,56 @@ test("dark artwork gets a light background, and tall or wide artwork stays insid
       }
     }
   }
+});
+
+test("the browser that made a link can change its color, and the link stays the same", async () => {
+  const body = await artwork(GREEN);
+  const { token, key } = await (await post(body)).json();
+  await event(token, "share");
+  for (const [theme, color] of Object.entries({ red: [220, 38, 38], blue: [125, 185, 232], white: [255, 255, 255], light: [243, 239, 230], dark: [18, 18, 18] })) {
+    assert.equal((await recolor(token, key, theme, body)).status, 200);
+    const response = await picture(token);
+    assert.equal(response.headers.get("x-share-theme"), theme);
+    const image = Buffer.from(await response.arrayBuffer());
+    assert.ok(near(await pixel(image, 5, 5), color), theme);
+    assert.ok(near(await pixel(image, 540, 610), [40, 200, 60]), `${theme} artwork`);
+    assert.ok(near(await pixel(Buffer.from(await (await preview(token)).arrayBuffer()), 5, 5), color), `${theme} preview`);
+    assert.equal(files.size, 1);
+  }
+  assert.equal((await row(token)).shares, 1);
+});
+
+test("the address and logo stay readable on every color", async () => {
+  const body = await artwork(GREEN);
+  const { token, key } = await (await post(body)).json();
+  for (const [theme, background] of Object.entries({ dark: 18, light: 239, white: 255, red: 85, blue: 178 })) {
+    await recolor(token, key, theme, body);
+    const image = files.get((await row(token)).picture_path);
+    for (const area of [{ left: 50, top: 1240, width: 310, height: 64 }, { left: 860, top: 1170, width: 190, height: 140 }]) {
+      const { channels } = await sharp(await sharp(image).extract(area).greyscale().toBuffer()).stats();
+      assert.ok(Math.max(channels[0].max - background, background - channels[0].min) > 120, `${theme} ${area.left}`);
+    }
+  }
+});
+
+test("colors can't be changed by others, to unknown colors, or after removal", async () => {
+  const body = await artwork(RED);
+  const { token, key } = await share();
+  const other = await share();
+  assert.equal((await recolor(token, other.key, "red", body)).status, 404);
+  assert.equal((await recolor("nope", key, "red", body)).status, 404);
+  assert.equal((await recolor(token, key, "red", body, "https://evil.example")).status, 403);
+  for (const theme of ["pink", "", "toString"]) assert.equal((await recolor(token, key, theme, body)).status, 400);
+  assert.equal((await recolor(token, key, "red", Buffer.from("<html>"))).status, 400);
+  process.env.VERCEL_ENV = "preview";
+  assert.equal((await recolor(token, key, "red", body)).status, 403);
+  delete process.env.VERCEL_ENV;
+  assert.equal((await row(token)).theme, "dark");
+  const { id, picture_path: picturePath } = await row(token);
+  await remove(token, key);
+  assert.equal((await recolor(token, key, "red", body)).status, 404);
+  assert.equal(await designs.replaceSharedPicture({ id, picturePath }, Buffer.from("x"), "red"), false);
+  assert.equal(files.size, 1);
 });
 
 test("bad requests are refused and leave nothing behind", async () => {

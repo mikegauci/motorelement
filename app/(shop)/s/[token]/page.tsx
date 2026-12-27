@@ -10,7 +10,7 @@ import { REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { findSharedDesign, markSharedDesignOpened } from "@/lib/sharedDesigns/designs";
 import { friendOfferPath } from "@/lib/sharedDesigns/friendOffer";
-import { sharedDesignPath, sharedPicturePath, sharedPreviewPath } from "@/lib/sharedDesigns/path";
+import { SHARE_BACKGROUNDS, sharedDesignPath, sharedPicturePath, sharedPreviewPath } from "@/lib/sharedDesigns/path";
 import type { ProductType } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +62,7 @@ export default async function SharedDesignPage(props: Props) {
     <div className="bg-void py-6 md:py-10">
       <Container>
         <div className="grid items-center gap-7 md:grid-cols-[1.25fr_1fr] md:gap-16">
-          <div className={theme === "dark" ? "bg-[#121212]" : "bg-[#f3efe6]"}>
+          <div style={{ backgroundColor: SHARE_BACKGROUNDS[theme].color }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={sharedPicturePath(token)}

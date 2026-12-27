@@ -6,6 +6,7 @@ import { captureServerError } from "@/lib/observability/server";
 import { friendOfferPath } from "@/lib/sharedDesigns/friendOffer";
 import { orderFor } from "@/lib/sharedDesigns/orderAccess";
 import { NotShareableError, shareOrderItem } from "@/lib/sharedDesigns/orderDesigns";
+import { SHARE_THEMES } from "@/lib/sharedDesigns/path";
 import { SharePictureError } from "@/lib/sharedDesigns/picture";
 import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 
@@ -15,6 +16,7 @@ export const maxDuration = 60;
 
 const inputSchema = z.object({
   itemId: z.uuid(),
+  theme: z.enum(SHARE_THEMES).optional(),
   access: z.discriminatedUnion("via", [
     z.object({
       via: z.literal("order"),
@@ -30,7 +32,7 @@ const refuse = (error: string, status: number) => NextResponse.json({ error }, {
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return refuse("Forbidden", 403);
   const limited = await enforceRateLimits([
-    ipRule(request, "share-order", 20, 15 * 60, "Too many tries. Please wait a few minutes and try again."),
+    ipRule(request, "share-order", 40, 15 * 60, "Too many tries. Please wait a few minutes and try again."),
   ]);
   if (limited) return limited;
   if (!(await canShareDesigns())) return refuse("Sharing isn't available right now.", 403);
@@ -39,12 +41,12 @@ export async function POST(request: Request) {
   if (body.response) return body.response;
   const input = inputSchema.safeParse(body.data);
   if (!input.success) return refuse("This artwork can't be shared.", 400);
-  const { itemId, access } = input.data;
+  const { itemId, access, theme } = input.data;
 
   try {
     const order = await orderFor(access, itemId);
     if (!order) return refuse("This artwork can't be shared.", 404);
-    const link = await shareOrderItem(order, itemId, access.via);
+    const link = await shareOrderItem(order, itemId, access.via, theme);
     const offer = await friendOfferPath({ customerId: order.customerId, orderId: order.id });
     return NextResponse.json({ ...link, offer: offer !== null }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

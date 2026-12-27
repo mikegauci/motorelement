@@ -6,7 +6,17 @@ import { Download, Link2, Loader2, Share, X } from "lucide-react";
 import { REFERRAL_CREDIT, REFERRAL_MINIMUM, REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
 import { formatDownloadArtworkPrice } from "@/lib/shop/downloadArtwork";
 import { findOwnLink, forgetOwnLink, saveOwnLink, type OwnLink } from "@/lib/sharedDesigns/ownLinks";
-import { sharedDesignPath, sharedPicturePath, type OrderShareAccess } from "@/lib/sharedDesigns/path";
+import {
+  isSharedTheme,
+  SHARE_BACKGROUNDS,
+  SHARE_THEME_HEADER,
+  SHARE_THEMES,
+  SHARED_DESIGN_KEY_HEADER,
+  sharedDesignPath,
+  sharedPicturePath,
+  type OrderShareAccess,
+  type SharedTheme,
+} from "@/lib/sharedDesigns/path";
 import { trackSharedDesign } from "@/lib/sharedDesigns/track";
 import { fingerprint, reducedArtwork } from "./artworkFile";
 import { RemoveOwnLink } from "./RemoveOwnLink";
@@ -26,14 +36,33 @@ const savesThroughShareSheet = () => /iPhone|iPad|iPod/.test(navigator.userAgent
 type NewDesign = { productSlug: string; artwork: string };
 type OrderedDesign = { itemId: string; access: OrderShareAccess };
 type Design = NewDesign | OrderedDesign;
-type Ready = { link: { token: string; key?: string }; offer: boolean; url: string; picture: File; pictureUrl: string };
+type Picture = { file: File; theme: SharedTheme | null };
+type Ready = {
+  link: { token: string; key?: string };
+  offer: boolean;
+  url: string;
+  picture: Picture;
+  pictureUrl: string;
+  recolor: (theme: SharedTheme) => Promise<void>;
+};
 type State = { status: "loading" } | { status: "failed"; error: string } | { status: "removed" } | ({ status: "ready" } & Ready);
 
-async function fetchPicture(token: string) {
+async function fetchPicture(token: string): Promise<Picture | null> {
   const response = await fetch(sharedPicturePath(token), { cache: "no-store" });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("We couldn't load your picture. Please try again.");
-  return new File([await response.blob()], PICTURE_NAME, { type: "image/jpeg" });
+  const theme = response.headers.get(SHARE_THEME_HEADER);
+  return {
+    file: new File([await response.blob()], PICTURE_NAME, { type: "image/jpeg" }),
+    theme: isSharedTheme(theme) ? theme : null,
+  };
+}
+
+const COLOR_ERROR = "We couldn't change the color. Please try again.";
+
+async function failure(response: Response, fallback: string) {
+  const data = await response.json().catch(() => ({}));
+  return typeof data.error === "string" ? data.error : fallback;
 }
 
 async function createLink(file: Blob, productSlug: string, artwork: string): Promise<OwnLink> {
@@ -60,31 +89,49 @@ async function linkForNewDesign({ artwork: source, productSlug }: NewDesign) {
     picture = await fetchPicture(link.token);
     if (!picture) throw new Error("We couldn't load your picture. Please try again.");
   }
-  return { link, picture, offer: false };
+  const { token, key } = link;
+  const recolor = async (theme: SharedTheme) => {
+    const response = await fetch(`/api/shared-designs/${token}?theme=${theme}`, {
+      method: "PUT",
+      headers: { "Content-Type": "image/png", [SHARED_DESIGN_KEY_HEADER]: key },
+      body: file,
+    });
+    if (!response.ok) throw new Error(await failure(response, COLOR_ERROR));
+  };
+  return { link, picture, offer: false, recolor };
 }
 
-async function linkForOrder({ itemId, access }: OrderedDesign) {
+async function requestOrderLink({ itemId, access }: OrderedDesign, theme?: SharedTheme) {
   const response = await fetch("/api/shared-designs/order", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ itemId, access }),
+    body: JSON.stringify({ itemId, access, theme }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.token) throw new Error(data.error || "We couldn't make your link. Please try again.");
-  const { token, key, offer } = data as { token: string; key: string | null; offer: boolean };
+  return data as { token: string; key: string | null; offer: boolean };
+}
+
+async function linkForOrder(design: OrderedDesign) {
+  const { itemId } = design;
+  const { token, key, offer } = await requestOrderLink(design);
   if (key) saveOwnLink({ token, key, artwork: `order:${itemId}` });
+  const recolor = async (theme: SharedTheme) => {
+    await requestOrderLink(design, theme);
+  };
   const picture = await fetchPicture(token);
   if (!picture) throw new Error("We couldn't load your picture. Please try again.");
-  return { link: { token, key: key ?? findOwnLink({ token })?.key }, picture, offer };
+  return { link: { token, key: key ?? findOwnLink({ token })?.key }, picture, offer, recolor };
 }
 
 async function prepare(design: Design): Promise<Ready> {
-  const { link, picture, offer } = await ("itemId" in design ? linkForOrder(design) : linkForNewDesign(design));
+  const { link, picture, offer, recolor } = await ("itemId" in design ? linkForOrder(design) : linkForNewDesign(design));
   return {
     link,
     offer,
     picture,
-    pictureUrl: URL.createObjectURL(picture),
+    recolor,
+    pictureUrl: URL.createObjectURL(picture.file),
     url: `${window.location.origin}${sharedDesignPath(link.token)}`,
   };
 }
@@ -112,9 +159,11 @@ export function ShareWindow({
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<State>({ status: "loading" });
   const [message, setMessage] = useState<string | null>(null);
+  const [coloring, setColoring] = useState<SharedTheme | null>(null);
   const [addedHere, setAddedHere] = useState(false);
   const canShare = useSyncExternalStore(subscribe, canUseShareSheet, () => false);
   const ready = state.status === "ready" ? state : null;
+  const usable = ready && !coloring ? ready : null;
   const id = designId(design);
   const latestDesign = useRef(design);
   const removable = !!ready?.link.key || ("access" in design && design.access.via === "account");
@@ -179,9 +228,25 @@ export function ShareWindow({
     }
   }
 
-  async function save({ picture, pictureUrl: href }: Ready) {
-    if (savesThroughShareSheet() && navigator.canShare?.({ files: [picture] })) {
-      await navigator.share({ files: [picture] }).catch(() => undefined);
+  async function changeColor(theme: SharedTheme, current: Ready) {
+    setMessage(null);
+    setColoring(theme);
+    try {
+      await current.recolor(theme);
+      const picture = await fetchPicture(current.link.token);
+      if (!picture) throw new Error(COLOR_ERROR);
+      const next = { ...current, picture, pictureUrl: URL.createObjectURL(picture.file) };
+      setState({ status: "ready", ...next });
+    } catch (error) {
+      setMessage(error instanceof Error && error.message ? error.message : COLOR_ERROR);
+    } finally {
+      setColoring(null);
+    }
+  }
+
+  async function save({ picture: { file }, pictureUrl: href }: Ready) {
+    if (savesThroughShareSheet() && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] }).catch(() => undefined);
       return;
     }
     const anchor = document.createElement("a");
@@ -223,7 +288,7 @@ export function ShareWindow({
           </div>
         ) : (
           <>
-            <div className="mx-auto mt-4 flex aspect-[4/5] h-[min(340px,40dvh)] items-center justify-center bg-carbon">
+            <div className="mx-auto relative mt-4 flex aspect-[4/5] h-[min(340px,40dvh)] items-center justify-center bg-carbon">
               {state.status === "loading" && (
                 <p role="status" className="flex flex-col items-center gap-3 text-sm text-muted">
                   <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
@@ -242,10 +307,42 @@ export function ShareWindow({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={ready.pictureUrl} alt="Your artwork, ready to share" className="h-full w-full object-contain" />
               )}
+              {coloring && (
+                <div role="status" className="absolute inset-0 flex items-center justify-center bg-void/60">
+                  <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
+                  <span className="sr-only">Changing the color…</span>
+                </div>
+              )}
+            </div>
+
+            <div role="group" aria-label="Background color" className="mt-3 flex justify-center gap-1">
+              {SHARE_THEMES.map((theme) => {
+                const { label, color } = SHARE_BACKGROUNDS[theme];
+                const selected = (coloring ?? ready?.picture.theme) === theme;
+                return (
+                  <button
+                    key={theme}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={selected}
+                    disabled={!usable}
+                    onClick={() => usable && !selected && changeColor(theme, usable)}
+                    className="flex h-11 w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed"
+                  >
+                    <span
+                      style={{ backgroundColor: color }}
+                      className={`h-8 w-8 rounded-full border border-white/40 ${
+                        selected ? "ring-2 ring-white ring-offset-2 ring-offset-obsidian" : ""
+                      } ${ready ? "" : "opacity-50"}`}
+                    />
+                  </button>
+                );
+              })}
             </div>
 
             {canShare && (
-              <button type="button" disabled={!ready} onClick={() => ready && share(ready)} className={`${mainClass} mt-4`}>
+              <button type="button" disabled={!usable} onClick={() => usable && share(usable)} className={`${mainClass} mt-4`}>
                 <Share size={18} aria-hidden />
                 Share
               </button>
@@ -253,14 +350,14 @@ export function ShareWindow({
             <div className={`grid grid-cols-2 gap-3 ${canShare ? "mt-3" : "mt-4"}`}>
               <button
                 type="button"
-                disabled={!ready}
-                onClick={() => ready && copy(ready)}
+                disabled={!usable}
+                onClick={() => usable && copy(usable)}
                 className={canShare ? plainClass : `${mainClass} !text-sm`}
               >
                 <Link2 size={18} aria-hidden />
                 Copy link
               </button>
-              <button type="button" disabled={!ready} onClick={() => ready && save(ready)} className={plainClass}>
+              <button type="button" disabled={!usable} onClick={() => usable && save(usable)} className={plainClass}>
                 <Download size={18} aria-hidden />
                 Save picture
               </button>
