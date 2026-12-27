@@ -77,14 +77,16 @@ function withoutPhotos(snapshot: Record<string, unknown>) {
 function largeCarOnly(snapshot: Record<string, unknown>) {
   const second = secondCarOf(snapshot)
   const single = without(snapshot, ['secondCar'])
-  if (!second?.enabled || !second.firstOnChest || second.sameAsFirst || !second.revisions?.length) return single
+  if (!second?.enabled || !second.firstOnChest || second.sameAsFirst) return single
+  const designer = snapshot.illustrationMode === 'designer'
+  if (designer ? !second.photo : !second.revisions?.length) return single
   return {
     ...single,
     carImageDataUrl: second.photo ?? null,
     customerNotes: second.notes ?? '',
     composedPromptNotes: second.composedNotes ?? '',
-    revisions: second.revisions,
-    viewIndex: second.viewIndex ?? second.revisions.length - 1,
+    revisions: second.revisions ?? [],
+    viewIndex: second.viewIndex ?? Math.max(0, (second.revisions?.length ?? 0) - 1),
   }
 }
 
@@ -176,11 +178,21 @@ export function editHref(slug: string, lineId: string) {
 
 export async function startCartEdit(item: CartItem, slug: string): Promise<boolean> {
   if (!item.lineId || item.lineKind === 'brand') return false
-  const snapshot = findSnapshot([editableRef(item), item.bundleSourceRef])
-  if (!snapshot) return false
+  const stored = findSnapshot([editableRef(item), item.bundleSourceRef])
+  if (!stored) return false
+  const snapshot: Record<string, unknown> = item.lineKind === 'bundle' ? largeCarOnly(stored) : stored
   if (item.illustrationMode === 'designer' && typeof snapshot.carImageDataUrl !== 'string' && item.customerPhotoUrl) {
     try {
       snapshot.carImageDataUrl = await fetchUrlAsDataUrl(item.customerPhotoUrl)
+    } catch {
+      return false
+    }
+  }
+  const second = secondCarOf(snapshot)
+  const secondPhotoUrl = item.designerLayout?.secondCar?.photoUrl
+  if (second?.enabled && !second.photo && secondPhotoUrl) {
+    try {
+      snapshot.secondCar = { ...second, photo: await fetchUrlAsDataUrl(secondPhotoUrl) }
     } catch {
       return false
     }

@@ -45,6 +45,7 @@ async function toDesignerBrief(item: OrderItem): Promise<DesignerBriefItem> {
     cornerImageUrl: c.cornerImageUrl,
     cornerImageLabel: c.cornerImageLabel,
     cornerImageSide: c.cornerImageSide,
+    designerLayout: c.designerLayout,
     includeSourceFiles: item.includeSourceFiles,
     designerPriority: item.designerPriority,
   };

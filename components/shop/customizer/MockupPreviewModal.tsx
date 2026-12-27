@@ -29,7 +29,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     liveComposite,
   } = useCustomizer()
 
-  const { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
+  const { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
     useMockupOverlay()
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -47,7 +47,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: open && !isDesignerMode && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
+    available: open && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline

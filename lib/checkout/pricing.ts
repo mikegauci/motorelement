@@ -24,6 +24,7 @@ import {
   otherSide,
   type PrintSide,
 } from "@/lib/shop/oppositeSide";
+import type { DesignerLayout, DesignerSecondCar, DesignerSide } from "@/lib/shop/designerLayout";
 import { carImageExists } from "@/lib/supabase/queries/generations";
 import { getDropStock, getDropsByProductIds } from "@/lib/supabase/queries/drops";
 import { dropPhase } from "@/lib/drops/phase";
@@ -41,6 +42,7 @@ const MAX_CHECKOUT_ITEMS = 20;
 const MAX_ITEM_QUANTITY = 20;
 
 const MAX_TEXT_LENGTH = 1000;
+const MAX_DESIGNER_TEXTS = 20;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -79,6 +81,7 @@ interface CheckoutItemInput {
     cornerImageUrl?: string;
     cornerImageLabel?: string;
     cornerImageSide?: "front" | "back";
+    designerLayout?: unknown;
   };
 }
 
@@ -151,6 +154,60 @@ function optionalText(value: unknown): string | undefined {
 
 function side(value: unknown): "front" | "back" | undefined {
   return value === "front" || value === "back" ? value : undefined;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+function designerSide(value: unknown): DesignerSide | undefined {
+  if (!value) return undefined;
+  const input = record(value);
+  const texts = (Array.isArray(input.texts) ? input.texts : [])
+    .slice(0, MAX_DESIGNER_TEXTS)
+    .map((entry) => {
+      const item = record(entry);
+      return compact({
+        text: optionalText(item.text) ?? "",
+        style: optionalText(item.style),
+        color: optionalText(item.color),
+        corner: optionalText(item.corner),
+      });
+    })
+    .filter((item) => item.text);
+  const logoInput = input.logo ? record(input.logo) : null;
+  const logoUrl = logoInput ? optionalImageRef(logoInput.url) : undefined;
+  if (logoInput && !logoUrl) fail("Your logo is missing. Re-add the item to your cart.");
+  const logo = logoInput
+    ? compact({
+        url: logoUrl,
+        label: optionalText(logoInput.label),
+        corner: optionalText(logoInput.corner),
+      })
+    : undefined;
+  const previewUrl = optionalImageRef(input.previewUrl);
+  if (!texts.length && !logo && !previewUrl) return undefined;
+  return compact({ previewUrl, texts: texts.length ? texts : undefined, logo });
+}
+
+function designerLayout(value: unknown, productType: string): DesignerLayout | undefined {
+  if (!value) return undefined;
+  const input = record(value);
+  let secondCar: DesignerSecondCar | undefined;
+  if (input.secondCar && oppositeSideEligible(productType)) {
+    const second = record(input.secondCar);
+    const sameCar = second.sameCar === true;
+    const photoUrl = sameCar ? undefined : optionalOwnUrl(second.photoUrl, "second photo");
+    if (!sameCar && !photoUrl) fail("Add a photo of your second car");
+    secondCar = compact({
+      photoUrl,
+      notes: optionalText(second.notes),
+      aiArtworkUrl: optionalImageRef(second.aiArtworkUrl),
+      sameCar: sameCar || undefined,
+      smallCar: second.smallCar === "second" ? ("second" as const) : ("first" as const),
+    });
+  }
+  return compact({ front: designerSide(input.front), back: designerSide(input.back), secondCar });
 }
 
 function compact<T extends object>(value: T): T {
@@ -340,7 +397,9 @@ export async function priceCheckoutItems(
           cornerImageUrl: optionalImageRef(designer.cornerImageUrl),
           cornerImageLabel: optionalText(designer.cornerImageLabel),
           cornerImageSide: side(designer.cornerImageSide),
+          designerLayout: designerLayout(designer.designerLayout, product.type),
         });
+        if (customization.designerLayout?.secondCar) customization.artworkSide = "back";
         if (drop) customization.backgroundUrl = drop.backgroundUrl;
       } else {
         frontArtworkUrl = optionalOwnUrl(item.artwork?.front, "front artwork") ?? null;

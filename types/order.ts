@@ -1,4 +1,5 @@
 import type { ProductType } from "@/types/product";
+import type { DesignerLayout } from "@/lib/shop/designerLayout";
 
 export type OrderStatus =
   | "pending"
@@ -41,6 +42,7 @@ export interface OrderItemCustomization {
   cornerImageUrl?: string;
   cornerImageLabel?: string;
   cornerImageSide?: "front" | "back";
+  designerLayout?: DesignerLayout;
   cornerPhotoRef?: string;
   cornerMockupUrl?: string;
   teeDesign?: string;

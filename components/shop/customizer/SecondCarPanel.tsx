@@ -16,6 +16,7 @@ interface SecondCarPanelProps {
   second: SecondCar
   firstCarUrl: string | null
   studio: boolean
+  designer: boolean
   onSwap: () => void
   onContinueWithOne: () => void
   onShowFront: () => void
@@ -77,6 +78,7 @@ export default function SecondCarPanel({
   second,
   firstCarUrl,
   studio,
+  designer,
   onSwap,
   onContinueWithOne,
   onShowFront,
@@ -88,11 +90,15 @@ export default function SecondCarPanel({
   const error = gen.status.startsWith('error:') ? gen.status.slice('error:'.length) : null
   const cutoutFailed = !carUrl && !gen.running && gen.revisions.length > 0
   const ready = !!carUrl
-  const chestUrl = firstOnChest ? firstCarUrl : carUrl
-  const backUrl = firstOnChest ? carUrl : firstCarUrl
+  const secondUrl = designer && !second.sameAsFirst ? second.photo : designer ? firstCarUrl : carUrl
+  const secondThumb = ready ? secondUrl : null
+  const chestUrl = firstOnChest ? firstCarUrl : secondThumb
+  const backUrl = firstOnChest ? secondThumb : firstCarUrl
 
   async function acceptPhoto(dataUrl: string) {
-    second.setPhoto(await compressImageDataUrl(dataUrl).catch(() => dataUrl))
+    const photo = await compressImageDataUrl(dataUrl).catch(() => dataUrl)
+    if (designer) second.replacePhoto(photo)
+    else second.setPhoto(photo)
   }
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -102,6 +108,7 @@ export default function SecondCarPanel({
     if (cutoutFailed) replacePhoto()
     readFileAsDataUrl(file, async (dataUrl) => {
       await acceptPhoto(dataUrl)
+      if (designer) return
       requestAnimationFrame(() => createRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
     })
   }
@@ -133,9 +140,9 @@ export default function SecondCarPanel({
         <CarSlot label="Large back" url={backUrl} {...slotUpload} />
       </div>
 
-      {!ready && (
+      {(!ready || (designer && !second.sameAsFirst)) && (
         <div className="mt-5">
-          <h3 className="font-heading text-lg text-white">Add your second photo</h3>
+          <h3 className="font-heading text-lg text-white">{ready ? 'Your second photo' : 'Add your second photo'}</h3>
           <p className="mb-4 mt-1 text-sm text-muted">
             {firstOnChest
               ? 'Your first car moves to the front corner. This one prints large on the back.'
@@ -147,41 +154,43 @@ export default function SecondCarPanel({
             customerNotes={second.notes}
             setCustomerNotes={second.setNotes}
             carImagePreview={second.photo}
-            vehicleLocked={second.locked}
+            vehicleLocked={second.locked && !designer}
             running={gen.running}
-            illustrationMode="ai"
+            illustrationMode={designer ? 'designer' : 'ai'}
             studio={studio}
             onUploadClick={() => fileRef.current?.click()}
             onRemoveCarImage={() => second.setPhoto(null)}
             onLoadImageUrl={async (url) => acceptPhoto(await fetchUrlAsDataUrl(url))}
           />
-          {(error || cutoutFailed) && (
+          {!designer && (error || cutoutFailed) && (
             <p className="mb-3 text-sm text-redline" role="alert">
               {error ?? 'We could not cut this car out of its background. Try another photo.'}
             </p>
           )}
-          <div ref={createRef} className="flex flex-wrap items-center gap-2.5">
-            {cutoutFailed ? (
-              <button type="button" className={styles.btnPrimary} onClick={replacePhoto}>
-                Try another photo
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                onClick={gen.runGeneration}
-                disabled={!second.photo || gen.running}
-              >
-                {gen.running ? 'Creating…' : 'Create second illustration'}
-              </button>
-            )}
-            {gen.running && (
-              <button type="button" className={styles.btn} onClick={gen.cancelCarGeneration}>
-                Cancel request
-              </button>
-            )}
-          </div>
-          {!gen.running && (
+          {!designer && (
+            <div ref={createRef} className="flex flex-wrap items-center gap-2.5">
+              {cutoutFailed ? (
+                <button type="button" className={styles.btnPrimary} onClick={replacePhoto}>
+                  Try another photo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={gen.runGeneration}
+                  disabled={!second.photo || gen.running}
+                >
+                  {gen.running ? 'Creating…' : 'Create second illustration'}
+                </button>
+              )}
+              {gen.running && (
+                <button type="button" className={styles.btn} onClick={gen.cancelCarGeneration}>
+                  Cancel request
+                </button>
+              )}
+            </div>
+          )}
+          {!ready && !gen.running && (
             <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
               <button type="button" className={LINK} onClick={() => second.setSameAsFirst(true)}>
                 Use the same car on both sides
@@ -231,7 +240,7 @@ export default function SecondCarPanel({
             <button type="button" className={`${LINK} mt-4`} onClick={() => second.setSameAsFirst(false)}>
               Add a different photo instead
             </button>
-          ) : (
+          ) : !designer && (
             <div className="mt-5">
               {gen.revisions.length > 1 && (
                 <div className={styles.tweakHistoryRow}>

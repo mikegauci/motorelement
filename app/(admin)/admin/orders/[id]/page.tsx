@@ -21,6 +21,7 @@ import { isPrintifyDryRun } from "@/lib/printify/client";
 import { downloadFileSource } from "@/lib/shop/downloadArtwork";
 import { shippingLabel } from "@/lib/shop/shipping";
 import { oppositeSideLabel } from "@/lib/shop/oppositeSide";
+import { designerSideLines, PRINT_SIDES } from "@/lib/shop/designerLayout";
 import { getOrderRefundState, type OrderRefundState } from "@/lib/orders/refundState";
 import { stripeDashboardUrl } from "@/lib/stripe/refunds";
 import {
@@ -152,6 +153,7 @@ function ItemCard({
       href: `/api/admin/orders/${order.id}/files/${item.id}/second-car`,
     });
   }
+  const layout = c.designerLayout;
   const extras = [
     c.listing && "Customer's Corner design",
     c.oppositeSide && oppositeSideLabel(c.oppositeSide, c.oppositeSideFee),
@@ -224,6 +226,52 @@ function ItemCard({
                 <ExternalAnchor href={c.aiArtworkUrl}>Open</ExternalAnchor>
               </Row>
             )}
+            {c.designerLayout?.secondCar?.notes && (
+              <Row label="Second car notes">{c.designerLayout.secondCar.notes}</Row>
+            )}
+            {c.designerLayout?.secondCar?.photoUrl && (
+              <Row label="Second photo">
+                <ExternalAnchor href={c.designerLayout.secondCar.photoUrl}>Open</ExternalAnchor>
+              </Row>
+            )}
+            {c.designerLayout?.secondCar?.aiArtworkUrl && (
+              <Row label="Second AI artwork">
+                <ExternalAnchor href={c.designerLayout.secondCar.aiArtworkUrl}>Open</ExternalAnchor>
+              </Row>
+            )}
+          </div>
+        )}
+        {layout && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {PRINT_SIDES.map((side) => {
+              const lines = designerSideLines(layout, side, c.artworkSide ?? "front");
+              if (lines.length === 0) return null;
+              const { previewUrl, logo } = layout[side] ?? {};
+              return (
+                <div key={side} className="flex flex-col gap-2 border border-border p-3 font-body text-sm">
+                  <p className="font-sub text-xs font-bold uppercase tracking-widest text-white">{side}</p>
+                  {previewUrl && (
+                    <a href={previewUrl} target="_blank" rel="noreferrer" className="relative block aspect-square bg-carbon">
+                      <Image
+                        src={previewUrl}
+                        alt={`Customer's ${side} layout`}
+                        fill
+                        sizes="(min-width: 640px) 320px, 100vw"
+                        className="object-contain"
+                      />
+                    </a>
+                  )}
+                  {lines.map((line, index) => (
+                    <Row key={index} label={line.label}>{line.value}</Row>
+                  ))}
+                  {logo?.url && (
+                    <Row label="Logo file">
+                      <ExternalAnchor href={logo.url}>Open</ExternalAnchor>
+                    </Row>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
         {files.length > 0 ? (
