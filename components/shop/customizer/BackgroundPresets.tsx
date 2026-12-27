@@ -7,7 +7,7 @@ import type { PrintZoneCorner, PrintZoneCornerImage, SavedCustomBackground } fro
 import {
   BACKGROUND_PRESETS,
   BADGE_PRESET_PREFIX,
-  CORNER_OPTIONS,
+  BADGE_CORNER_OPTIONS,
   CUSTOM_BACKGROUND_NEW,
   FLAG_PRESETS,
   FLAG_PRESET_PREFIX,
@@ -52,6 +52,7 @@ export interface CornerBadgeControls {
   onSelect: (presetId: string) => void
   onUpdate: (patch: Partial<PrintZoneCornerImage>) => void
   onRemove: () => void
+  onShowSpot: (spot: BadgeSpot) => void
 }
 
 interface BackgroundPresetsProps {
@@ -141,13 +142,18 @@ export default function BackgroundPresets({
     if (selectedPresetId) setTab(tabForPreset(selectedPresetId))
   }, [selectedPresetId])
 
+  function openTab(next: PresetTab) {
+    setTab(next)
+    cornerBadge.onShowSpot(next === 'badges' ? badgeSpot : 'behind')
+  }
+
   function handleTabKey(e: KeyboardEvent) {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
     e.preventDefault()
     const index = PRESET_TABS.findIndex((t) => t.id === tab)
     const next = PRESET_TABS[(index + step + PRESET_TABS.length) % PRESET_TABS.length].id
-    setTab(next)
+    openTab(next)
     tabRefs.current[next]?.focus()
   }
 
@@ -159,6 +165,13 @@ export default function BackgroundPresets({
     chosenBadgeSpot ?? (cornerBadgeId && !selectedPresetId?.startsWith(BADGE_PRESET_PREFIX) ? 'corner' : 'behind')
   const inCorner = tab === 'badges' && badgeSpot === 'corner'
   const activeId = inCorner ? cornerBadgeId : selectedPresetId
+
+  const badgeCorners = BADGE_CORNER_OPTIONS.filter((corner) => corner.value !== cornerBadge.takenCorner)
+
+  function selectBehindCar(id: string | null) {
+    setSelectedPresetId(id)
+    cornerBadge.onShowSpot('behind')
+  }
 
   const allEmblems = tab === 'flags' ? FLAG_PRESETS : tab === 'badges' ? badgePresets(garmentColorTitle) : []
   const isSuggested = (p: { id: string }) => recommendedEmblemIds.includes(p.id)
@@ -203,7 +216,7 @@ export default function BackgroundPresets({
             aria-controls="preset-tabpanel"
             tabIndex={tab === t.id ? 0 : -1}
             className={`${styles.presetTab} ${tab === t.id ? styles.presetTabActive : ''}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => openTab(t.id)}
           >
             {t.label}
           </button>
@@ -229,7 +242,10 @@ export default function BackgroundPresets({
               type="button"
               aria-pressed={badgeSpot === spot.id}
               className={`${styles.badgeSpot} ${badgeSpot === spot.id ? styles.badgeSpotActive : ''}`}
-              onClick={() => setChosenBadgeSpot(spot.id)}
+              onClick={() => {
+                setChosenBadgeSpot(spot.id)
+                cornerBadge.onShowSpot(spot.id)
+              }}
             >
               {spot.label}
             </button>
@@ -242,6 +258,42 @@ export default function BackgroundPresets({
             .filter(Boolean)
             .join(' ')}
         </p>
+      )}
+      {inCorner && (
+        <div className={`${styles.setupBlock} mb-4`}>
+          {badgeCorners.length > 1 && (
+            <div className={`${styles.printZoneCornerGrid} !grid-cols-2`} role="group" aria-label="Badge corner">
+              {badgeCorners.map((corner) => (
+                <button
+                  key={corner.value}
+                  type="button"
+                  className={`${styles.printZoneCornerBtn} ${cornerImage.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
+                  onClick={() => cornerBadge.onUpdate({ corner: corner.value })}
+                  disabled={backgroundControlsLocked || (cornerInUse && !cornerBadgeId)}
+                  aria-pressed={cornerImage.corner === corner.value}
+                  aria-label={corner.label}
+                  title={corner.label}
+                >
+                  <CornerIcon corner={corner.value} />
+                  <span className="ml-2 text-xs font-sub font-bold text-white">{corner.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {cornerBadge.sizeAdjustable && (
+            <SliderRow
+              label="Badge size"
+              displayValue={`${Math.round(cornerImage.sizePct * 100)}%`}
+              min={5}
+              max={35}
+              value={Math.round(cornerImage.sizePct * 100)}
+              disabled={backgroundControlsLocked || !cornerBadgeId}
+              onNudgeDown={() => cornerBadge.onUpdate({ sizePct: cornerImage.sizePct - 0.01 })}
+              onNudgeUp={() => cornerBadge.onUpdate({ sizePct: cornerImage.sizePct + 0.01 })}
+              onChange={(v) => cornerBadge.onUpdate({ sizePct: v / 100 })}
+            />
+          )}
+        </div>
       )}
       {customBackgroundGenerating && (
         <div className={styles.backgroundProgress}>
@@ -261,7 +313,7 @@ export default function BackgroundPresets({
           type="button"
           className={`${styles.presetOption} ${activeId === null ? styles.presetOptionActive : ''}`}
           onClick={() => {
-            if (!inCorner) setSelectedPresetId(null)
+            if (!inCorner) selectBehindCar(null)
             else if (cornerBadgeId) cornerBadge.onRemove()
           }}
           disabled={backgroundControlsLocked}
@@ -281,7 +333,7 @@ export default function BackgroundPresets({
             key={p.id}
             type="button"
             className={`${styles.presetOption} ${activeId === p.id ? styles.presetOptionActive : ''}`}
-            onClick={() => (inCorner ? cornerBadge.onSelect(p.id) : setSelectedPresetId(p.id))}
+            onClick={() => (inCorner ? cornerBadge.onSelect(p.id) : selectBehindCar(p.id))}
             aria-pressed={activeId === p.id}
             disabled={backgroundControlsLocked}
           >
@@ -307,7 +359,7 @@ export default function BackgroundPresets({
             key={p.id}
             type="button"
             className={`${styles.presetOption} ${selectedPresetId === p.id ? styles.presetOptionActive : ''}`}
-            onClick={() => setSelectedPresetId(p.id)}
+            onClick={() => selectBehindCar(p.id)}
             disabled={backgroundControlsLocked}
           >
             <span className={styles.presetThumbWrap}>
@@ -334,7 +386,7 @@ export default function BackgroundPresets({
             key={bg.id}
             type="button"
             className={`${styles.presetOption} ${selectedPresetId === bg.id ? styles.presetOptionActive : ''}`}
-            onClick={() => setSelectedPresetId(bg.id)}
+            onClick={() => selectBehindCar(bg.id)}
             disabled={backgroundControlsLocked}
           >
             <span className={styles.presetThumbWrap}>
@@ -355,40 +407,6 @@ export default function BackgroundPresets({
         </>
         )}
       </div>
-
-      {inCorner && cornerBadgeId && (
-        <div className={`${styles.setupBlock} mb-6`}>
-          <div className={styles.printZoneCornerGrid} role="group" aria-label="Badge corner">
-            {CORNER_OPTIONS.filter((corner) => corner.value !== cornerBadge.takenCorner).map((corner) => (
-              <button
-                key={corner.value}
-                type="button"
-                className={`${styles.printZoneCornerBtn} ${cornerImage.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-                onClick={() => cornerBadge.onUpdate({ corner: corner.value })}
-                disabled={backgroundControlsLocked}
-                aria-pressed={cornerImage.corner === corner.value}
-                aria-label={corner.label}
-                title={corner.label}
-              >
-                <CornerIcon corner={corner.value} />
-              </button>
-            ))}
-          </div>
-          {cornerBadge.sizeAdjustable && (
-            <SliderRow
-              label="Badge size"
-              displayValue={`${Math.round(cornerImage.sizePct * 100)}%`}
-              min={5}
-              max={35}
-              value={Math.round(cornerImage.sizePct * 100)}
-              disabled={backgroundControlsLocked}
-              onNudgeDown={() => cornerBadge.onUpdate({ sizePct: cornerImage.sizePct - 0.01 })}
-              onNudgeUp={() => cornerBadge.onUpdate({ sizePct: cornerImage.sizePct + 0.01 })}
-              onChange={(v) => cornerBadge.onUpdate({ sizePct: v / 100 })}
-            />
-          )}
-        </div>
-      )}
 
       {tab === 'backgrounds' && showCustomPanel && (
         <div className={styles.customBackgroundPanel}>

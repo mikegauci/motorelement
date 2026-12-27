@@ -1,4 +1,5 @@
 import type { Rect } from './placement'
+import type { PrintZoneCorner } from './types'
 
 export type GestureKind = 'car' | 'background' | 'artwork' | 'text' | 'logo'
 
@@ -26,6 +27,7 @@ export interface GestureFrames {
 export interface GestureDelta {
   art: number
   zone: number
+  zoneX: number
 }
 
 export interface GestureSession {
@@ -39,6 +41,10 @@ export interface MockupGestureController {
   begin: (id: string) => GestureSession | null
   reset: (id: string) => void
   select: (id: string | null) => void
+  logoCorner: PrintZoneCorner
+  logoCorners: Array<{ value: PrintZoneCorner; label: string }>
+  moveLogo: (corner: PrintZoneCorner) => void
+  resizeLogo: (step: number) => void
 }
 
 export const ARTWORK_TARGET_ID = 'artwork'
@@ -71,6 +77,13 @@ export function scaleWithin(start: number, factor: number, min: number, max: num
 export function offsetWithin(start: number, delta: number, min: number, max: number) {
   const next = start + (Number.isFinite(delta) ? delta : 0)
   return Math.min(max, Math.max(min, next))
+}
+
+export function cornerAfterDrag(start: PrintZoneCorner, dx: number, dy: number): PrintZoneCorner {
+  const x = (start.endsWith('left') ? 0.3 : 0.7) + dx
+  const y = (start.startsWith('top') ? 0.35 : 0.65) + dy
+  const vertical = y < 0.5 ? 'top' : 'bottom'
+  return x < 0.5 ? `${vertical}-left` : `${vertical}-right`
 }
 
 function mapToFrame(rect: Rect, frame: Rect): Rect {

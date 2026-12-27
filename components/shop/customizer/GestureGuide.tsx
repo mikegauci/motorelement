@@ -57,7 +57,7 @@ const STEPS = [
   },
   {
     title: 'Drag to move',
-    body: 'With an item selected, slide one finger up or down. With nothing selected, the page scrolls.',
+    body: 'With an item selected, slide one finger up or down. A corner badge or logo moves to the corner you drag it towards. With nothing selected, the page scrolls.',
     demo: (
       <DemoTile>
         <span className="me-guide-drag absolute inset-0 flex items-center justify-center">

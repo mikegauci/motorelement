@@ -178,11 +178,11 @@ export default function MockupPreview() {
           ctx.font = `600 ${Math.round(13 * strokeScale)}px sans-serif`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
-          ctx.fillText('YOUR CAR HERE', pzr.x + pzr.w / 2, pzr.y + pzr.h / 2)
+          ctx.fillText(isOppositeSideTextOnly ? 'YOUR BADGE HERE' : 'YOUR CAR HERE', pzr.x + pzr.w / 2, pzr.y + pzr.h / 2)
         }
       }
 
-      if ((artworkImg || cornersImg) && pzr.w > 0 && pzr.h > 0 && !liveComposite.active) {
+      if ((artworkImg || cornersImg || isOppositeSideTextOnly) && pzr.w > 0 && pzr.h > 0 && !liveComposite.active) {
         try {
           const thumbSize = 280
           if (!thumbCanvasRef.current) thumbCanvasRef.current = document.createElement('canvas')
@@ -384,6 +384,7 @@ export default function MockupPreview() {
           onSelect={mockupGestures.select}
           onReset={mockupGestures.reset}
           onHelp={() => setGestureGuideOpen(true)}
+          logoControls={mockupGestures}
         />
       )}
       <div

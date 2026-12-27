@@ -106,6 +106,11 @@ export function clampCornerImageSizePct(v: number) {
   return Math.min(0.35, Math.max(0.05, v))
 }
 
+export function allowedImageCorner(corner: PrintZoneCorner, side: PrintZoneCornerImage['side']): PrintZoneCorner {
+  if (side !== 'front') return corner
+  return corner.endsWith('left') ? 'top-left' : 'top-right'
+}
+
 export function normalizePrintZoneCornerImage(value: unknown): PrintZoneCornerImage {
   const next = createPrintZoneCornerImage()
   if (!value || typeof value !== 'object') return next
@@ -113,12 +118,13 @@ export function normalizePrintZoneCornerImage(value: unknown): PrintZoneCornerIm
   const rawPreset = image.presetId
   const presetId =
     typeof rawPreset === 'string' && rawPreset.trim() ? rawPreset.trim() : null
+  const side = image.side === 'front' ? 'front' : null
   return {
     enabled: image.enabled === true,
     src: typeof image.src === 'string' && image.src ? image.src : null,
     presetId,
-    side: image.side === 'front' ? 'front' : null,
-    corner: getPrintZoneCorner(image.corner) ?? next.corner,
+    side,
+    corner: allowedImageCorner(getPrintZoneCorner(image.corner) ?? next.corner, side),
     sizePct: typeof image.sizePct === 'number' ? clampCornerImageSizePct(image.sizePct) : next.sizePct,
   }
 }

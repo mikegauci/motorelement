@@ -82,6 +82,7 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 The background step has Backgrounds, Flags and Badges tabs (`BackgroundPresets.tsx`, lists in `customizer/constants.ts`, files in `public/presets/flags` and `badges`). Badges are white on dark garments and black on white or grey.
 
 - **Front corner badge**: uses the same slot as the corner logo, with `printZoneCornerImage.side` set to `front`, so it stays on the front wherever the text goes. When the text is on the back, it has its own layer (`frontCornerDataUrl`). `lib/shop/oppositeSide.ts` decides the front print fee, and designer orders carry `cornerImageSide`.
+- **Preview side**: tapping a tab, "Behind the car", "Front corner" or a preset turns the preview to that side through `showBadgeSpot`. `frontCornerEditing` keeps the front visible before a badge is picked. On phones the badge can be dragged between the two top corners (the only ones badges use, see `allowedImageCorner`) and resized in the live mockup and the Preview window.
 - **Suggestions**: `suggestedEmblems` in `lib/shop/recommendations.ts` picks the flag and badge from the `make` in the car tags. Cars tagged before `make` existed fall back to their origin. Run `npm run check:backgrounds` after changing it.
 
 ### Printify integration

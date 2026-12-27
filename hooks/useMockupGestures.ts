@@ -100,9 +100,10 @@ export function useMockupGestures({
     session: null as GestureSession | null,
     sessionFrames: null as GestureFrames | null,
     sessionPxPerClient: 1,
+    dragStartX: 0,
     dragStartY: 0,
     pinchStartDistance: 0,
-    pending: null as null | { kind: 'drag'; dy: number } | { kind: 'pinch'; factor: number },
+    pending: null as null | { kind: 'drag'; dx: number; dy: number } | { kind: 'pinch'; factor: number },
     raf: null as number | null,
   })
 
@@ -178,6 +179,7 @@ export function useMockupGestures({
       state.session.drag({
         art: frames.overlay.h > 0 ? dyPx / frames.overlay.h : 0,
         zone: frames.zone.h > 0 ? dyPx / frames.zone.h : 0,
+        zoneX: frames.zone.w > 0 ? (pending.dx * state.sessionPxPerClient) / frames.zone.w : 0,
       })
     } else {
       state.session.scale(pending.factor)
@@ -286,12 +288,13 @@ export function useMockupGestures({
         state.mode = 'ignored'
         return
       }
+      state.dragStartX = e.clientX
       state.dragStartY = e.clientY
       state.mode = 'drag'
       return
     }
     if (state.mode === 'drag') {
-      state.pending = { kind: 'drag', dy: e.clientY - state.dragStartY }
+      state.pending = { kind: 'drag', dx: e.clientX - state.dragStartX, dy: e.clientY - state.dragStartY }
       schedule()
       return
     }
