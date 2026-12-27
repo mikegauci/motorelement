@@ -47,7 +47,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: open && !isDesignerMode && !carGenerating && !showsChest && !!overlayUrl,
+    available: open && !isDesignerMode && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline
@@ -337,6 +337,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
               onSelect={mockupGestures.select}
               onReset={mockupGestures.reset}
               onHelp={() => setGestureGuideOpen(true)}
+              logoControls={mockupGestures}
               tone="overlay"
             />
           </div>

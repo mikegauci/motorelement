@@ -14,6 +14,7 @@ export function useMockupOverlay() {
     cornersOnlyDataUrl,
     frontCornerDataUrl,
     frontCornerDetached,
+    frontCornerEditing,
     productType,
     selectedSizeTitle,
     artworkSide,
@@ -27,7 +28,7 @@ export function useMockupOverlay() {
   const isDesignerMode = illustrationMode === 'designer'
   const showsChest = twoCar && !isDesignerMode && mockupViewSide !== artworkSide
   const hasBothSides =
-    twoCar || (textPlacement === 'opposite' && !!textOnlyDataUrl) || (frontCornerDetached && !isDesignerMode)
+    twoCar || (textPlacement === 'opposite' && !!textOnlyDataUrl) || ((frontCornerDetached || frontCornerEditing) && !isDesignerMode)
   const textSide: ArtworkSide =
     textPlacement === 'opposite' ? (artworkSide === 'front' ? 'back' : 'front') : artworkSide
 

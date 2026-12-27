@@ -27,6 +27,7 @@ import {
   fetchUrlAsDataUrl,
   getPrintZoneCornerTextPosition,
   createPrintZoneCornerImage,
+  allowedImageCorner,
   clampCornerImageSizePct,
 } from './helpers'
 import type { FontOption, PrintZoneCorner, PrintZoneCornerImage } from './types'
@@ -80,6 +81,7 @@ export default function ProductCustomizer() {
     setMockupThumbnailUrl,
     setCarGenerationId,
     setMockupViewSide,
+    setFrontCornerEditing,
     twoCar,
     setTwoCar,
     setSecondCarStatus,
@@ -832,6 +834,7 @@ export default function ProductCustomizer() {
     setPrintZoneCornerImage((prev) => ({
       ...prev,
       ...patch,
+      corner: allowedImageCorner(patch.corner ?? prev.corner, patch.side === undefined ? prev.side : patch.side),
       sizePct: typeof patch.sizePct === 'number'
         ? clampCornerImageSizePct(patch.sizePct)
         : prev.sizePct,
@@ -869,7 +872,7 @@ export default function ProductCustomizer() {
     })
     if (isDesignerMode) return
     if (!twoCar && textSide === 'back') setFrontCornerDetached(true)
-    setMockupViewSide('front')
+    showBadgeSpot('corner')
   }
 
   useEffect(() => {
@@ -905,6 +908,12 @@ export default function ProductCustomizer() {
     }
   }
 
+  function showBadgeSpot(spot: 'behind' | 'corner') {
+    if (isDesignerMode) return
+    setFrontCornerEditing(spot === 'corner' && artworkSide === 'back')
+    setMockupViewSide(spot === 'corner' ? 'front' : artworkSide)
+  }
+
   const frontIsExtraPrint = oppositeSideEligible(productType) && artworkSide === 'back'
   const frontAlreadyCharged =
     twoCar ||
@@ -921,8 +930,12 @@ export default function ProductCustomizer() {
         : `Your artwork is on the back, so this adds a front print (${formatOppositeSideFee()}).`,
     sizeAdjustable: !isDesignerMode,
     onSelect: applyCornerBadge,
-    onUpdate: updatePrintZoneCornerImage,
+    onUpdate: (patch) => {
+      updatePrintZoneCornerImage(patch)
+      showBadgeSpot('corner')
+    },
     onRemove: removePrintZoneCornerImage,
+    onShowSpot: showBadgeSpot,
   }
 
   function chooseLayout(next: DesignLayout) {
@@ -942,6 +955,7 @@ export default function ProductCustomizer() {
 
   // ---- Reset ----
   function reset() {
+    setFrontCornerEditing(false)
     try { sessionStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
     try { sessionStorage.removeItem(PENDING_GENERATION_KEY); sessionStorage.removeItem(PENDING_BACKGROUND_KEY) } catch { /* ignore */ }
     if (carFileRef.current) carFileRef.current.value = ''

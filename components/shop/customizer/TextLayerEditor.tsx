@@ -8,7 +8,7 @@ import SliderRow from './parts/SliderRow'
 import CornerIcon from './parts/CornerIcon'
 import CornerLogoPresetPicker from './parts/CornerLogoPresetPicker'
 import ImageLightbox from './parts/ImageLightbox'
-import { CORNER_OPTIONS, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
+import { BADGE_CORNER_OPTIONS, CORNER_OPTIONS, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
 import { useCustomizer } from './CustomizerContext'
 
 interface TextLayerEditorProps {
@@ -225,7 +225,7 @@ export default function TextLayerEditor({
                 {printZoneCornerImage.src && (
                   <>
                     <div className={styles.printZoneCornerGrid}>
-                      {CORNER_OPTIONS.filter((corner) => corner.value !== takenLogoCorner).map((corner) => (
+                      {(printZoneCornerImage.side === 'front' ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS).filter((corner) => corner.value !== takenLogoCorner).map((corner) => (
                         <button
                           key={corner.value}
                           type="button"

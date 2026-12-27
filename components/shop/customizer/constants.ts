@@ -123,6 +123,8 @@ export const CORNER_OPTIONS: Array<{ value: PrintZoneCorner; label: string }> = 
   { value: 'bottom-right', label: 'Bottom right' },
 ]
 
+export const BADGE_CORNER_OPTIONS = CORNER_OPTIONS.filter((corner) => corner.value.startsWith('top'))
+
 export const CUSTOM_BACKGROUND_NEW = 'custom-new'
 export const CUSTOM_BACKGROUND_PREFIX = 'custom-'
 

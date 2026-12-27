@@ -1,7 +1,8 @@
 'use client'
 
-import { HelpCircle, RotateCcw } from 'lucide-react'
-import type { GestureTarget } from './gestures'
+import { HelpCircle, Minus, Plus, RotateCcw } from 'lucide-react'
+import type { GestureTarget, MockupGestureController } from './gestures'
+import CornerIcon from './parts/CornerIcon'
 import type { GestureOutline } from '@/hooks/useMockupGestures'
 
 interface MockupGestureBarProps {
@@ -10,10 +11,12 @@ interface MockupGestureBarProps {
   onSelect: (id: string | null) => void
   onReset: (id: string) => void
   onHelp: () => void
+  logoControls: Pick<MockupGestureController, 'logoCorner' | 'logoCorners' | 'moveLogo' | 'resizeLogo'>
   tone?: 'page' | 'overlay'
 }
 
 function gestureHint(target: GestureTarget) {
+  if (target.kind === 'logo') return 'Drag it to another corner. Pinch to resize.'
   if (target.canDrag && target.canScale) return 'Drag up or down to move. Pinch to resize.'
   if (target.canDrag) return 'Drag up or down to move.'
   if (target.canScale) return 'Pinch to resize.'
@@ -26,6 +29,7 @@ export default function MockupGestureBar({
   onSelect,
   onReset,
   onHelp,
+  logoControls,
   tone = 'page',
 }: MockupGestureBarProps) {
   if (targets.length === 0) return null
@@ -57,6 +61,47 @@ export default function MockupGestureBar({
           )
         })}
       </div>
+      {selectedTarget?.kind === 'logo' && (
+        <div className="flex gap-1.5">
+          <div role="group" aria-label={`${selectedTarget.ariaLabel} position`} className="flex flex-1 gap-1.5">
+            {logoControls.logoCorners.map((corner) => {
+              const active = logoControls.logoCorner === corner.value
+              return (
+                <button
+                  key={corner.value}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={corner.label}
+                  onClick={() => logoControls.moveLogo(corner.value)}
+                  className={`flex h-9 flex-1 items-center justify-center border transition-colors ${
+                    active ? 'border-ignition bg-ignition/20 text-white' : chipIdle
+                  }`}
+                >
+                  <CornerIcon corner={corner.value} />
+                </button>
+              )
+            })}
+          </div>
+          <div role="group" aria-label={`${selectedTarget.ariaLabel} size`} className="flex gap-1.5">
+            <button
+              type="button"
+              aria-label="Smaller"
+              onClick={() => logoControls.resizeLogo(-0.02)}
+              className={`flex h-9 w-11 items-center justify-center border transition-colors ${chipIdle}`}
+            >
+              <Minus size={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label="Larger"
+              onClick={() => logoControls.resizeLogo(0.02)}
+              className={`flex h-9 w-11 items-center justify-center border transition-colors ${chipIdle}`}
+            >
+              <Plus size={14} aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-1.5">
         <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted" role="status" aria-live="polite">
           {selectedTarget
