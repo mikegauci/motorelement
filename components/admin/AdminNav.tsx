@@ -43,7 +43,10 @@ const groups: { title: string; items: Item[] }[] = [
   { title: "Engagement", items: [
     { label: "Messages", href: "/admin/messages", icon: MessagesSquare },
     { label: "Emails", href: "/admin/emails", icon: Mail },
-    { label: "Customer’s Corner", href: "/admin/customers-corner", icon: GalleryHorizontalEnd },
+    { label: "Customer’s Corner", href: "/admin/customers-corner", icon: GalleryHorizontalEnd, links: [
+      { label: "Gallery", href: "/admin/customers-corner" },
+      { label: "Listed designs", href: "/admin/customers-corner/listings" },
+    ] },
     { label: "Shared artwork", href: "/admin/shared-designs", icon: Share2 },
   ] },
   { title: "Website", items: [

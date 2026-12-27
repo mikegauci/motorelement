@@ -16,14 +16,11 @@ import {
 import { CARS_PATH } from "@/lib/cars/path";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
-import { CUSTOMERS_CORNER_ENABLED } from "@/lib/shop/customersCorner";
+import { CORNER_PATH } from "@/lib/customersCorner/path";
 
 const DESIGN_LABEL = "DESIGN YOURS";
 
 const pageLinks = [
-  ...(CUSTOMERS_CORNER_ENABLED
-    ? [{ href: "/customers-corner", label: "CUSTOMER'S CORNER" }]
-    : []),
   { href: "/track-order", label: "TRACK ORDER" },
   { href: "/blog", label: "BLOG" },
   { href: "/about", label: "ABOUT" },
@@ -144,8 +141,12 @@ function ShopMenu({ pathname, giftCards }: { pathname: string; giftCards: boolea
   );
 }
 
-export function Header({ giftCards, cars }: { giftCards: boolean; cars: boolean }) {
-  const navLinks = cars ? [{ href: CARS_PATH, label: "CARS" }, ...pageLinks] : pageLinks;
+export function Header({ giftCards, cars, corner }: { giftCards: boolean; cars: boolean; corner: boolean }) {
+  const navLinks = [
+    ...(cars ? [{ href: CARS_PATH, label: "CARS" }] : []),
+    ...(corner ? [{ href: CORNER_PATH, label: "CUSTOMER'S CORNER" }] : []),
+    ...pageLinks,
+  ];
   const [mobileOpen, setMobileOpen] = useState(false);
   const { totalItems, openCart } = useCart();
   const pathname = usePathname() ?? "";

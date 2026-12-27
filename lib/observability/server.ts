@@ -14,6 +14,7 @@ type ErrorArea =
   | "creators"
   | "gift_reminders"
   | "shared_designs"
+  | "customers_corner"
   | "order_costs"
   | "weekly_summary"
   | "etsy_reviews"

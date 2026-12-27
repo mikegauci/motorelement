@@ -187,6 +187,75 @@ export type Database = {
           },
         ]
       }
+      customers_corner_settings: {
+        Row: { enabled: boolean; id: number; updated_at: string; updated_by: string | null }
+        Insert: { id?: number }
+        Update: { enabled?: boolean; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
+      customers_corner_listings: {
+        Row: {
+          id: string
+          slug: string
+          order_item_id: string
+          customer_id: string | null
+          brand: string
+          model: string
+          year: number | null
+          first_name: string
+          instagram: string | null
+          product_types: string[]
+          color: string | null
+          main_side: string
+          two_sided: boolean
+          landscape: boolean
+          artwork: Json | null
+          google_shopping: boolean
+          listed_by: string
+          owner_agreed_at: string
+          status: string
+          taken_down_at: string | null
+          taken_down_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          slug: string
+          order_item_id: string
+          customer_id?: string | null
+          brand: string
+          model: string
+          year?: number | null
+          first_name: string
+          instagram?: string | null
+          product_types: string[]
+          color?: string | null
+          main_side: string
+          two_sided: boolean
+          landscape: boolean
+          artwork: Json
+          listed_by: string
+          owner_agreed_at: string
+        }
+        Update: {
+          brand?: string
+          model?: string
+          year?: number | null
+          first_name?: string
+          instagram?: string | null
+          product_types?: string[]
+          main_side?: string
+          two_sided?: boolean
+          landscape?: boolean
+          artwork?: Json | null
+          google_shopping?: boolean
+          status?: string
+          taken_down_at?: string | null
+          taken_down_reason?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customers_corner_builds: {
         Row: {
           car_label: string | null
@@ -2639,6 +2708,8 @@ export type Database = {
         Args: never
         Returns: { links: number; make_yours: number; orders: number; shares: number; source: string; visits: number }[]
       }
+      customers_corner_brands: { Args: never; Returns: { brand: string; listings: number }[] }
+      orphaned_corner_previews: { Args: never; Returns: string[] }
       clean_shared_designs: { Args: never; Returns: undefined }
       orphaned_shared_pictures: { Args: never; Returns: string[] }
       creator_click_totals: { Args: { p_creator_id: string }; Returns: { recent: number; total: number }[] }

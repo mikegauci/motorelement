@@ -6,6 +6,7 @@ import { processGiftReminders } from "@/lib/giftReminders/send";
 import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { sweepCreators } from "@/lib/creators/sweep";
 import { captureServerError } from "@/lib/observability/server";
+import { sweepListingPreviews } from "@/lib/customersCorner/artwork";
 import { sweepReferrals } from "@/lib/referrals/settle";
 import { sweepSharedDesigns } from "@/lib/sharedDesigns/designs";
 
@@ -65,11 +66,19 @@ export async function GET(request: Request) {
     await captureServerError(error, "shared_designs", { step: "sweep" });
   }
 
+  let customersCorner: Awaited<ReturnType<typeof sweepListingPreviews>> | null = null;
+  try {
+    customersCorner = await sweepListingPreviews();
+  } catch (error) {
+    console.error("[customers-corner] sweep failed:", error);
+    await captureServerError(error, "customers_corner", { step: "sweep" });
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns }));
-    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null && sharedDesigns !== null;
-    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns }, { status: ok ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner }));
+    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null && sharedDesigns !== null && customersCorner !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

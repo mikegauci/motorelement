@@ -39,6 +39,7 @@ const RECENT_CHECK = new Set([
   "setGiftReminders",
   "eraseGiftReminders",
   "setSharing",
+  "setCustomersCorner",
 ]);
 
 async function run<S extends z.ZodType, T>(

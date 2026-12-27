@@ -30,6 +30,8 @@ import {
 } from "@/lib/supabase/queries/orders";
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
 import { isWallArt } from "@/lib/shop/wallArt";
+import { isListable, listingIdsForItems } from "@/lib/customersCorner/listings";
+import { CORNER_ADMIN_PATH } from "@/lib/customersCorner/path";
 import { getAdminVariants } from "@/lib/supabase/queries/catalog";
 import { getProductsByIds } from "@/lib/supabase/queries/products";
 import { ORDER_EMAIL_TYPES, type OrderEmailType } from "@/lib/email/templates/orderEmails";
@@ -120,11 +122,13 @@ function ItemCard({
   item,
   product,
   options,
+  listingId,
 }: {
   order: Order;
   item: OrderItem;
   product: Product | undefined;
   options: ItemOption[];
+  listingId: string | undefined;
 }) {
   const c = item.customization ?? {};
   const files: Array<{ label: string; href: string }> = [];
@@ -250,6 +254,14 @@ function ItemCard({
             options={options}
           />
         )}
+        {(listingId || isListable(order, item)) && (
+          <Link
+            href={listingId ? `${CORNER_ADMIN_PATH}/${listingId}` : `${CORNER_ADMIN_PATH}/new?item=${item.id}`}
+            className={`self-start ${buttonClass.ghost}`}
+          >
+            {listingId ? "View Customer's Corner listing" : "List in Customer's Corner"}
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -270,12 +282,13 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
   if (!order) notFound();
 
   const items = order.items ?? [];
-  const [events, emails, products, refundState, costs] = await Promise.all([
+  const [events, emails, products, refundState, costs, listingIds] = await Promise.all([
     getOrderEvents(order.id),
     getOrderEmails(order.id),
     getProductsByIds(Array.from(new Set(items.map((item) => item.productId)))),
     loadRefundState(order),
     getOrderCosts(order.id),
+    listingIdsForItems(items.map((item) => item.id)),
   ]);
   const profit = costs?.paid_at ? orderProfit(costs) : null;
   const emailPreviews = await loadEmailPreviews(order, emails.data ?? []);
@@ -529,6 +542,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 item={item}
                 product={productsById.get(item.productId)}
                 options={itemOptions.get(item.id) ?? []}
+                listingId={listingIds.get(item.id)}
               />
             ))}
           </div>
