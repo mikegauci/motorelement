@@ -1,9 +1,8 @@
 export interface LiveCompositeLayers {
   composite: HTMLCanvasElement | null
-  artworkOnly: HTMLCanvasElement | null
   textOnly: HTMLCanvasElement | null
   corners: HTMLCanvasElement | null
-  frontCorner: HTMLCanvasElement | null
+  otherCorners: HTMLCanvasElement | null
 }
 
 type LiveCompositeEvent = 'frame' | 'active'

@@ -84,7 +84,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     const baseImg = baseImgRef.current
     const liveLayers = useLiveLayersRef.current ? liveComposite.layers : null
     const liveOverlay = liveLayers && overlayLayerKey
-      ? liveLayers[overlayLayerKey] ?? (overlayLayerKey === 'artworkOnly' ? liveLayers.composite : null)
+      ? liveLayers[overlayLayerKey]
       : null
     const artworkImg: HTMLImageElement | HTMLCanvasElement | null = liveOverlay ?? artworkImgRef.current
 
@@ -170,7 +170,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
       const aspect = sourceAspect(frameImg)
       framesRef.current = {
         overlay: toVisible(getArtworkRect(pzr, aspect, overlayPlacement)),
-        corners: toVisible(getArtworkRect(pzr, aspect, { xPct: 0.5, yPct: 0.5, scale: 1 })),
+        corners: toVisible(getArtworkRect(pzr, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 })),
         zone: toVisible(pzr),
       }
     } else {

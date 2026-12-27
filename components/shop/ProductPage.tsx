@@ -18,7 +18,6 @@ import { buildMockupThumbnail, encodeJpeg } from "./customizer/helpers";
 import {
   buildCarOnlyPrintBlob,
   buildPrintFileBlobs,
-  cornersForArtworkSide,
   printSourceFor,
   type PrintFileSources,
 } from "./customizer/printFiles";
@@ -121,8 +120,8 @@ export default function ProductPage({
   const bundlePercent = offers.bundle.percent;
   const {
     setTshirtBaseImage, tshirtBaseImage, artworkUrl, compositeDataUrl,
-    artworkOnlyDataUrl, textOnlyDataUrl, cornersOnlyDataUrl,
-    frontCornerDataUrl, frontCornerDetached,
+    textOnlyDataUrl, cornersOnlyDataUrl,
+    otherCornersDataUrl, logosReady,
     mockupPlacement, setProductType, setSelectedColorHex, setSelectedColorTitle, generationStatus,
     artworkSide, textPlacement, mockupViewSide, downloadArtworkEnabled, artworkHasExtras,
     oppositeSideHasContent,
@@ -436,11 +435,9 @@ export default function ProductPage({
     return {
       artworkUrl,
       compositeDataUrl,
-      artworkOnlyDataUrl,
       textOnlyDataUrl,
       cornersOnlyDataUrl,
-      frontCornerDataUrl,
-      textPlacement,
+      otherCornersDataUrl,
       oppositeSideHasContent,
       artworkSide,
       mockupPlacement,
@@ -488,7 +485,7 @@ export default function ProductPage({
       mockupPlacement,
       product.type,
       artworkSide,
-      cornersForArtworkSide(sources),
+      cornersOnlyDataUrl,
       selectedSizeObj?.title,
       size,
     );
@@ -713,8 +710,8 @@ export default function ProductPage({
 
     if (!artworkUrl || generationStatus === "running" || !secondCarReady) return;
 
-    if (frontCornerDetached && !frontCornerDataUrl) {
-      setDownloadExportError("Your front badge is still loading. Please try again in a moment.");
+    if (!logosReady) {
+      setDownloadExportError("Your logo is still loading. Please try again in a moment.");
       return;
     }
 

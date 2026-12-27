@@ -1,7 +1,15 @@
 import { getChestPrintZone } from './constants'
 import { drawArtworkClipped, letterbox, printZoneRect } from './canvas'
-import { canvasToBlob, drawMockupCanvas, getCarAlphaBounds, loadImageElement } from './helpers'
-import type { PrintZoneCorner, PrintZoneCornerImage } from './types'
+import {
+  canvasToBlob,
+  drawCornerItems,
+  drawFreeText,
+  drawMockupCanvas,
+  getCarAlphaBounds,
+  loadImageElement,
+  type CornerAnchor,
+} from './helpers'
+import type { PrintZoneCorner, PrintZoneCornerImage, TextLayer } from './types'
 
 export type ChestCorner = Extract<PrintZoneCorner, 'top-left' | 'top-right'>
 
@@ -10,6 +18,7 @@ export interface ChestLayer {
   corner: ChestCorner
   sizePct: number
   logo: PrintZoneCornerImage | null
+  texts: TextLayer[]
 }
 
 export const CHEST_SIZE_RANGE = { min: 0.3, max: 0.6, initial: 0.5 }
@@ -60,14 +69,20 @@ async function renderChestLayer(layer: ChestLayer, productType: string, width?: 
   const car = cornerPosition(layer.corner, canvas, carW, carH)
   ctx.drawImage(carImg, bounds.minX, bounds.minY, bounds.w, bounds.h, car.x, car.y, carW, carH)
 
-  if (logoImg && layer.logo) {
-    const max = canvas.width * zone.artUnitPct * layer.logo.sizePct
-    const scale = max / Math.max(logoImg.naturalWidth, logoImg.naturalHeight, 1)
-    const logoW = logoImg.naturalWidth * scale
-    const logoH = logoImg.naturalHeight * scale
-    const logo = cornerPosition(freeLogoCorner(layer.logo.corner, layer.corner), canvas, logoW, logoH)
-    ctx.drawImage(logoImg, logo.x, logo.y, logoW, logoH)
-  }
+  const unit = canvas.width * zone.artUnitPct
+  for (const text of layer.texts) drawFreeText(ctx, unit, text)
+  drawCornerItems(ctx, unit, {
+    layers: layer.texts,
+    logo: layer.logo,
+    logoElement: logoImg,
+    anchorFor: (corner): CornerAnchor => ({
+      ...cornerPosition(corner, canvas, 0, 0),
+      horizontal: corner.endsWith('left') ? 'left' : 'right',
+      vertical: corner.startsWith('top') ? 'top' : 'bottom',
+      printZoneWidth: unit,
+      printZoneHeight: unit,
+    }),
+  })
   return canvas
 }
 

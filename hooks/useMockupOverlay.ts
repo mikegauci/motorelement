@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useCustomizer, type ArtworkSide } from '@/components/shop/customizer/CustomizerContext'
+import { useCustomizer } from '@/components/shop/customizer/CustomizerContext'
 import { getChestPrintZone, getMockupPrintZone } from '@/components/shop/customizer/constants'
 import { isFrontOnlyProduct } from '@/lib/shop/wallArt'
 import type { LiveCompositeLayers } from '@/components/shop/customizer/liveComposite'
@@ -10,14 +10,12 @@ export function useMockupOverlay() {
   const {
     artworkUrl,
     compositeDataUrl,
-    artworkOnlyDataUrl,
     textOnlyDataUrl,
     cornersOnlyDataUrl,
-    frontCornerDataUrl,
+    otherCornersDataUrl,
     productType,
     selectedSizeTitle,
     artworkSide,
-    textPlacement,
     mockupViewSide,
     illustrationMode,
     twoCar,
@@ -27,8 +25,6 @@ export function useMockupOverlay() {
   const isDesignerMode = illustrationMode === 'designer'
   const showsChest = twoCar && !isDesignerMode && mockupViewSide !== artworkSide
   const hasBothSides = twoCar || (!isDesignerMode && !!artworkUrl && !isFrontOnlyProduct(productType))
-  const textSide: ArtworkSide =
-    textPlacement === 'opposite' ? (artworkSide === 'front' ? 'back' : 'front') : artworkSide
 
   let overlayUrl: string | null = null
   let overlayLayerKey: keyof LiveCompositeLayers | null = null
@@ -37,22 +33,20 @@ export function useMockupOverlay() {
   } else if (showsChest) {
     overlayUrl = chestDataUrl
   } else if (mockupViewSide === artworkSide) {
-    overlayUrl = textPlacement === 'opposite'
-      ? (artworkOnlyDataUrl ?? compositeDataUrl ?? artworkUrl)
-      : (compositeDataUrl ?? artworkUrl)
-    overlayLayerKey = textPlacement === 'opposite' ? 'artworkOnly' : 'composite'
-  } else if (textPlacement === 'opposite') {
+    overlayUrl = compositeDataUrl ?? artworkUrl
+    overlayLayerKey = 'composite'
+  } else {
     overlayUrl = textOnlyDataUrl
     overlayLayerKey = 'textOnly'
   }
 
-  const cornersLayerKey: 'corners' | 'frontCorner' = mockupViewSide === textSide ? 'corners' : 'frontCorner'
+  const cornersLayerKey: 'corners' | 'otherCorners' = mockupViewSide === artworkSide ? 'corners' : 'otherCorners'
   const cornersUrl =
     isDesignerMode || showsChest
       ? null
       : cornersLayerKey === 'corners'
         ? cornersOnlyDataUrl
-        : frontCornerDataUrl
+        : otherCornersDataUrl
 
   const pz = useMemo(
     () =>
@@ -62,5 +56,5 @@ export function useMockupOverlay() {
     [showsChest, productType, mockupViewSide, selectedSizeTitle],
   )
 
-  return { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
+  return { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
 }

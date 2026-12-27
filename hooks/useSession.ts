@@ -5,7 +5,9 @@ import type { PrintZoneCornerImage, TextLayer, Revision, SavedCustomBackground }
 import type { ArtworkSide, TextPlacement, IllustrationMode } from '@/components/shop/customizer/CustomizerContext'
 import { SESSION_KEY, PENDING_GENERATION_KEY, PENDING_SECOND_GENERATION_KEY, PENDING_BACKGROUND_KEY } from '@/components/shop/customizer/constants'
 import { normalizeTextLayer, normalizePrintZoneCornerImage, clampCompositeZoom, clampBgScale } from '@/components/shop/customizer/helpers'
+import { createSideLogos, hasLogo, normalizeSideLogos, placeLayers, type SideLogos } from '@/components/shop/customizer/sideContent'
 import type { SecondCarSnapshot } from './useSecondCar'
+import { otherSide } from '@/lib/shop/oppositeSide'
 import { readPending } from './useGenerationJob'
 
 interface SessionState {
@@ -30,6 +32,7 @@ interface SessionState {
   textLayers: TextLayer[]
   selectedTextLayerId: string | null
   printZoneCornerImage: PrintZoneCornerImage
+  sideLogos: SideLogos
   artworkSide: ArtworkSide
   addTextEnabled: boolean
   textPlacement: TextPlacement
@@ -62,6 +65,7 @@ interface SessionSetters {
   setTextLayers: (v: TextLayer[]) => void
   setSelectedTextLayerId: (v: string | null) => void
   setPrintZoneCornerImage: (v: PrintZoneCornerImage) => void
+  setSideLogos: (v: SideLogos) => void
   setArtworkSide: (v: ArtworkSide) => void
   setAddTextEnabled: (v: boolean) => void
   setTextPlacement: (v: TextPlacement) => void
@@ -132,15 +136,28 @@ export function useSession(state: SessionState, setters: SessionSetters) {
         if (typeof s.bgScale === 'number') {
           setters.setBgScale(clampBgScale(s.bgScale))
         }
-        if (Array.isArray(s.textLayers)) {
-          setters.setTextLayers(s.textLayers.map((layer: unknown, index: number) =>
+        const twoCars = s.secondCar?.enabled === true
+        const carSide: ArtworkSide = twoCars || s.artworkSide === 'back' ? 'back' : 'front'
+        const textSide = !twoCars && s.textPlacement === 'opposite' ? otherSide(carSide) : carSide
+        const textWasOff = restoredMode !== 'designer' && !s.sideLogos && s.addTextEnabled === false
+        if (Array.isArray(s.textLayers) && !textWasOff) {
+          const layers: TextLayer[] = s.textLayers.map((layer: unknown, index: number) =>
             normalizeTextLayer(layer, `restored-text-${index + 1}`)
-          ))
+          )
+          setters.setTextLayers(restoredMode === 'designer' ? layers : placeLayers(layers, textSide))
         }
         if (typeof s.selectedTextLayerId === 'string' || s.selectedTextLayerId === null) {
           setters.setSelectedTextLayerId(s.selectedTextLayerId ?? null)
         }
-        setters.setPrintZoneCornerImage(normalizePrintZoneCornerImage(s.printZoneCornerImage))
+        const cornerImage = normalizePrintZoneCornerImage(s.printZoneCornerImage)
+        setters.setPrintZoneCornerImage(cornerImage)
+        const sideLogos = normalizeSideLogos(s.sideLogos)
+        if (sideLogos) {
+          setters.setSideLogos(sideLogos)
+        } else if (restoredMode !== 'designer' && hasLogo(cornerImage)) {
+          const logoSide = twoCars ? 'front' : cornerImage.side ?? textSide
+          setters.setSideLogos({ ...createSideLogos(), [logoSide]: { ...cornerImage, side: logoSide } })
+        }
         if (s.artworkSide === 'front' || s.artworkSide === 'back') {
           setters.setArtworkSide(s.artworkSide)
         }

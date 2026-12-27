@@ -124,7 +124,7 @@ async function reachCheckout(
       const reject = page.getByRole("button", { name: "Reject" });
       if (await reject.isVisible().catch(() => false)) await reject.click();
 
-      await page.getByRole("button", { name: "M", exact: true }).click();
+      if (slug !== "custom-car-poster") await page.getByRole("button", { name: "M", exact: true }).click();
       await page.locator('input[type="file"]').first().setInputFiles(CAR_PHOTO);
       await page.getByRole("button", { name: /Instant illustration/i }).click();
       await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 90_000 });
@@ -238,19 +238,25 @@ test("logo and text go on the side being edited, for one fee", async ({ page }) 
   await expect(back).toContainText("Logo, Text");
 
   await front.click();
-  await page.getByRole("button", { name: /^Move your logo here/ }).click();
-  await expect(front).toContainText("Car, Logo");
-  await expect(back).toContainText("Text");
-  await page.getByRole("button", { name: /^Move your text here/ }).click();
-  await expect(back).toContainText("Empty");
-  await expect.poll(price).toBe(base);
+  await expect(front).toContainText("Car");
+  expect(await front.innerText()).not.toMatch(/Logo|Text/i);
+  await page.getByRole("button", { name: /^Logo or badge/ }).click();
+  await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+  await page.getByRole("button", { name: /^Text/ }).click();
+  await page.getByPlaceholder(/text/i).first().fill("MY CAR");
+  await expect(front).toContainText("Car, Logo, Text");
+  await expect(back).toContainText("Logo, Text");
+  expect(await price()).toBe(withBack);
+  await page.getByRole("button", { name: "Under the logo" }).click();
+  await expect(page.getByText("Sits under your logo.")).toBeVisible();
 
   await back.click();
-  await page.getByRole("button", { name: /^Move your text here/ }).click();
+  await expect(page.getByPlaceholder(/text/i).first()).toHaveValue("TYPE R");
+  await expect(page.getByText("Sits under your logo.")).toBeVisible();
   await page.waitForTimeout(1000);
   await page.reload();
-  await expect(back).toContainText("Text", { timeout: 30_000 });
-  await expect(front).toContainText("Car, Logo");
+  await expect(back).toContainText("Logo, Text", { timeout: 30_000 });
+  await expect(front).toContainText("Car, Logo, Text");
   await expect(cart).toBeEnabled({ timeout: 30_000 });
   await cart.click();
   await page.getByRole("button", { name: "Proceed to Checkout" }).click();
@@ -262,6 +268,71 @@ test("logo and text go on the side being edited, for one fee", async ({ page }) 
   expect(item.artworkSide).toBe("front");
   expect(item.artwork.front).toContain("path=print");
   expect(item.artwork.back).toContain("path=text");
+});
+
+test("a design saved before each side had its own items still opens", async ({ page }) => {
+  await mockWrites(page);
+  await reachCheckout(page, { stopBeforeCart: true });
+  await page.waitForTimeout(1000);
+  await page.addInitScript(() => {
+    const key = "car-vector-session-v1";
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (!saved?.sideLogos || sessionStorage.getItem("old-design")) return;
+    sessionStorage.setItem("old-design", "1");
+    delete saved.sideLogos;
+    saved.addTextEnabled = true;
+    saved.textPlacement = "opposite";
+    saved.textLayers = [{ id: "old", text: "OLD TEXT", xPct: 0.5, yPct: 0.1, fontSizePct: 0.08, visible: true }];
+    saved.printZoneCornerImage = {
+      enabled: true, src: "/presets/badges/corner/toyota-white.png", presetId: "badge-toyota",
+      side: "front", corner: "top-right", sizePct: 0.12,
+    };
+    sessionStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit back" })).toContainText("Text", { timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Edit front" })).toContainText("Car, Logo");
+  await expect(page.getByRole("button", { name: /^Add to cart · / }).first()).toBeEnabled({ timeout: 30_000 });
+});
+
+test("a corner logo is not cut off on a tall poster", async ({ page }) => {
+  await mockWrites(page);
+  await reachCheckout(page, { slug: "custom-car-poster", stopBeforeCart: true });
+  const mockup = page.getByLabel("Product mockup preview").first();
+  const darkCornerPixels = () =>
+    mockup.evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d")!.getImageData(width * 0.6, height * 0.1, width * 0.18, height * 0.1);
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] < 80) dark += 1;
+      return dark;
+    });
+  await expect(mockup).toBeVisible();
+  expect(await darkCornerPixels()).toBe(0);
+  await page.getByRole("button", { name: /^Logo or badge/ }).click();
+  await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+  await expect.poll(darkCornerPixels).toBeGreaterThan(50);
+});
+
+test("two-car designs take a logo and text on each side", async ({ page }) => {
+  await mockWrites(page);
+  await reachCheckout(page, { twoCars: true, stopBeforeCart: true });
+  const cart = page.getByRole("button", { name: /^Add to cart · / }).first();
+  const label = await cart.innerText();
+  for (const side of ["front", "back"]) {
+    const edit = page.getByRole("button", { name: `Edit ${side}` });
+    await edit.click();
+    await page.getByRole("button", { name: /^Logo or badge/ }).click();
+    await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+    await page.getByRole("button", { name: /^Text/ }).click();
+    await page.getByPlaceholder(/text/i).first().fill(side.toUpperCase());
+    await expect(edit).toContainText("Logo, Text");
+  }
+  await page.getByRole("button", { name: "Edit front" }).click();
+  await expect(page.getByText("Sits under your logo.")).toBeVisible();
+  await expect(cart).toBeEnabled({ timeout: 30_000 });
+  expect(await cart.innerText()).toBe(label);
 });
 
 test.describe("phone", () => {

@@ -2,16 +2,14 @@ import { buildPrintAreaPng } from './helpers'
 import { buildChestPrintPng, type ChestLayer } from './chestLayer'
 import type { PrintExportMultiplierOverrides } from './constants'
 import type { MockupPlacement } from './types'
-import type { ArtworkSide, TextPlacement } from './CustomizerContext'
+import type { ArtworkSide } from './CustomizerContext'
 
 export interface PrintFileSources {
   artworkUrl: string | null
   compositeDataUrl: string | null
-  artworkOnlyDataUrl: string | null
   textOnlyDataUrl: string | null
   cornersOnlyDataUrl: string | null
-  frontCornerDataUrl: string | null
-  textPlacement: TextPlacement
+  otherCornersDataUrl: string | null
   oppositeSideHasContent: boolean
   artworkSide: ArtworkSide
   mockupPlacement: MockupPlacement
@@ -32,32 +30,16 @@ function oppositeSideOf(side: ArtworkSide): ArtworkSide {
   return side === 'front' ? 'back' : 'front'
 }
 
-function isOppositeText(
-  sources: Pick<PrintFileSources, 'textPlacement' | 'textOnlyDataUrl' | 'oppositeSideHasContent'>,
-) {
-  return sources.textPlacement === 'opposite' && sources.oppositeSideHasContent && !!sources.textOnlyDataUrl
-}
-
 export function printSourceFor(sources: PrintFileSources): string | null {
-  return isOppositeText(sources)
-    ? (sources.artworkOnlyDataUrl ?? sources.compositeDataUrl ?? sources.artworkUrl)
-    : (sources.compositeDataUrl ?? sources.artworkUrl)
-}
-
-export function cornersForArtworkSide(
-  sources: Pick<PrintFileSources, 'textPlacement' | 'cornersOnlyDataUrl' | 'frontCornerDataUrl'>,
-) {
-  return sources.textPlacement === 'same' ? sources.cornersOnlyDataUrl : sources.frontCornerDataUrl
+  return sources.compositeDataUrl ?? sources.artworkUrl
 }
 
 export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs | null {
   const printSource = printSourceFor(sources)
   if (!printSource) return null
-  const opposite = isOppositeText(sources)
   const textSide = oppositeSideOf(sources.artworkSide)
-  const oppositeCorner =
-    sources.textPlacement === 'same' && sources.oppositeSideHasContent ? sources.frontCornerDataUrl : null
-  const oppositeSource = opposite ? sources.textOnlyDataUrl : oppositeCorner
+  const { textOnlyDataUrl, otherCornersDataUrl } = sources
+  const oppositeSource = sources.oppositeSideHasContent ? (textOnlyDataUrl ?? otherCornersDataUrl) : null
 
   return {
     artwork: buildPrintAreaPng(
@@ -66,7 +48,7 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
       sources.productType,
       sources.artworkSide,
       sources.printMultiplierOverrides,
-      cornersForArtworkSide(sources),
+      sources.cornersOnlyDataUrl,
       sources.sizeTitle,
     ),
     artworkSide: sources.artworkSide,
@@ -79,7 +61,7 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
             sources.productType,
             textSide,
             sources.printMultiplierOverrides,
-            opposite ? sources.cornersOnlyDataUrl : null,
+            textOnlyDataUrl ? otherCornersDataUrl : null,
             sources.sizeTitle,
           )
         : null,

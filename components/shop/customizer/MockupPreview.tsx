@@ -28,7 +28,7 @@ export default function MockupPreview() {
     liveComposite,
   } = useCustomizer()
 
-  const { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
+  const { isDesignerMode, showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
     useMockupOverlay()
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function MockupPreview() {
 
     const liveLayers = useLiveLayersRef.current ? liveComposite.layers : null
     const liveOverlay = liveLayers && overlayLayerKey
-      ? liveLayers[overlayLayerKey] ?? (overlayLayerKey === 'artworkOnly' ? liveLayers.composite : null)
+      ? liveLayers[overlayLayerKey]
       : null
     const artworkSource: HTMLImageElement | HTMLCanvasElement | null = liveOverlay ?? artworkImgRef.current
     const cornersSource: HTMLImageElement | HTMLCanvasElement | null = liveLayers
@@ -146,7 +146,7 @@ export default function MockupPreview() {
         artRectRef.current = getArtworkRect(pzr, aspect, overlayPlacement)
         framesRef.current = {
           overlay: artRectRef.current,
-          corners: getArtworkRect(pzr, aspect, { xPct: 0.5, yPct: 0.5, scale: 1 }),
+          corners: getArtworkRect(pzr, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 }),
           zone: pzr,
         }
       } else {
@@ -316,7 +316,7 @@ export default function MockupPreview() {
     return () => observer.disconnect()
   }, [gestures.enabled, setGestureGuideOpen])
 
-  const textDragAvailable = !!mockupTextDragStart && !isDesignerMode && mockupViewSide === textSide && !gestures.enabled
+  const textDragAvailable = !!mockupTextDragStart && !isDesignerMode && !showsChest && !gestures.enabled
 
   function canvasPoint(clientX: number, clientY: number) {
     const canvas = canvasRef.current
