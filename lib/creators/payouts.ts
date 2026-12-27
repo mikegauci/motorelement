@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/supabase/pages";
 import { isStripeTestMode } from "@/lib/stripe/client";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Tables } from "@/types/supabase";
@@ -29,12 +30,12 @@ export interface PayableCreator {
 
 export async function listPayable(): Promise<PayableCreator[]> {
   const balances = await creatorBalances();
-  const { data, error } = await requireServiceClient()
+  const data = await allRows("Creators to pay", (from, to) => requireServiceClient()
     .from("creators")
     .select("*")
     .eq("test_mode", isStripeTestMode())
-    .in("status", ["approved", "paused"]);
-  if (error) throw new Error(`Creators to pay: ${error.message}`);
+    .in("status", ["approved", "paused"])
+    .order("id").range(from, to));
   const creators = new Map(data.map((creator) => [creator.id, creator]));
   return balances
     .flatMap((balance) => {

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { acceptUnlessChosen, readConsent, writeConsent, type ConsentChoice } from "@/lib/analytics/consent";
+import { acceptUnlessChosen, readConsent, subscribeConsent, writeConsent, type ConsentChoice } from "@/lib/analytics/consent";
 
 const OPEN_EVENT = "me:open-cookie-settings";
 
@@ -17,13 +17,18 @@ const MESSAGES = {
 };
 
 export function CookieConsent() {
-  const [shown, setShown] = useState<keyof typeof MESSAGES | null>(null);
+  const needsChoice = useSyncExternalStore(subscribeConsent, () => !readConsent(), () => false);
+  const [override, setShown] = useState<keyof typeof MESSAGES | null>();
+  const shown = override === undefined ? (needsChoice ? "none" : null) : override;
 
   useEffect(() => {
-    if (!readConsent()) setShown("none");
     const reopen = () => setShown(readConsent() ?? "none");
     window.addEventListener(OPEN_EVENT, reopen);
-    return () => window.removeEventListener(OPEN_EVENT, reopen);
+    const unsubscribe = subscribeConsent(() => setShown(null));
+    return () => {
+      unsubscribe();
+      window.removeEventListener(OPEN_EVENT, reopen);
+    };
   }, []);
 
   if (!shown) return null;

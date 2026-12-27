@@ -11,11 +11,11 @@ import {
   FormMessage,
   SelectField,
   SubmitButton,
-  TextareaField,
   TextField,
 } from "@/components/admin/ui/Form";
 import { useFormResult } from "@/components/admin/ui/useFormResult";
 import { buttonClass } from "@/components/admin/ui/classes";
+import { CardChangeFields } from "./CardChangeFields";
 import { CodeResult } from "./CodeResult";
 
 const KIND_OPTIONS = [
@@ -25,7 +25,6 @@ const KIND_OPTIONS = [
 
 function IssueForm({ onDone }: { onDone: () => void }) {
   const router = useRouter();
-  const [requestId] = useState(() => crypto.randomUUID());
   const [kind, setKind] = useState("gift_card");
   const [issued, setIssued] = useState<{ id: string; code: string } | null>(null);
   const [state, formAction] = useActionState<FormState, FormData>(issueGiftCardAction, null);
@@ -59,7 +58,6 @@ function IssueForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
-      <input type="hidden" name="requestId" value={requestId} />
       <SelectField
         label="Type"
         name="kind"
@@ -93,11 +91,7 @@ function IssueForm({ onDone }: { onDone: () => void }) {
         autoComplete="off"
         hint="Optional. Links the card to an existing customer. No email is sent."
       />
-      <TextareaField label="Reason" name="reason" state={state} maxLength={500} />
-      <FormMessage state={state} />
-      <div className="flex justify-end">
-        <SubmitButton>Issue card</SubmitButton>
-      </div>
+      <CardChangeFields state={state} label="Issue card" />
     </form>
   );
 }

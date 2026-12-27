@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/supabase/pages";
 import {
   renderCreatorCommissionEmail,
   renderCreatorPaypalChangedEmail,
@@ -81,30 +82,26 @@ const retryable = (row: { email_error: string | null }) => ![NO_ADDRESS, UNDELIV
 export async function retryMoneyEmails(): Promise<number> {
   const db = requireServiceClient();
   const since = new Date(Date.now() - RETRY_WINDOW_MS).toISOString();
-  const [commissions, payouts] = await Promise.all([
-    db
+  const [unsentCommissions, unsentPayouts] = await Promise.all([
+    allRows<Tables<"creator_commissions">>("Commission emails", (from, to) => db
       .from("creator_commissions")
       .select("*")
       .eq("test_mode", isStripeTestMode())
       .is("email_sent_at", null)
       .gt("amount", 0)
       .gt("created_at", since)
-      .order("created_at", { ascending: true })
-      .limit(RETRY_LIMIT),
-    db
+      .order("created_at").order("id").range(from, to),
+      { accept: retryable, limit: RETRY_LIMIT }),
+    allRows<Tables<"creator_payouts">>("Payout emails", (from, to) => db
       .from("creator_payouts")
       .select("*")
       .eq("test_mode", isStripeTestMode())
       .eq("status", "paid")
       .is("email_sent_at", null)
       .gt("paid_at", since)
-      .order("paid_at", { ascending: true })
-      .limit(RETRY_LIMIT),
+      .order("paid_at").order("id").range(from, to),
+      { accept: retryable, limit: RETRY_LIMIT }),
   ]);
-  if (commissions.error) throw new Error(`Commission emails: ${commissions.error.message}`);
-  if (payouts.error) throw new Error(`Payout emails: ${payouts.error.message}`);
-  const unsentCommissions = commissions.data.filter(retryable);
-  const unsentPayouts = payouts.data.filter(retryable);
   for (const commission of unsentCommissions) await sendCommissionEmail(commission);
   for (const payout of unsentPayouts) await sendPayoutEmail(payout);
   return unsentCommissions.length + unsentPayouts.length;

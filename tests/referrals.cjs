@@ -195,7 +195,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226194447_shared_designs", "20261226221500_share_after_order"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
 
   globalThis.fetch = async (target, init) => {
@@ -615,4 +615,37 @@ test("a missed webhook is caught by the schedule, also with the switch off", asy
   const response = await runCron();
   assert.equal(response.status, 200);
   assert.equal(await creditCount(friend.orderId), "1");
+});
+
+test("referral invites continue beyond a full page without consent", async () => {
+  await setReferralsEnabled(true, "staff@example.com");
+  const email = person("later-page");
+  await consent(email);
+  await delivered(email, 7.1);
+  await sql(`insert into public.orders(total,status,customer_email,delivered_at,created_at)
+    select 4000,'delivered','silent'||i||'@example.com',now()-interval '9 days',now()-interval '12 days'
+    from generate_series(1,200) i`);
+  await processDueMarketingEmails();
+  // The separate delivery batch can be full of review requests from the same orders.
+  const invite = await inviteRow(email);
+  assert.ok(["scheduled", "sent"].includes(invite?.status), JSON.stringify(invite));
+  assert.equal(await sql("select count(*) from public.marketing_emails where flow='referral_invite' and email like 'silent%@example.com'"), "0");
+});
+
+test("skipped reward recipients do not consume referral retry slots", async () => {
+  const owner = await referrer();
+  mailFails = /store credit/;
+  const friend = await released(owner);
+  mailFails = null;
+  const row = await referralOf(friend.email);
+  await sql(`with cards as (
+    insert into public.gift_cards(kind,source,code_hash,code_encrypted,code_last4,initial_amount,balance)
+      select 'store_credit','referral','skipped-'||i,'fixture','1234',1000,1000 from generate_series(1,501) i
+      returning id
+    )
+    insert into public.referrals(link_id,test_mode,status,gift_card_id,released_at,reward_email_error)
+      select '${row.link_id}',true,'released',id,now()-interval '1 day','skipped: unsubscribed' from cards`, "postgres");
+  await sweepReferrals();
+  await sweepReferrals();
+  assert.equal(mailTo(owner.email, /store credit/).length, 1);
 });

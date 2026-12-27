@@ -82,7 +82,7 @@ const SWITCHES = {
     action: setSharingAction,
     path: "/products",
     link: "View products",
-    on: "Customers can share finished artwork from the product page.",
+    on: "Customers can share finished artwork from the product page, their orders and the review email.",
     off: "Only signed-in staff see the share button. Links already made keep working.",
     turnOff: "The share button disappears for customers. Links already made keep working until they are removed.",
     turnOn: "Customers will see the share button under their finished design straight away.",

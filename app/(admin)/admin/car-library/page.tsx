@@ -59,7 +59,11 @@ export default async function AdminCarLibraryPage({
 }) {
   const searchParams = await pendingSearchParams;
   await requireAdmin();
-  const makes = await listCarMakes();
+  const result = await listCarMakes().catch((error) => {
+    console.error("[car-library] makes unavailable", error);
+    return null;
+  });
+  const makes = result ?? [];
   const params = parseListParams(searchParams, {
     pageSize: 24,
     sortable: ["created_at", "title"],
@@ -84,6 +88,7 @@ export default async function AdminCarLibraryPage({
           { key: "flag", label: "Flags", options: [...CAR_PHOTO_FLAGS] },
         ]}
       />
+      {!result && <AdminError message="Car makes could not be loaded. The make filter is unavailable." />}
       {error && <AdminError message={error} />}
       {data && data.rows.length === 0 && (
         <p className="font-body text-sm text-muted">No car photos match.</p>

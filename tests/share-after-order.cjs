@@ -136,7 +136,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     create table public.reviews(id uuid primary key default gen_random_uuid(), order_id uuid);
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt'),('${MUG}','mug','Mug','mug');`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226194447_shared_designs", "20261226221500_share_after_order"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
@@ -299,6 +299,11 @@ test("the account lists links from orders and from sharing while signed in, and 
   const found = (await designs.accountSharedDesigns(placed.email.toUpperCase())).map((link) => link.token).sort();
   assert.deepEqual(found, [token, signedIn].sort());
   assert.deepEqual(await designs.accountSharedDesigns(person("nobody")), []);
+
+  await sql(`update public.shared_designs set order_id='${stranger.id}' where token='${signedIn}'`, "postgres");
+  assert.ok(!(await designs.accountSharedDesigns(stranger.email)).some((link) => link.token === signedIn));
+  signIn(stranger.email);
+  assert.equal((await remove(signedIn)).status, 404);
 });
 
 test("friends get the offer when the link belongs to someone who can refer now", async () => {

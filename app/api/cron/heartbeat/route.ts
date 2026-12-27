@@ -1,11 +1,11 @@
+import { isCronRequest } from "@/lib/api/cron";
 import { NextResponse } from "next/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
+  if (!isCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

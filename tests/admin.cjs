@@ -148,3 +148,47 @@ test("weekly summary shows both weeks and survives missing visitors", () => {
   assert.match(text, /Visitors: Not available/);
   assert.match(text, /Profit: −\$2\.50 \(week before: \$30\.00\)/);
 });
+
+test("payout review uses the signed amount saved at opening, even after a later refund", () => {
+  const { payoutContribution } = load("../lib/creators/commissionState");
+  const refund = { amount: 0, paid_out: 4000, payable_at: null };
+  const earned = { amount: 7000, paid_out: 0, payable_at: "2020-01-01" };
+  assert.equal(payoutContribution(refund) + payoutContribution(earned), 3000);
+  assert.equal(payoutContribution({ ...refund, paid_out: 0 }, -4000), -4000);
+  assert.equal(payoutContribution({ ...earned, amount: 5500, paid_out: 7000 }, 7000), 7000);
+  assert.equal(payoutContribution({ ...earned, payable_at: null }), 0);
+});
+
+test("read all pages, limit eligible emails only and refuse partial reports", async () => {
+  const { allRows } = load("../lib/supabase/pages");
+  const rows = Array.from({ length: 1025 }, (_, i) => i);
+  const read = async (from, to) => ({ data: rows.slice(from, to + 1), error: null });
+  assert.deepEqual(await allRows("metrics", read), rows);
+  assert.deepEqual(await allRows("retry", read, { accept: n => n >= 1000, limit: 20 }), rows.slice(1000, 1020));
+  await assert.rejects(allRows("metrics", (a, b) => a ? Promise.resolve({ error: { message: "offline" }, data: null }) : read(a, b)), /offline/);
+});
+
+test("weekly reports count every order and generation job across the database row limit", async () => {
+  const { getDashboardMetrics } = load("../lib/supabase/queries/metrics");
+  const orders = Array.from({ length: 1021 }, (_, id) => ({
+    id, channel: "web", status: "paid", total: 500, amount_discount: 0, amount_refunded: 0,
+    created_at: "2026-12-20T12:00:00Z", paid_at: "2026-12-20T12:00:00Z", order_items: [],
+    creator_commission: 0, payment_fee: 25,
+  }));
+  const jobs = Array.from({ length: 1003 }, () => ({ kind: "car", status: "completed", est_cost_usd: 0.1 }));
+  const client = {
+    from(table) {
+      const rows = table === "orders" ? orders : jobs;
+      return {
+        select() { return this; }, order() { return this; }, eq() { return this; },
+        gte() { return this; }, lte() { return this; },
+        limit: async () => ({ data: [], count: 0 }),
+        range: async (start, end) => ({ data: rows.slice(start, end + 1), error: null }),
+      };
+    },
+  };
+  const { data } = await getDashboardMetrics(lastWeek(new Date("2026-12-21")), client);
+  assert.equal(data.paidOrders, orders.length);
+  assert.equal(data.generation.jobs, jobs.length);
+  assert.equal(data.profit, 475 * orders.length - 10 * jobs.length);
+});

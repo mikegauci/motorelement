@@ -769,3 +769,23 @@ test("every balance still matches its ledger", async () => {
     "0"
   );
 });
+
+test("regional shipping agrees across gift card quotes, Stripe checkout and follow-up offers", async () => {
+  const { offerShipping } = load("../lib/offers/rules");
+  for (const [shippingCountry, expected] of [["US", 599], ["CA", 999], ["MT", 899], ["AU", 1099]]) {
+    jar.clear();
+    const card = await issue(1000);
+    const input = { items: [item()], shippingCountry, shippingMethod: "standard" };
+    const result = await call(cart, "/api/cart/gift-cards", { ...input, change: { type: "add", code: card.code } });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    const { quote } = result.body;
+    assert.equal(quote.shipping, expected);
+    const started = await call(checkout, "/api/checkout", { ...input, giftCardTotal: quote.due });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const { params } = sessions.get(started.body.url.split("/").pop());
+    assert.deepEqual(params.shipping_address_collection.allowed_countries, [shippingCountry]);
+    assert.equal(params.shipping_options[0].shipping_rate_data.fixed_amount.amount, expected);
+    assert.equal(offerShipping({ freeShipping: false }, shippingCountry), expected);
+    assert.equal(offerShipping({ freeShipping: true }, shippingCountry), 0);
+  }
+});

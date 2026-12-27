@@ -297,3 +297,13 @@ test("headings use the right article", () => {
   const expected = { Supra: "a Supra", Mustang: "a Mustang", NSX: "an NSX", MR2: "an MR2", "Land Cruiser": "a Land Cruiser", "911": "a 911", WRX: "a WRX", "3 Series": "a 3 Series", Impreza: "an Impreza", "86": "an 86" };
   for (const [name, phrase] of Object.entries(expected)) assert.equal(withArticle(name), phrase);
 });
+
+test("the car library make filter includes makes beyond the first thousand photos", async () => {
+  const { listCarMakes } = load("../lib/supabase/queries/carLibrary");
+  await sql(`
+    create table public.car_library_photos(id integer primary key, make text);
+    insert into public.car_library_photos select i,'Ford' from generate_series(1,1001) i;
+    insert into public.car_library_photos values(1002,'Toyota'),(1003,null);
+  `, "postgres");
+  assert.deepEqual(await listCarMakes(), ["Ford", "Toyota"]);
+});

@@ -33,3 +33,24 @@ export function onConsentFromOtherTab(listener: () => void): () => void {
 export function acceptUnlessChosen() {
   if (!readConsent()) writeConsent("accepted");
 }
+
+// Always re-read the shared cookie. A background tab may receive old messages late.
+export function subscribeConsent(listener: (choice: ConsentChoice | null) => void) {
+  let previous = readConsent();
+  const sync = () => {
+    const current = readConsent();
+    if (previous === current) return;
+    previous = current;
+    listener(current);
+  };
+  const disconnect = onConsentFromOtherTab(sync);
+  window.addEventListener(CONSENT_CHANGE_EVENT, sync);
+  window.addEventListener("pageshow", sync);
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    disconnect();
+    window.removeEventListener(CONSENT_CHANGE_EVENT, sync);
+    window.removeEventListener("pageshow", sync);
+    document.removeEventListener("visibilitychange", sync);
+  };
+}

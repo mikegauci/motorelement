@@ -14,12 +14,12 @@ import {
   FormMessage,
   SelectField,
   SubmitButton,
-  TextareaField,
   TextField,
 } from "@/components/admin/ui/Form";
 import { useFormResult } from "@/components/admin/ui/useFormResult";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { formatCents } from "@/components/admin/orders/format";
+import { CardChangeFields } from "./CardChangeFields";
 import { CodeResult } from "./CodeResult";
 
 const DIRECTIONS = [
@@ -42,20 +42,14 @@ function ChangeForm({
   danger?: boolean;
   children: (state: FormState) => ReactNode;
 }) {
-  const [requestId] = useState(() => crypto.randomUUID());
   const [state, formAction] = useActionState<FormState, FormData>(action, null);
   useFormResult(state, onDone);
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
-      <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="id" value={cardId} />
       {children(state)}
-      <TextareaField label="Reason" name="reason" state={state} maxLength={500} />
-      <FormMessage state={state} />
-      <div className="flex justify-end">
-        <SubmitButton variant={danger ? "danger" : "primary"}>{submitLabel}</SubmitButton>
-      </div>
+      <CardChangeFields state={state} label={submitLabel} danger={danger} />
     </form>
   );
 }

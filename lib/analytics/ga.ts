@@ -1,16 +1,12 @@
 import { carSource } from "@/lib/analytics/carSource";
 import { readConsent } from "@/lib/analytics/consent";
 import { capturePostHogEvent, isInternalBrowser } from "@/lib/observability/client";
-import { CREATOR_PAYPAL_PATH } from "@/lib/creators/terms";
-import { GIFT_CARD_PRINT_PATH } from "@/lib/giftCards/options";
-import { isSharedDesignPath, SHARE_PAGE_PATH } from "@/lib/sharedDesigns/path";
-import { REMINDERS_PATH } from "@/lib/shop/giftIdeas";
+import { isTrackedPath } from "./paths";
 
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() || "";
 
 const DISABLE_FLAG = `ga-disable-${GA_MEASUREMENT_ID}`;
 const HIT_HOST = /(^|\.)(google-analytics\.com|analytics\.google\.com)$/;
-const PRIVATE_PATHS: string[] = [GIFT_CARD_PRINT_PATH, REMINDERS_PATH, CREATOR_PAYPAL_PATH, SHARE_PAGE_PATH];
 const CAR_EVENTS = new Set(["add_to_cart", "begin_checkout", "purchase"]);
 
 type GtagArgs = unknown[];
@@ -44,10 +40,7 @@ function isAllowed() {
     !!GA_MEASUREMENT_ID &&
     readConsent() !== "rejected" &&
     !isInternalBrowser() &&
-    !pathname.startsWith("/admin") &&
-    !pathname.startsWith("/auth/") &&
-    !isSharedDesignPath(pathname) &&
-    !PRIVATE_PATHS.includes(pathname)
+    isTrackedPath(pathname)
   );
 }
 
