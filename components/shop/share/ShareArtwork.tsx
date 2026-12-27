@@ -8,14 +8,10 @@ export function ShareArtwork({
   productSlug,
   artwork,
   photo,
-  downloadAdded,
-  onAddDownload,
 }: {
   productSlug: string;
   artwork: string | null;
   photo: string | null;
-  downloadAdded: boolean;
-  onAddDownload: () => void;
 }) {
   const [available, setAvailable] = useState(false);
   const [open, setOpen] = useState(false);
@@ -45,7 +41,6 @@ export function ShareArtwork({
         <ShareWindow
           design={{ productSlug, artwork }}
           photo={photo}
-          download={{ added: downloadAdded, onAdd: onAddDownload }}
           onClose={() => setOpen(false)}
         />
       )}

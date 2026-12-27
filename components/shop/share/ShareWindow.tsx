@@ -1,10 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { Check, Download, Link2, Loader2, Share, X } from "lucide-react";
-import { REFERRAL_CREDIT, REFERRAL_MINIMUM, REFERRAL_PERCENT_OFF } from "@/lib/referrals/terms";
-import { formatDownloadArtworkPrice } from "@/lib/shop/downloadArtwork";
 import { SOCIAL_HANDLE } from "@/lib/shop/siteInfo";
 import { findOwnLink, forgetOwnLink, saveOwnLink, type OwnLink } from "@/lib/sharedDesigns/ownLinks";
 import {
@@ -21,7 +18,6 @@ import {
 import { trackSharedDesign } from "@/lib/sharedDesigns/track";
 import { fingerprint, reducedArtwork } from "./artworkFile";
 import { useFramedPhoto } from "./photoFile";
-import { RemoveOwnLink } from "./RemoveOwnLink";
 
 const PICTURE_NAME = "motor-element-artwork.jpg";
 const SHARE_TITLE = "My car, drawn by Motor Element";
@@ -44,13 +40,12 @@ type Design = NewDesign | OrderedDesign;
 type Picture = { file: File; theme: SharedTheme | null };
 type Ready = {
   link: { token: string; key?: string };
-  offer: boolean;
   url: string;
   picture: Picture;
   pictureUrl: string;
   recolor: (theme: SharedTheme) => Promise<void>;
 };
-type State = { status: "loading" } | { status: "failed"; error: string } | { status: "removed" } | ({ status: "ready" } & Ready);
+type State = { status: "loading" } | { status: "failed"; error: string } | ({ status: "ready" } & Ready);
 
 async function fetchPicture(token: string): Promise<Picture | null> {
   const response = await fetch(sharedPicturePath(token), { cache: "no-store" });
@@ -103,7 +98,7 @@ async function linkForNewDesign({ artwork: source, productSlug }: NewDesign) {
     });
     if (!response.ok) throw new Error(await failure(response, COLOR_ERROR));
   };
-  return { link, picture, offer: false, recolor };
+  return { link, picture, recolor };
 }
 
 async function requestOrderLink({ itemId, access }: OrderedDesign, theme?: SharedTheme) {
@@ -114,26 +109,25 @@ async function requestOrderLink({ itemId, access }: OrderedDesign, theme?: Share
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.token) throw new Error(data.error || "We couldn't make your link. Please try again.");
-  return data as { token: string; key: string | null; offer: boolean };
+  return data as { token: string; key: string | null };
 }
 
 async function linkForOrder(design: OrderedDesign) {
   const { itemId } = design;
-  const { token, key, offer } = await requestOrderLink(design);
+  const { token, key } = await requestOrderLink(design);
   if (key) saveOwnLink({ token, key, artwork: `order:${itemId}` });
   const recolor = async (theme: SharedTheme) => {
     await requestOrderLink(design, theme);
   };
   const picture = await fetchPicture(token);
   if (!picture) throw new Error("We couldn't load your picture. Please try again.");
-  return { link: { token, key: key ?? findOwnLink({ token })?.key }, picture, offer, recolor };
+  return { link: { token, key: key ?? findOwnLink({ token })?.key }, picture, recolor };
 }
 
 async function prepare(design: Design): Promise<Ready> {
-  const { link, picture, offer, recolor } = await ("itemId" in design ? linkForOrder(design) : linkForNewDesign(design));
+  const { link, picture, recolor } = await ("itemId" in design ? linkForOrder(design) : linkForNewDesign(design));
   return {
     link,
-    offer,
     picture,
     recolor,
     pictureUrl: URL.createObjectURL(picture.file),
@@ -155,19 +149,16 @@ function prepareOnce(design: Design) {
 export function ShareWindow({
   design,
   photo = null,
-  download,
   onClose,
 }: {
   design: Design;
   photo?: string | null;
-  download?: { added: boolean; onAdd: () => void };
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<State>({ status: "loading" });
   const [message, setMessage] = useState<string | null>(null);
   const [coloring, setColoring] = useState<SharedTheme | null>(null);
-  const [addedHere, setAddedHere] = useState(false);
   const [withPhoto, setWithPhoto] = useState(false);
   const [captionCopied, setCaptionCopied] = useState(false);
   const canShare = useSyncExternalStore(subscribe, canUseShareSheet, () => false);
@@ -179,7 +170,6 @@ export function ShareWindow({
   const picturesUsable = both && !framed.picture ? null : usable;
   const id = designId(design);
   const latestDesign = useRef(design);
-  const removable = !!ready?.link.key || ("access" in design && design.access.via === "account");
 
   const load = useCallback(() => {
     let current = true;
@@ -316,212 +306,150 @@ export function ShareWindow({
           </button>
         </div>
 
-        {state.status === "removed" ? (
-          <div role="status" className="py-8">
-            <p className="text-base">Your link is removed. The page and its picture are gone.</p>
-            <p className="mt-2 text-sm text-muted">
-              Pictures people already saved, or that still show in a chat, can&apos;t be taken back.
-            </p>
-            <button type="button" onClick={retry} className={`${plainClass} mt-6`}>
-              Make a new link
-            </button>
-          </div>
-        ) : (
-          <>
-            {photo && (
-              <div role="group" aria-label="What to share" className="mt-4 grid grid-cols-2 border border-border">
-                {[false, true].map((option) => (
-                  <button
-                    key={String(option)}
-                    type="button"
-                    aria-pressed={both === option}
-                    onClick={() => {
-                      setWithPhoto(option);
-                      setMessage(null);
-                    }}
-                    className={`min-h-11 px-1 font-sub text-[13px] font-bold uppercase tracking-widest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                      both === option ? "bg-white text-obsidian" : "text-muted hover:text-white"
-                    }`}
-                  >
-                    {option ? "Before and after" : "Artwork only"}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className={both ? "mt-3 grid grid-cols-2 gap-2" : "mt-3"}>
-              <div
-                className={`relative mx-auto flex aspect-[4/5] items-center justify-center bg-carbon ${
-                  both ? "w-full" : "h-[min(300px,36dvh)]"
+        {photo && (
+          <div role="group" aria-label="What to share" className="mt-4 grid grid-cols-2 border border-border">
+            {[false, true].map((option) => (
+              <button
+                key={String(option)}
+                type="button"
+                aria-pressed={both === option}
+                onClick={() => {
+                  setWithPhoto(option);
+                  setMessage(null);
+                }}
+                className={`min-h-11 px-1 font-sub text-[13px] font-bold uppercase tracking-widest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  both === option ? "bg-white text-obsidian" : "text-muted hover:text-white"
                 }`}
               >
-                {state.status === "loading" && (
-                  <p role="status" className="flex flex-col items-center gap-3 text-sm text-muted">
-                    <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
-                    Making your picture…
-                  </p>
-                )}
-                {state.status === "failed" && (
-                  <div role="alert" className="px-5 text-center text-sm">
-                    <p>{state.error}</p>
-                    <button type="button" onClick={retry} className="mt-3 underline underline-offset-4">
-                      Try again
-                    </button>
-                  </div>
-                )}
-                {ready && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={ready.pictureUrl} alt="Your artwork, ready to share" className="h-full w-full object-contain" />
-                )}
-                {coloring && (
-                  <div role="status" className="absolute inset-0 flex items-center justify-center bg-void/60">
-                    <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
-                    <span className="sr-only">Changing the color…</span>
-                  </div>
-                )}
-              </div>
-
-              {both && (
-                <div className="flex aspect-[4/5] w-full items-center justify-center bg-carbon">
-                  {framed.picture ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={framed.picture.url} alt="Your photo, ready to share" className="h-full w-full object-contain" />
-                  ) : framed.failed ? (
-                    <p role="alert" className="px-4 text-center text-sm">
-                      We couldn&apos;t use this photo. You can still share your artwork.
-                    </p>
-                  ) : (
-                    <Loader2 className="motion-safe:animate-spin text-muted" size={24} aria-label="Preparing your photo" />
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div role="group" aria-label="Background color" className="mt-3 flex justify-center gap-1">
-              {SHARE_THEMES.map((theme) => {
-                const { label, color } = SHARE_BACKGROUNDS[theme];
-                const selected = (coloring ?? ready?.picture.theme) === theme;
-                return (
-                  <button
-                    key={theme}
-                    type="button"
-                    aria-label={label}
-                    title={label}
-                    aria-pressed={selected}
-                    disabled={!usable}
-                    onClick={() => usable && !selected && changeColor(theme, usable)}
-                    className="flex h-11 w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed"
-                  >
-                    <span
-                      style={{ backgroundColor: color }}
-                      className={`h-8 w-8 rounded-full border border-white/40 ${
-                        selected ? "ring-2 ring-white ring-offset-2 ring-offset-obsidian" : ""
-                      } ${ready ? "" : "opacity-50"}`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {canShare && (
-              <button
-                type="button"
-                disabled={!picturesUsable}
-                onClick={() => picturesUsable && share(picturesUsable)}
-                className={`${mainClass} mt-4`}
-              >
-                <Share size={18} aria-hidden />
-                {!sharesPictures ? "Share" : both ? "Share both pictures" : "Share picture"}
+                {option ? "Before and after" : "Artwork only"}
               </button>
-            )}
-            <div className={`grid grid-cols-2 gap-3 ${canShare ? "mt-3" : "mt-4"}`}>
-              <button
-                type="button"
-                disabled={!usable}
-                onClick={() => usable && copy(usable)}
-                className={canShare ? plainClass : `${mainClass} !text-sm`}
-              >
-                <Link2 size={18} aria-hidden />
-                Copy link
-              </button>
-              <button
-                type="button"
-                disabled={!picturesUsable}
-                onClick={() => picturesUsable && save(picturesUsable)}
-                className={plainClass}
-              >
-                <Download size={18} aria-hidden />
-                {both ? "Save both" : "Save picture"}
-              </button>
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-3 border border-border border-l-2 border-l-ignition px-4 py-3">
-              <p className="text-sm">
-                Tag <strong>{SOCIAL_HANDLE}</strong>
-                <span className="mt-0.5 block text-[13px] text-neutral-400">We feature our favorites.</span>
-              </p>
-              <button
-                type="button"
-                onClick={copyCaption}
-                className="flex min-h-11 shrink-0 items-center gap-1.5 border border-border px-3 font-sub text-xs font-bold uppercase tracking-widest hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-              >
-                {captionCopied && <Check size={14} aria-hidden />}
-                {captionCopied ? "Copied" : "Copy caption"}
-              </button>
-            </div>
-
-            <p role="status" className={message ? "mt-3 break-words text-sm text-white" : "sr-only"}>
-              {message}
-            </p>
-            <p className="mt-3 text-[13px] leading-normal text-neutral-400">
-              {ready && !removable && (
-                <>
-                  To remove your link,{" "}
-                  <Link href="/account" className="underline underline-offset-4 hover:text-white">
-                    sign in to your account
-                  </Link>
-                  .
-                </>
-              )}
-              {ready && removable && (
-                <RemoveOwnLink
-                  link={ready.link}
-                  onRemoved={() => {
-                    setMessage(null);
-                    setState({ status: "removed" });
-                  }}
-                />
-              )}
-            </p>
-            {ready?.offer && (
-              <p className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-white">
-                Friends who use your link get {REFERRAL_PERCENT_OFF}% off their first order. You get {REFERRAL_CREDIT}{" "}
-                store credit once it&apos;s delivered, if they spend {REFERRAL_MINIMUM} or more.
-              </p>
-            )}
-            {addedHere ? (
-              <p role="status" className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-white">
-                Full-size file added. You&apos;ll get it after checkout.
-              </p>
-            ) : (
-              download && !download.added && (
-                <p className="mt-3 border-t border-border pt-3 text-[13px] leading-normal text-neutral-400">
-                  Want the full-size file without our logo?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      download.onAdd();
-                      setAddedHere(true);
-                    }}
-                    className="text-white underline underline-offset-4"
-                  >
-                    Add it to your order for {formatDownloadArtworkPrice()}
-                  </button>
-                  .
-                </p>
-              )
-            )}
-          </>
+            ))}
+          </div>
         )}
+        <div className={both ? "mt-3 grid grid-cols-2 gap-2" : "mt-3"}>
+          <div
+            className={`relative mx-auto flex aspect-[4/5] items-center justify-center bg-carbon ${
+              both ? "w-full" : "h-[min(300px,36dvh)]"
+            }`}
+          >
+            {state.status === "loading" && (
+              <p role="status" className="flex flex-col items-center gap-3 text-sm text-muted">
+                <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
+                Making your picture…
+              </p>
+            )}
+            {state.status === "failed" && (
+              <div role="alert" className="px-5 text-center text-sm">
+                <p>{state.error}</p>
+                <button type="button" onClick={retry} className="mt-3 underline underline-offset-4">
+                  Try again
+                </button>
+              </div>
+            )}
+            {ready && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={ready.pictureUrl} alt="Your artwork, ready to share" className="h-full w-full object-contain" />
+            )}
+            {coloring && (
+              <div role="status" className="absolute inset-0 flex items-center justify-center bg-void/60">
+                <Loader2 className="motion-safe:animate-spin" size={24} aria-hidden />
+                <span className="sr-only">Changing the color…</span>
+              </div>
+            )}
+          </div>
+
+          {both && (
+            <div className="flex aspect-[4/5] w-full items-center justify-center bg-carbon">
+              {framed.picture ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={framed.picture.url} alt="Your photo, ready to share" className="h-full w-full object-contain" />
+              ) : framed.failed ? (
+                <p role="alert" className="px-4 text-center text-sm">
+                  We couldn&apos;t use this photo. You can still share your artwork.
+                </p>
+              ) : (
+                <Loader2 className="motion-safe:animate-spin text-muted" size={24} aria-label="Preparing your photo" />
+              )}
+            </div>
+          )}
+        </div>
+
+        <div role="group" aria-label="Background color" className="mt-3 flex justify-center gap-1">
+          {SHARE_THEMES.map((theme) => {
+            const { label, color } = SHARE_BACKGROUNDS[theme];
+            const selected = (coloring ?? ready?.picture.theme) === theme;
+            return (
+              <button
+                key={theme}
+                type="button"
+                aria-label={label}
+                title={label}
+                aria-pressed={selected}
+                disabled={!usable}
+                onClick={() => usable && !selected && changeColor(theme, usable)}
+                className="flex h-11 w-11 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed"
+              >
+                <span
+                  style={{ backgroundColor: color }}
+                  className={`h-8 w-8 rounded-full border border-white/40 ${
+                    selected ? "ring-2 ring-white ring-offset-2 ring-offset-obsidian" : ""
+                  } ${ready ? "" : "opacity-50"}`}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {canShare && (
+          <button
+            type="button"
+            disabled={!picturesUsable}
+            onClick={() => picturesUsable && share(picturesUsable)}
+            className={`${mainClass} mt-4`}
+          >
+            <Share size={18} aria-hidden />
+            {!sharesPictures ? "Share" : both ? "Share both pictures" : "Share picture"}
+          </button>
+        )}
+        <div className={`grid grid-cols-2 gap-3 ${canShare ? "mt-3" : "mt-4"}`}>
+          <button
+            type="button"
+            disabled={!usable}
+            onClick={() => usable && copy(usable)}
+            className={canShare ? plainClass : `${mainClass} !text-sm`}
+          >
+            <Link2 size={18} aria-hidden />
+            Copy link
+          </button>
+          <button
+            type="button"
+            disabled={!picturesUsable}
+            onClick={() => picturesUsable && save(picturesUsable)}
+            className={plainClass}
+          >
+            <Download size={18} aria-hidden />
+            {both ? "Save both" : "Save picture"}
+          </button>
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3 border border-border border-l-2 border-l-ignition px-4 py-3">
+          <p className="text-sm">
+            Tag <strong>{SOCIAL_HANDLE}</strong>
+            <span className="mt-0.5 block text-[13px] text-neutral-400">We feature our favorites.</span>
+          </p>
+          <button
+            type="button"
+            onClick={copyCaption}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 border border-border px-3 font-sub text-xs font-bold uppercase tracking-widest hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+          >
+            {captionCopied && <Check size={14} aria-hidden />}
+            {captionCopied ? "Copied" : "Copy caption"}
+          </button>
+        </div>
+
+        <p role="status" className={message ? "mt-3 break-words text-sm text-white" : "sr-only"}>
+          {message}
+        </p>
       </div>
     </dialog>
   );

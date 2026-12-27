@@ -949,8 +949,6 @@ export default function ProductPage({
                       productSlug={product.slug}
                       artwork={printSourceFor(currentPrintSources())}
                       photo={largeCarPhotoDataUrl}
-                      downloadAdded={downloadArtworkEnabled}
-                      onAddDownload={() => setDownloadArtworkEnabled(true)}
                     />
                   )}
                   {canEmailDesign && (
