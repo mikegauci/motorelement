@@ -4,7 +4,7 @@ export interface PrintZoneCornerImage {
   enabled: boolean
   src: string | null
   presetId: string | null
-  side: 'front' | null
+  side: 'front' | 'back' | null
   corner: PrintZoneCorner
   sizePct: number
 }

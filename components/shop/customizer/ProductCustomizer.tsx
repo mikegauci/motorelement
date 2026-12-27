@@ -43,7 +43,8 @@ import TextLayerEditor from './TextLayerEditor'
 import TextOverlayToggle from './TextOverlayToggle'
 import TextPlacementSelector from './TextPlacementSelector'
 import ArtworkPositionSelector from './ArtworkPositionSelector'
-import LayoutPicker, { type DesignLayout } from './LayoutPicker'
+import SideDesigner, { type DesignAddition, type DesignItem, type DesignItemId } from './SideDesigner'
+import LogoPanel from './LogoPanel'
 import SecondCarPanel from './SecondCarPanel'
 import { buildChestPreview, freeLogoCorner, type ChestLayer } from './chestLayer'
 import DownloadArtworkSection from './DownloadArtworkSection'
@@ -53,7 +54,7 @@ import GestureGuide from './GestureGuide'
 import CollapsibleTweak from './parts/CollapsibleTweak'
 import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 
-import { useCustomizer, type SecondCarStatus } from './CustomizerContext'
+import { useCustomizer, type ArtworkSide, type SecondCarStatus } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
 import { useCarTags } from '@/hooks/useCarTags'
 import { rankPresetIds, suggestedEmblems, textDefaultsFor } from '@/lib/shop/recommendations'
@@ -67,7 +68,7 @@ import { useBackgroundGeneration } from '@/hooks/useBackgroundGeneration'
 import { useCompositeCanvas } from '@/hooks/useCompositeCanvas'
 import { useMockupGestureController } from '@/hooks/useMockupGestureController'
 import { useSession } from '@/hooks/useSession'
-import { formatOppositeSideFee, oppositeSideEligible } from '@/lib/shop/oppositeSide'
+import { formatOppositeSideFee, oppositeSideEligible, otherSide } from '@/lib/shop/oppositeSide'
 import {
   formatDesignerSourceFilesPrice,
   formatDesignerPriorityPrice,
@@ -80,8 +81,8 @@ export default function ProductCustomizer() {
     mockupThumbnailUrl,
     setMockupThumbnailUrl,
     setCarGenerationId,
+    mockupViewSide,
     setMockupViewSide,
-    setFrontCornerEditing,
     twoCar,
     setTwoCar,
     setSecondCarStatus,
@@ -113,6 +114,7 @@ export default function ProductCustomizer() {
     downloadArtworkEnabled,
     setDownloadArtworkEnabled,
     setArtworkHasExtras,
+    oppositeSideHasContent,
     setOppositeSideHasContent,
     illustrationMode,
     setIllustrationMode,
@@ -172,6 +174,7 @@ export default function ProductCustomizer() {
   const [adjustCompositionInView, setAdjustCompositionInView] = useState(false)
   const [customFontOptions, setCustomFontOptions] = useState<FontOption[]>([])
   const [addTextEnabled, setAddTextEnabled] = useState(false)
+  const [openItem, setOpenItem] = useState<DesignItemId | null>('background')
   const [printZoneCornerImage, setPrintZoneCornerImage] = useState<PrintZoneCornerImage>(() => createPrintZoneCornerImage())
   const carFileRef = useRef<HTMLInputElement>(null)
   const illustrationFileRef = useRef<HTMLInputElement>(null)
@@ -209,6 +212,11 @@ export default function ProductCustomizer() {
     ]
   }, [carTags])
   const cornerImageSide = printZoneCornerImage.side ?? textSide
+  const twoSided = !isFrontOnlyProduct(productType)
+  const currentSide: ArtworkSide = twoSided ? mockupViewSide : 'front'
+  const logoSide: ArtworkSide = twoCar ? 'front' : cornerImageSide
+  const hasLogo = printZoneCornerImage.enabled && !!printZoneCornerImage.src
+  const hasText = addTextEnabled && textLayerHook.textLayers.some((layer) => layer.text.trim())
 
   const carGen = useCarGeneration({
     carImageDataUrl, customerNotes,
@@ -834,7 +842,7 @@ export default function ProductCustomizer() {
     setPrintZoneCornerImage((prev) => ({
       ...prev,
       ...patch,
-      corner: allowedImageCorner(patch.corner ?? prev.corner, patch.side === undefined ? prev.side : patch.side),
+      corner: allowedImageCorner(patch.corner ?? prev.corner, patch.presetId === undefined ? prev.presetId : patch.presetId),
       sizePct: typeof patch.sizePct === 'number'
         ? clampCornerImageSizePct(patch.sizePct)
         : prev.sizePct,
@@ -849,7 +857,7 @@ export default function ProductCustomizer() {
         enabled: true,
         src: dataUrl,
         presetId: null,
-        side: null,
+        side: isDesignerMode ? null : currentSide,
       })
     })
   }
@@ -870,9 +878,22 @@ export default function ProductCustomizer() {
       side: 'front',
       sizePct: badge.sizePct,
     })
-    if (isDesignerMode) return
-    if (!twoCar && textSide === 'back') setFrontCornerDetached(true)
-    showBadgeSpot('corner')
+  }
+
+  function pickLogo(presetId: string) {
+    const src = resolveCornerLogoPresetSrc(presetId, selectedColorTitle)
+    if (!src) return
+    updatePrintZoneCornerImage({
+      enabled: true,
+      src,
+      presetId,
+      side: currentSide,
+      sizePct: cornerBadge(presetId)?.sizePct ?? NO_CORNER_IMAGE.sizePct,
+    })
+  }
+
+  function placeLogo(side: ArtworkSide) {
+    setPrintZoneCornerImage((prev) => (prev.src ? { ...prev, side } : prev))
   }
 
   useEffect(() => {
@@ -904,58 +925,67 @@ export default function ProductCustomizer() {
       // Without text there is nothing to place; revert so toggling back ON
       // starts from the safe default.
       setTextPlacement('same')
-      setPrintZoneCornerImage((prev) => (prev.side === 'front' ? prev : createPrintZoneCornerImage()))
+      setPrintZoneCornerImage((prev) => (
+        prev.side === 'front' && cornerBadge(prev.presetId) ? prev : createPrintZoneCornerImage()
+      ))
     }
   }
 
-  function showBadgeSpot(spot: 'behind' | 'corner') {
-    if (isDesignerMode) return
-    setFrontCornerEditing(spot === 'corner' && artworkSide === 'back')
-    setMockupViewSide(spot === 'corner' ? 'front' : artworkSide)
-  }
-
-  const frontIsExtraPrint = oppositeSideEligible(productType) && artworkSide === 'back'
-  const frontAlreadyCharged =
-    twoCar ||
-    (textPlacement === 'opposite' && addTextEnabled && textLayerHook.textLayers.some((l) => l.text.trim()))
   const cornerBadgeControls: CornerBadgeControls = {
-    image: twoCar
-      ? { ...printZoneCornerImage, corner: freeLogoCorner(printZoneCornerImage.corner, second.chestCorner) }
-      : printZoneCornerImage,
-    takenCorner: twoCar ? second.chestCorner : null,
-    feeNote: !frontIsExtraPrint
+    image: printZoneCornerImage,
+    feeNote: !oppositeSideEligible(productType) || artworkSide === 'front'
       ? null
-      : frontAlreadyCharged
+      : textPlacement === 'opposite' && hasText
         ? 'Included in your front print.'
         : `Your artwork is on the back, so this adds a front print (${formatOppositeSideFee()}).`,
-    sizeAdjustable: !isDesignerMode,
     onSelect: applyCornerBadge,
-    onUpdate: (patch) => {
-      updatePrintZoneCornerImage(patch)
-      showBadgeSpot('corner')
-    },
+    onUpdate: updatePrintZoneCornerImage,
     onRemove: removePrintZoneCornerImage,
-    onShowSpot: showBadgeSpot,
   }
 
-  function chooseLayout(next: DesignLayout) {
-    if (next !== 'both') {
-      setTwoCar(false)
-      setArtworkSide(next)
-      return
-    }
-    if (twoCar) return
+  function placeText(side: ArtworkSide) {
+    placeLogo(logoSide)
+    setTextPlacement(side === artworkSide ? 'same' : 'opposite')
+    setAddTextEnabled(true)
+    if (textLayerHook.textLayers.length === 0) textLayerHook.addTextLayer()
+    setOpenItem('text')
+  }
+
+  function removeText(layerId: string) {
+    textLayerHook.removeTextLayer(layerId)
+    if (textLayerHook.textLayers.length > 1) return
+    placeLogo(logoSide)
+    setAddTextEnabled(false)
+    setTextPlacement('same')
+  }
+
+  function moveCar(side: ArtworkSide) {
+    placeLogo(otherSide(logoSide))
+    setArtworkSide(side)
+  }
+
+  function startTwoCars() {
     const firstMovesToChest = artworkSide === 'front'
+    placeLogo('front')
     second.setFirstOnChest(firstMovesToChest)
     setTextPlacement('same')
     setArtworkSide('back')
     setTwoCar(true)
     setMockupViewSide(firstMovesToChest ? 'back' : 'front')
+    setOpenItem('second')
+  }
+
+  function continueWithOneCar() {
+    const side = second.firstOnChest ? 'front' : 'back'
+    placeLogo('front')
+    setTwoCar(false)
+    setArtworkSide(side)
+    setMockupViewSide(side)
+    setOpenItem('background')
   }
 
   // ---- Reset ----
   function reset() {
-    setFrontCornerEditing(false)
     try { sessionStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
     try { sessionStorage.removeItem(PENDING_GENERATION_KEY); sessionStorage.removeItem(PENDING_BACKGROUND_KEY) } catch { /* ignore */ }
     if (carFileRef.current) carFileRef.current.value = ''
@@ -1060,7 +1090,8 @@ export default function ProductCustomizer() {
     if (carGen.running || !viewingUrl) return
     const carOnlyUrl =
       (twoCar ? null : artworkOnlyDataUrl) || firstCarUrl || viewingUrl
-    if (twoCar) chooseLayout(second.firstOnChest ? 'front' : 'back')
+    if (twoCar) continueWithOneCar()
+    if (hasLogo && !addTextEnabled && !cornerBadge(printZoneCornerImage.presetId)) handleAddTextToggle(true)
     setAiArtworkUrl(carOnlyUrl)
     if (tweakNotes.trim()) {
       const changeNote = tweakNotes.trim()
@@ -1132,6 +1163,206 @@ export default function ProductCustomizer() {
     stepStatus.done[index] ? 'done' : stepStatus.current === index ? 'current' : 'upcoming'
   const carStepCollapsed = vehicleLocked && !carStepExpanded
   const canStartFresh = vehicleLocked || illustrationMode != null || carGen.revisions.length > 0
+
+  function renderBackgroundPresets() {
+    return (
+      <BackgroundPresets
+        selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
+        recommendedPresetIds={recommendedPresetIds}
+        recommendedEmblemIds={recommendedEmblemIds}
+        cornerBadge={isDesignerMode ? cornerBadgeControls : undefined}
+        embedded={!isDesignerMode}
+        garmentColorTitle={selectedColorTitle}
+        garmentColorHex={selectedColorHex}
+        savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
+        backgroundControlsLocked={backgroundControlsLocked}
+        customBackgroundGenerating={bgGen.customBackgroundGenerating}
+        customBackgroundElapsed={bgGen.customBackgroundElapsed}
+        onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
+        showCustomPanel={showCustomPanel}
+        customBackgroundImagePreview={customBackgroundImagePreview}
+        customBackgroundValue={customBackgroundValue}
+        setCustomBackgroundValue={setCustomBackgroundValue}
+        canGenerateCustomBackground={canGenerateCustomBackground}
+        onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
+        onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
+        customBackgroundError={bgGen.customBackgroundError}
+        isCustomSavedSelection={isCustomSavedSelection}
+        selectedCustomBg={selectedCustomBg}
+        isBackgroundTweakOpen={isBackgroundTweakOpen}
+        setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
+        backgroundTweakNotes={bgGen.backgroundTweakNotes}
+        setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
+        customBackgroundRemoving={bgGen.customBackgroundRemoving}
+        onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
+        onResetCustomPanel={() => {
+          setCustomBackgroundImageDataUrl(null)
+          setCustomBackgroundImagePreview(null)
+          setCustomBackgroundValue('')
+          bgGen.setCustomBackgroundError('')
+          if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+          setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
+        }}
+        onRemoveCustomImage={() => {
+          setCustomBackgroundImageDataUrl(null)
+          setCustomBackgroundImagePreview(null)
+          bgGen.setCustomBackgroundError('')
+          if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+        }}
+      />
+    )
+  }
+
+  const sideFeeLabel = oppositeSideEligible(productType) ? formatOppositeSideFee() : undefined
+  const sideContents: Record<ArtworkSide, string[]> = { front: [], back: [] }
+  sideContents[artworkSide].push(twoCar ? 'Large car' : 'Car')
+  if (twoCar) sideContents.front.push('Small car')
+  if (hasLogo) sideContents[logoSide].push('Logo')
+  if (hasText) sideContents[textSide].push('Text')
+
+  const sideNotes: string[] = []
+  if (sideFeeLabel && currentSide !== artworkSide) {
+    sideNotes.push(
+      twoCar || oppositeSideHasContent
+        ? `Printing on the ${currentSide} adds ${sideFeeLabel.replace('+', '')}, however much you add.`
+        : `Add anything you like here. It adds ${sideFeeLabel.replace('+', '')} in total.`
+    )
+  }
+  if (twoCar) {
+    sideNotes.push(currentSide === 'front' ? 'With two cars, text goes on the back.' : 'With two cars, a logo goes on the front.')
+  }
+
+  const designItems: DesignItem[] = []
+  const designAdditions: DesignAddition[] = []
+  if (twoCar && (currentSide === 'front' || !second.carUrl)) {
+    designItems.push({
+      id: 'second',
+      title: 'Two cars',
+      summary: second.carUrl ? 'Small front, large back' : 'Add your second photo',
+      alwaysOpen: !second.carUrl,
+      content: (
+        <SecondCarPanel
+          second={second}
+          firstCarUrl={firstCarUrl}
+          studio={studio}
+          onSwap={() => second.setFirstOnChest(!second.firstOnChest)}
+          onContinueWithOne={continueWithOneCar}
+          onShowFront={() => setMockupViewSide('front')}
+        />
+      ),
+    })
+  }
+  if (transparentCarUrlForPreset) {
+    if (currentSide === artworkSide) {
+      if (!lockedPreset) {
+        designItems.push({
+          id: 'background',
+          title: 'Background',
+          summary: isCustomSavedSelection ? 'Custom' : selectedPreset?.name ?? 'None',
+          content: renderBackgroundPresets(),
+        })
+      }
+      designItems.push({
+        id: 'car',
+        title: 'Car',
+        summary: 'Size and position',
+        content: (
+          <CompositeEditor
+            carAdjustYPct={carAdjustYPct} setCarAdjustYPct={setCarAdjustYPct}
+            carScale={carScale} setCarScale={setCarScale}
+            bgScale={bgScale} setBgScale={setBgScale}
+            setCompositionZoom={setCompositionZoom}
+            setCarAdjustXPct={setCarAdjustXPct}
+            backgroundControlsLocked={backgroundControlsLocked}
+            onInViewChange={handleAdjustCompositionInView}
+          />
+        ),
+      })
+    }
+
+    const logoAllowed = !twoCar || currentSide === 'front'
+    if (logoAllowed && ((hasLogo && logoSide === currentSide) || (!hasLogo && openItem === 'logo'))) {
+      designItems.push({
+        id: 'logo',
+        title: 'Logo or badge',
+        summary: !hasLogo
+          ? 'Choose one'
+          : (printZoneCornerImage.presetId && getCornerLogoPresetLabel(printZoneCornerImage.presetId)) || 'Your upload',
+        content: (
+          <LogoPanel
+            image={twoCar
+              ? { ...printZoneCornerImage, corner: freeLogoCorner(printZoneCornerImage.corner, second.chestCorner) }
+              : printZoneCornerImage}
+            takenCorner={twoCar ? second.chestCorner : null}
+            suggestedIds={recommendedEmblemIds}
+            garmentColorTitle={selectedColorTitle}
+            garmentColorHex={selectedColorHex}
+            disabled={backgroundControlsLocked}
+            onUpload={() => cornerImageFileRef.current?.click()}
+            onPick={pickLogo}
+            onUpdate={updatePrintZoneCornerImage}
+            onRemove={() => {
+              removePrintZoneCornerImage()
+              setOpenItem(null)
+            }}
+          />
+        ),
+      })
+    } else if (logoAllowed) {
+      designAdditions.push({
+        id: 'logo',
+        label: hasLogo ? 'Move your logo here' : 'Logo or badge',
+        detail: hasLogo ? `It's on the ${logoSide} now` : 'Car badges, our designs or your own image',
+        onAdd: () => {
+          if (hasLogo) placeLogo(currentSide)
+          setOpenItem('logo')
+        },
+      })
+    }
+
+    const textAllowed = !twoCar || currentSide === 'back'
+    if (textAllowed && addTextEnabled && textSide === currentSide) {
+      designItems.push({
+        id: 'text',
+        title: 'Text',
+        summary: textLayerHook.textLayers.map((layer) => layer.text.trim()).filter(Boolean).join(', ') || 'Type your text',
+        content: (
+          <TextLayerEditor
+            textLayers={textLayerHook.textLayers}
+            selectedTextLayerId={textLayerHook.selectedTextLayerId}
+            setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
+            selectedTextLayer={textLayerHook.selectedTextLayer}
+            availableFontOptions={availableFontOptions}
+            backgroundControlsLocked={backgroundControlsLocked}
+            onAddTextLayer={textLayerHook.addTextLayer}
+            onUpdateTextLayer={textLayerHook.updateTextLayer}
+            onRemoveTextLayer={removeText}
+            onMoveTextLayer={textLayerHook.moveTextLayer}
+            onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
+            getPrintZoneCornerPosition={getPrintZoneCornerPosition}
+          />
+        ),
+      })
+    } else if (textAllowed) {
+      designAdditions.push({
+        id: 'text',
+        label: hasText ? 'Move your text here' : 'Text',
+        detail: hasText ? `It's on the ${textSide} now` : 'Name, model, plate or anything else',
+        onAdd: () => placeText(currentSide),
+      })
+    }
+
+    if (twoCarAllowed && !twoCar && currentSide !== artworkSide) {
+      designAdditions.push({
+        id: 'second',
+        label: `Second car, ${currentSide === 'front' ? 'small' : 'large'}`,
+        detail: currentSide === 'front'
+          ? 'Two cars or two angles'
+          : 'Two cars or two angles. Your first car becomes small on the front',
+        onAdd: startTwoCars,
+      })
+    }
+  }
 
   return (
     <section className={styles.main} aria-label="Design your product">
@@ -1298,49 +1529,7 @@ export default function ProductCustomizer() {
               {lockedPreset ? (
                 <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
               ) : (
-              <BackgroundPresets
-                selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
-                recommendedPresetIds={recommendedPresetIds}
-                recommendedEmblemIds={recommendedEmblemIds}
-                cornerBadge={cornerBadgeControls}
-                garmentColorTitle={selectedColorTitle}
-                garmentColorHex={selectedColorHex}
-                savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
-                backgroundControlsLocked={backgroundControlsLocked}
-                customBackgroundGenerating={bgGen.customBackgroundGenerating}
-                customBackgroundElapsed={bgGen.customBackgroundElapsed}
-                onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
-                showCustomPanel={showCustomPanel}
-                customBackgroundImagePreview={customBackgroundImagePreview}
-                customBackgroundValue={customBackgroundValue}
-                setCustomBackgroundValue={setCustomBackgroundValue}
-                canGenerateCustomBackground={canGenerateCustomBackground}
-                onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
-                onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
-                customBackgroundError={bgGen.customBackgroundError}
-                isCustomSavedSelection={isCustomSavedSelection}
-                selectedCustomBg={selectedCustomBg}
-                isBackgroundTweakOpen={isBackgroundTweakOpen}
-                setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
-                backgroundTweakNotes={bgGen.backgroundTweakNotes}
-                setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
-                customBackgroundRemoving={bgGen.customBackgroundRemoving}
-                onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
-                onResetCustomPanel={() => {
-                  setCustomBackgroundImageDataUrl(null)
-                  setCustomBackgroundImagePreview(null)
-                  setCustomBackgroundValue('')
-                  bgGen.setCustomBackgroundError('')
-                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                  setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
-                }}
-                onRemoveCustomImage={() => {
-                  setCustomBackgroundImageDataUrl(null)
-                  setCustomBackgroundImagePreview(null)
-                  bgGen.setCustomBackgroundError('')
-                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                }}
-              />
+                renderBackgroundPresets()
               )}
               <input ref={customBackgroundFileRef} type="file" accept="image/*" aria-label="Upload a custom background" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
 
@@ -1378,12 +1567,14 @@ export default function ProductCustomizer() {
                   onMoveTextLayer={textLayerHook.moveTextLayer}
                   onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
                   getPrintZoneCornerPosition={getPrintZoneCornerPosition}
-                  printZoneCornerImage={printZoneCornerImage}
-                  onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
-                  onUploadCornerImage={() => cornerImageFileRef.current?.click()}
-                  onRemoveCornerImage={removePrintZoneCornerImage}
-                  garmentColorTitle={selectedColorTitle}
-                  onApplyCornerPreset={applyCornerPreset}
+                  cornerLogo={{
+                    image: printZoneCornerImage,
+                    onUpdate: updatePrintZoneCornerImage,
+                    onUpload: () => cornerImageFileRef.current?.click(),
+                    onRemove: removePrintZoneCornerImage,
+                    garmentColorTitle: selectedColorTitle,
+                    onApplyPreset: applyCornerPreset,
+                  }}
                   designerMode
                 />
               )}
@@ -1404,140 +1595,33 @@ export default function ProductCustomizer() {
             </div>
           ) : hasTransparentRevision ? (
             <div className={styles.results}>
-              {!isFrontOnlyProduct(productType) && (
-                <LayoutPicker
-                  layout={twoCar ? 'both' : artworkSide}
-                  onChange={chooseLayout}
-                  allowBoth={twoCarAllowed}
-                  feeLabel={oppositeSideEligible(productType) ? formatOppositeSideFee() : undefined}
+              {lockedPreset && transparentCarUrlForPreset && currentSide === artworkSide && (
+                <div className="mb-6">
+                  <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
+                </div>
+              )}
+              <SideDesigner
+                twoSided={twoSided}
+                carSide={artworkSide}
+                onCarSideChange={twoCar ? null : moveCar}
+                side={currentSide}
+                onSideChange={setMockupViewSide}
+                contents={sideContents}
+                feeLabel={sideFeeLabel}
+                notes={sideNotes}
+                items={designItems}
+                additions={designAdditions}
+                openItem={openItem}
+                onOpenItem={setOpenItem}
+                disabled={backgroundControlsLocked}
+              />
+              <input ref={customBackgroundFileRef} type="file" accept="image/*" aria-label="Upload a custom background" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
+              {transparentCarUrlForPreset && !studio && (
+                <DownloadArtworkSection
+                  enabled={downloadArtworkEnabled}
+                  onChange={setDownloadArtworkEnabled}
                   disabled={backgroundControlsLocked}
                 />
-              )}
-              {twoCar && (
-                <SecondCarPanel
-                  second={second}
-                  firstCarUrl={firstCarUrl}
-                  studio={studio}
-                  onSwap={() => second.setFirstOnChest(!second.firstOnChest)}
-                  onContinueWithOne={() => chooseLayout(second.firstOnChest ? 'front' : 'back')}
-                  onShowFront={() => setMockupViewSide('front')}
-                />
-              )}
-              {transparentCarUrlForPreset && (
-              <>
-              {lockedPreset ? (
-                <LockedBackgroundNote name={lockedPreset.name} src={lockedPreset.src} />
-              ) : (
-              <BackgroundPresets
-                selectedPresetId={selectedPresetId} setSelectedPresetId={setSelectedPresetId}
-                recommendedPresetIds={recommendedPresetIds}
-                recommendedEmblemIds={recommendedEmblemIds}
-                cornerBadge={cornerBadgeControls}
-                garmentColorTitle={selectedColorTitle}
-                garmentColorHex={selectedColorHex}
-                savedCustomBackgrounds={bgGen.savedCustomBackgrounds}
-                backgroundControlsLocked={backgroundControlsLocked}
-                customBackgroundGenerating={bgGen.customBackgroundGenerating}
-                customBackgroundElapsed={bgGen.customBackgroundElapsed}
-                onCancelBackgroundGeneration={bgGen.cancelBackgroundGeneration}
-                showCustomPanel={showCustomPanel}
-                customBackgroundImagePreview={customBackgroundImagePreview}
-                customBackgroundValue={customBackgroundValue}
-                setCustomBackgroundValue={setCustomBackgroundValue}
-                canGenerateCustomBackground={canGenerateCustomBackground}
-                onCustomBackgroundUploadClick={() => customBackgroundFileRef.current?.click()}
-                onRunCustomBackgroundGeneration={bgGen.runCustomBackgroundGeneration}
-                customBackgroundError={bgGen.customBackgroundError}
-                isCustomSavedSelection={isCustomSavedSelection}
-                selectedCustomBg={selectedCustomBg}
-                isBackgroundTweakOpen={isBackgroundTweakOpen}
-                setIsBackgroundTweakOpen={setIsBackgroundTweakOpen}
-                backgroundTweakNotes={bgGen.backgroundTweakNotes}
-                setBackgroundTweakNotes={bgGen.setBackgroundTweakNotes}
-                customBackgroundRemoving={bgGen.customBackgroundRemoving}
-                onRunBackgroundTweak={() => bgGen.runBackgroundTweak(selectedCustomBg)}
-                onResetCustomPanel={() => {
-                  setCustomBackgroundImageDataUrl(null)
-                  setCustomBackgroundImagePreview(null)
-                  setCustomBackgroundValue('')
-                  bgGen.setCustomBackgroundError('')
-                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                  setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
-                }}
-                onRemoveCustomImage={() => {
-                  setCustomBackgroundImageDataUrl(null)
-                  setCustomBackgroundImagePreview(null)
-                  bgGen.setCustomBackgroundError('')
-                  if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
-                }}
-              />
-              )}
-              <input ref={customBackgroundFileRef} type="file" accept="image/*" aria-label="Upload a custom background" style={{ display: 'none' }} onChange={handleCustomBackgroundFile} disabled={backgroundControlsLocked} />
-              </>
-              )}
-
-              {transparentCarUrlForPreset && (
-                <>
-                  <CompositeEditor
-                    carAdjustYPct={carAdjustYPct} setCarAdjustYPct={setCarAdjustYPct}
-                    carScale={carScale} setCarScale={setCarScale}
-                    bgScale={bgScale} setBgScale={setBgScale}
-                    setCompositionZoom={setCompositionZoom}
-                    setCarAdjustXPct={setCarAdjustXPct}
-                    backgroundControlsLocked={backgroundControlsLocked}
-                    onInViewChange={handleAdjustCompositionInView}
-                  />
-                  <TextOverlayToggle
-                    enabled={addTextEnabled}
-                    onChange={handleAddTextToggle}
-                    disabled={backgroundControlsLocked}
-                  />
-                  {addTextEnabled && twoCar && (
-                    <p className={`${styles.hint} mt-3`}>
-                      Text prints on the back. A logo prints in a front corner. Both are included in the {formatOppositeSideFee()}.
-                    </p>
-                  )}
-                  {addTextEnabled && !twoCar && !isFrontOnlyProduct(productType) && (
-                    <TextPlacementSelector
-                      placement={textPlacement}
-                      onChange={setTextPlacement}
-                      disabled={backgroundControlsLocked}
-                      oppositeFeeLabel={oppositeSideEligible(productType) ? formatOppositeSideFee() : undefined}
-                    />
-                  )}
-                  {addTextEnabled && (
-                    <TextLayerEditor
-                      textLayers={textLayerHook.textLayers}
-                      selectedTextLayerId={textLayerHook.selectedTextLayerId}
-                      setSelectedTextLayerId={textLayerHook.setSelectedTextLayerId}
-                      selectedTextLayer={textLayerHook.selectedTextLayer}
-                      availableFontOptions={availableFontOptions}
-                      backgroundControlsLocked={backgroundControlsLocked}
-                      onAddTextLayer={textLayerHook.addTextLayer}
-                      onUpdateTextLayer={textLayerHook.updateTextLayer}
-                      onRemoveTextLayer={textLayerHook.removeTextLayer}
-                      onMoveTextLayer={textLayerHook.moveTextLayer}
-                      onNudgeTextFontSize={textLayerHook.nudgeTextFontSize}
-                      getPrintZoneCornerPosition={getPrintZoneCornerPosition}
-                      printZoneCornerImage={twoCar
-                        ? { ...printZoneCornerImage, corner: freeLogoCorner(printZoneCornerImage.corner, second.chestCorner) }
-                        : printZoneCornerImage}
-                      takenLogoCorner={twoCar ? second.chestCorner : null}
-                      onUpdatePrintZoneCornerImage={updatePrintZoneCornerImage}
-                      onUploadCornerImage={() => cornerImageFileRef.current?.click()}
-                      onRemoveCornerImage={removePrintZoneCornerImage}
-                      garmentColorTitle={selectedColorTitle}
-                      onApplyCornerPreset={applyCornerPreset}
-                    />
-                  )}
-                  {!studio && (
-                    <DownloadArtworkSection
-                      enabled={downloadArtworkEnabled}
-                      onChange={setDownloadArtworkEnabled}
-                      disabled={backgroundControlsLocked}
-                    />
-                  )}
-                </>
               )}
             </div>
           ) : (

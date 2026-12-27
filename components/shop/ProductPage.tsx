@@ -475,14 +475,12 @@ export default function ProductPage({
         size,
       });
     }
-    const thumbBlank = oppositeSideHasContent
-      ? (getBlankMockupImage(
-          product.type,
-          selectedColorObj?.title,
-          artworkSide,
-          selectedSizeObj?.title,
-        ) ?? null)
-      : tshirtBaseImage;
+    const thumbBlank = getBlankMockupImage(
+      product.type,
+      selectedColorObj?.title ?? (isFrontOnly ? "White" : undefined),
+      artworkSide,
+      selectedSizeObj?.title,
+    );
     if (!thumbBlank || !thumbSource) return null;
     return buildMockupThumbnail(
       thumbBlank,

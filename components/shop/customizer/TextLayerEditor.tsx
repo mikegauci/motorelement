@@ -8,8 +8,17 @@ import SliderRow from './parts/SliderRow'
 import CornerIcon from './parts/CornerIcon'
 import CornerLogoPresetPicker from './parts/CornerLogoPresetPicker'
 import ImageLightbox from './parts/ImageLightbox'
-import { BADGE_CORNER_OPTIONS, CORNER_OPTIONS, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
+import { BADGE_CORNER_OPTIONS, CORNER_OPTIONS, cornerBadge, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
 import { useCustomizer } from './CustomizerContext'
+
+interface CornerLogoControls {
+  image: PrintZoneCornerImage
+  onUpdate: (patch: Partial<PrintZoneCornerImage>) => void
+  onUpload: () => void
+  onRemove: () => void
+  garmentColorTitle: string | null
+  onApplyPreset: (presetId: string) => void
+}
 
 interface TextLayerEditorProps {
   textLayers: TextLayer[]
@@ -24,14 +33,8 @@ interface TextLayerEditorProps {
   onMoveTextLayer: (layerId: string, direction: number) => void
   onNudgeTextFontSize: (layerId: string, delta: number) => void
   getPrintZoneCornerPosition: (corner: PrintZoneCorner) => { xPct: number; yPct: number } | null
-  printZoneCornerImage: PrintZoneCornerImage
-  onUpdatePrintZoneCornerImage: (patch: Partial<PrintZoneCornerImage>) => void
-  onUploadCornerImage: () => void
-  onRemoveCornerImage: () => void
-  garmentColorTitle: string | null
-  onApplyCornerPreset: (presetId: string) => void
+  cornerLogo?: CornerLogoControls
   designerMode?: boolean
-  takenLogoCorner?: PrintZoneCorner | null
 }
 
 export default function TextLayerEditor({
@@ -46,21 +49,15 @@ export default function TextLayerEditor({
   onMoveTextLayer,
   onNudgeTextFontSize,
   getPrintZoneCornerPosition,
-  printZoneCornerImage,
-  onUpdatePrintZoneCornerImage,
-  onUploadCornerImage,
-  onRemoveCornerImage,
-  garmentColorTitle,
-  onApplyCornerPreset,
+  cornerLogo,
   setSelectedTextLayerId,
   designerMode = false,
-  takenLogoCorner = null,
 }: TextLayerEditorProps) {
-  const { artworkSide, textPlacement, setMockupViewSide, selectedColorHex, twoCar } = useCustomizer()
+  const { artworkSide, textPlacement, setMockupViewSide, selectedColorHex } = useCustomizer()
   const [presetPreviewOpen, setPresetPreviewOpen] = useState(false)
-  const presetTileColor = resolveCornerPresetTileColor(garmentColorTitle, selectedColorHex)
-  const cornerPresetLabel = printZoneCornerImage.presetId
-    ? getCornerLogoPresetLabel(printZoneCornerImage.presetId)
+  const presetTileColor = resolveCornerPresetTileColor(cornerLogo?.garmentColorTitle, selectedColorHex)
+  const cornerPresetLabel = cornerLogo?.image.presetId
+    ? getCornerLogoPresetLabel(cornerLogo.image.presetId)
     : null
 
   useEffect(() => {
@@ -107,45 +104,39 @@ export default function TextLayerEditor({
     })
   }
 
-  function setCornerImageCorner(corner: PrintZoneCorner) {
-    onUpdatePrintZoneCornerImage({ corner })
-  }
-
   const showCornerImageStandalone =
-    !selectedTextLayer && printZoneCornerImage.enabled
+    !selectedTextLayer && !!cornerLogo?.image.enabled
 
   function cornerImageSection() {
+    if (!cornerLogo) return null
+    const { image, garmentColorTitle, onUpdate, onUpload, onRemove, onApplyPreset } = cornerLogo
     return (
           <div
             className={styles.setupBlock}
-            onPointerDown={twoCar ? (e) => {
-              e.stopPropagation()
-              setMockupViewSide('front')
-            } : undefined}
           >
             <button
               type="button"
-              className={`${styles.printZoneCheckboxLabel} ${printZoneCornerImage.enabled ? styles.printZoneCheckboxLabelActive : ''}`}
-              onClick={() => onUpdatePrintZoneCornerImage({ enabled: !printZoneCornerImage.enabled })}
+              className={`${styles.printZoneCheckboxLabel} ${image.enabled ? styles.printZoneCheckboxLabelActive : ''}`}
+              onClick={() => onUpdate({ enabled: !image.enabled })}
               disabled={backgroundControlsLocked}
             >
               <input
                 type="checkbox"
                 className={styles.printZoneCheckbox}
-                checked={printZoneCornerImage.enabled}
+                checked={image.enabled}
                 readOnly
                 tabIndex={-1}
               />
-              <span>{twoCar ? 'Add logo on the front?' : 'Add image in corner?'}</span>
+              <span>Add image in corner?</span>
             </button>
-            {printZoneCornerImage.enabled && (
+            {image.enabled && (
               <>
-                {printZoneCornerImage.side === 'front' && !twoCar && (
-                  <p className={styles.hint}>This badge prints on the front.</p>
+                {image.side && (
+                  <p className={styles.hint}>This prints on the {image.side}.</p>
                 )}
-                {printZoneCornerImage.src ? (
+                {image.src ? (
                   <div className={styles.printZoneImagePreviewRow}>
-                    {printZoneCornerImage.presetId ? (
+                    {image.presetId ? (
                       <button
                         type="button"
                         className={styles.printZoneImagePreviewButton}
@@ -154,7 +145,7 @@ export default function TextLayerEditor({
                         aria-haspopup="dialog"
                       >
                         <Image
-                          src={printZoneCornerImage.src}
+                          src={image.src}
                           alt=""
                           width={64}
                           height={64}
@@ -165,7 +156,7 @@ export default function TextLayerEditor({
                       </button>
                     ) : (
                       <Image
-                        src={printZoneCornerImage.src}
+                        src={image.src}
                         alt="Corner image"
                         width={64}
                         height={64}
@@ -174,12 +165,12 @@ export default function TextLayerEditor({
                       />
                     )}
                     <div className={styles.printZoneImageActions}>
-                      {printZoneCornerImage.presetId ? (
+                      {image.presetId ? (
                         <CornerLogoPresetPicker
                           disabled={backgroundControlsLocked}
                           garmentColorTitle={garmentColorTitle}
                           tileColor={presetTileColor}
-                          onSelect={onApplyCornerPreset}
+                          onSelect={onApplyPreset}
                           buttonLabel="Replace preset"
                           buttonClassName={styles.btn}
                           wrapperClassName="relative"
@@ -188,7 +179,7 @@ export default function TextLayerEditor({
                         <button
                           type="button"
                           className={styles.btn}
-                          onClick={onUploadCornerImage}
+                          onClick={onUpload}
                           disabled={backgroundControlsLocked}
                         >
                           Replace image
@@ -197,7 +188,7 @@ export default function TextLayerEditor({
                       <button
                         type="button"
                         className={styles.btn}
-                        onClick={onRemoveCornerImage}
+                        onClick={onRemove}
                         disabled={backgroundControlsLocked}
                       >
                         Remove
@@ -209,7 +200,7 @@ export default function TextLayerEditor({
                     <button
                       type="button"
                       className={`${styles.printZoneImageUpload} flex-1 min-w-0`}
-                      onClick={onUploadCornerImage}
+                      onClick={onUpload}
                       disabled={backgroundControlsLocked}
                     >
                       Upload corner image
@@ -218,19 +209,18 @@ export default function TextLayerEditor({
                       disabled={backgroundControlsLocked}
                       garmentColorTitle={garmentColorTitle}
                       tileColor={presetTileColor}
-                      onSelect={onApplyCornerPreset}
+                      onSelect={onApplyPreset}
                     />
                   </div>
                 )}
-                {printZoneCornerImage.src && (
-                  <>
+                {image.src && (
                     <div className={styles.printZoneCornerGrid}>
-                      {(printZoneCornerImage.side === 'front' ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS).filter((corner) => corner.value !== takenLogoCorner).map((corner) => (
+                      {(cornerBadge(image.presetId) ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS).map((corner) => (
                         <button
                           key={corner.value}
                           type="button"
-                          className={`${styles.printZoneCornerBtn} ${printZoneCornerImage.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-                          onClick={() => setCornerImageCorner(corner.value)}
+                          className={`${styles.printZoneCornerBtn} ${image.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
+                          onClick={() => onUpdate({ corner: corner.value })}
                           disabled={backgroundControlsLocked}
                           aria-label={corner.label}
                           title={corner.label}
@@ -239,25 +229,11 @@ export default function TextLayerEditor({
                         </button>
                       ))}
                     </div>
-                    {!designerMode && (
-                      <SliderRow
-                        label="Image size"
-                        displayValue={`${Math.round(printZoneCornerImage.sizePct * 100)}%`}
-                        min={5}
-                        max={35}
-                        value={Math.round(printZoneCornerImage.sizePct * 100)}
-                        disabled={backgroundControlsLocked}
-                        onNudgeDown={() => onUpdatePrintZoneCornerImage({ sizePct: printZoneCornerImage.sizePct - 0.01 })}
-                        onNudgeUp={() => onUpdatePrintZoneCornerImage({ sizePct: printZoneCornerImage.sizePct + 0.01 })}
-                        onChange={(v) => onUpdatePrintZoneCornerImage({ sizePct: v / 100 })}
-                      />
-                    )}
-                  </>
                 )}
               </>
             )}
             <ImageLightbox
-              src={presetPreviewOpen && printZoneCornerImage.enabled && printZoneCornerImage.presetId ? printZoneCornerImage.src : null}
+              src={presetPreviewOpen && image.enabled && image.presetId ? image.src : null}
               alt={`${cornerPresetLabel ?? 'Preset'} logo preview`}
               panelColor={presetTileColor}
               onClose={() => setPresetPreviewOpen(false)}
@@ -268,25 +244,12 @@ export default function TextLayerEditor({
 
   return (
     <div
-      className={styles.textOverlayBlock}
+      className={designerMode ? styles.textOverlayBlock : undefined}
       onPointerDown={showTextSide}
     >
-      {!designerMode && (
-        <div className={styles.textOverlayHeader}>
-          <p className={`${styles.compositeLabel} !mb-0`}>Text overlays</p>
-          <button
-            type="button"
-            className={styles.btn}
-            onClick={onAddTextLayer}
-            disabled={backgroundControlsLocked}
-          >
-            + Add text layer
-          </button>
-        </div>
-      )}
       {!showCornerImageStandalone && textLayers.length === 0 ? (
         <p className={styles.textOverlayEmpty}>No text layers yet.</p>
-      ) : !showCornerImageStandalone && !designerMode ? (
+      ) : !designerMode && textLayers.length > 1 ? (
         <div className={styles.textLayerList}>
           {textLayers.map((layer, idx) => (
             <div
@@ -333,7 +296,7 @@ export default function TextLayerEditor({
         </div>
       ) : null}
       {selectedTextLayer && (
-        <div className={styles.textLayerEditor}>
+        <div className={`${styles.textLayerEditor} ${designerMode ? '' : 'first:mt-0'}`}>
           <div className={styles.setupBlock}>
             {!designerMode && <label className={styles.label}>Text</label>}
             <input
@@ -485,7 +448,7 @@ export default function TextLayerEditor({
                 readOnly
                 tabIndex={-1}
               />
-              <span>Add text in corner?</span>
+              <span>{designerMode ? 'Add text in corner?' : 'Place in a corner'}</span>
             </button>
             {selectedTextLayer.printZoneCorner && (
               <div className={styles.printZoneCornerGrid}>
@@ -510,6 +473,23 @@ export default function TextLayerEditor({
       )}
       {showCornerImageStandalone && (
         <div className={styles.textLayerEditor}>{cornerImageSection()}</div>
+      )}
+      {!designerMode && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className={styles.btn} onClick={onAddTextLayer} disabled={backgroundControlsLocked}>
+            + Add another text
+          </button>
+          {textLayers.length === 1 && (
+            <button
+              type="button"
+              className={styles.btn}
+              onClick={() => onRemoveTextLayer(textLayers[0].id)}
+              disabled={backgroundControlsLocked}
+            >
+              Remove
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

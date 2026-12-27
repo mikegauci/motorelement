@@ -77,12 +77,14 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 5. **Cart & checkout** — `useCart` (a hook backed by `CartProvider`) holds items; `POST /api/checkout` builds a Stripe Checkout Session via `lib/stripe/helpers.ts#createCheckoutSession`, attaching the artwork URLs (front/back) in metadata.
 6. **Fulfillment** — Stripe redirects to `/order-confirmation`, which reads the order from Supabase by `stripe_session_id` and shows paid HQ downloads. The `app/api/webhooks/stripe/route.ts` webhook is idempotent on `event.id` (`stripe_events`), marks the pending order paid, upserts the customer, writes `order_events`, then calls `lib/orders/fulfillOrder.ts`: AI-only orders go to Printify via `lib/printify/submitOrder.ts`; orders with designer items go to `awaiting_artwork` and email the designer brief. Printify failures set `fulfillment_failed` and send an admin alert. `PRINTIFY_DRY_RUN=true` logs the payload instead of creating a Printify order. `app/api/webhooks/printify/route.ts` receives shipping/status updates back from Printify.
 
-### Flags and badges
+### Front, back, flags and badges
 
-The background step has Backgrounds, Flags and Badges tabs (`BackgroundPresets.tsx`, lists in `customizer/constants.ts`, files in `public/presets/flags` and `badges`). Badges are white on dark garments and black on white or grey.
+Under an AI design, `SideDesigner.tsx` asks which side the car goes on and has a Front/Back switch. Each side lists what is on it, with "+" buttons for what can be added. Designer orders still use the older controls (`TextOverlayToggle`, `TextPlacementSelector`, and the corner badge and logo in `BackgroundPresets` and `TextLayerEditor`).
 
-- **Front corner badge**: uses the same slot as the corner logo, with `printZoneCornerImage.side` set to `front`, so it stays on the front wherever the text goes. When the text is on the back, it has its own layer (`frontCornerDataUrl`). `lib/shop/oppositeSide.ts` decides the front print fee, and designer orders carry `cornerImageSide`.
-- **Preview side**: tapping a tab, "Behind the car", "Front corner" or a preset turns the preview to that side through `showBadgeSpot`. `frontCornerEditing` keeps the front visible before a badge is picked. On phones the badge can be dragged between the two top corners (the only ones badges use, see `allowedImageCorner`) and resized in the live mockup and the Preview window.
+- **Side being edited**: `mockupViewSide` is both the side being edited and the side the preview shows. Don't add a second state for it.
+- **Limits**: one logo or badge in total, and all text on one side (`textPlacement`). With two cars, text goes on the back and a logo on the front.
+- **Logo side**: `printZoneCornerImage.side` is `front`, `back`, or null to follow the text. A logo on the side without the text has its own layer, `frontCornerDataUrl`, which despite its name can be on the back. Moving the car swaps both sides, so the price stays the same. `lib/shop/oppositeSide.ts` decides the second side fee, and designer orders carry `cornerImageSide`.
+- **Backgrounds, flags and badges** (`BackgroundPresets.tsx`, lists in `customizer/constants.ts`, files in `public/presets/flags` and `badges`) go behind the car. Small badges are in `LogoPanel.tsx` with the logos. Badges are white on dark garments and black on white or grey, and only use the two top corners (`allowedImageCorner`). On phones they can be dragged and resized in the live mockup and the Preview window.
 - **Suggestions**: `suggestedEmblems` in `lib/shop/recommendations.ts` picks the flag and badge from the `make` in the car tags. Cars tagged before `make` existed fall back to their origin. Run `npm run check:backgrounds` after changing it.
 
 ### Printify integration

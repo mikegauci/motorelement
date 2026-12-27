@@ -48,8 +48,6 @@ interface CustomizerContextValue {
   setTextPlacement: (p: TextPlacement) => void
   mockupViewSide: ArtworkSide
   setMockupViewSide: (s: ArtworkSide) => void
-  frontCornerEditing: boolean
-  setFrontCornerEditing: (v: boolean) => void
   mockupBaseNaturalWidth: number | null
   mockupBaseNaturalHeight: number | null
   setMockupBaseNaturalSize: (size: { width: number; height: number } | null) => void
@@ -152,7 +150,6 @@ export function CustomizerProvider({
   const [artworkSide, setArtworkSide] = useState<ArtworkSide>('front')
   const [textPlacement, setTextPlacement] = useState<TextPlacement>('same')
   const [mockupViewSide, setMockupViewSide] = useState<ArtworkSide>('front')
-  const [frontCornerEditing, setFrontCornerEditing] = useState(false)
   const [mockupBaseNaturalWidth, setMockupBaseNaturalWidth] = useState<number | null>(null)
   const [mockupBaseNaturalHeight, setMockupBaseNaturalHeight] = useState<number | null>(null)
   const [downloadArtworkEnabled, setDownloadArtworkEnabled] = useState(false)
@@ -193,20 +190,9 @@ export function CustomizerProvider({
     )
   }, [productType])
 
-  // Whenever the artwork side OR the text placement changes, snap the mockup
-  // view to the side that just became "interesting":
-  //   - same:     view the artwork side (everything lives there)
-  //   - opposite: view the OPPOSITE side so the user immediately sees the
-  //               text move over.
-  // The user can still flip back and forth via the mockup's Front/Back toggle.
   useEffect(() => {
-    setFrontCornerEditing(false)
-    setMockupViewSide(
-      textPlacement === 'opposite'
-        ? (artworkSide === 'front' ? 'back' : 'front')
-        : artworkSide
-    )
-  }, [artworkSide, textPlacement])
+    setMockupViewSide(artworkSide)
+  }, [artworkSide])
 
   const setMockupPlacement = useCallback((p: MockupPlacement) => {
     setMockupPlacementRaw({
@@ -260,8 +246,6 @@ export function CustomizerProvider({
         setTextPlacement,
         mockupViewSide,
         setMockupViewSide,
-        frontCornerEditing,
-        setFrontCornerEditing,
         mockupBaseNaturalWidth,
         mockupBaseNaturalHeight,
         setMockupBaseNaturalSize,

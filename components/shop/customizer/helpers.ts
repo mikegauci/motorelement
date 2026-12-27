@@ -8,6 +8,7 @@ import {
 import {
   COMPOSITE,
   CORNER_CLEAR_RADIUS_FR,
+  cornerBadge,
   getMockupPrintZone,
   getPrintExportMultiplier,
   type PrintExportMultiplierOverrides,
@@ -106,8 +107,8 @@ export function clampCornerImageSizePct(v: number) {
   return Math.min(0.35, Math.max(0.05, v))
 }
 
-export function allowedImageCorner(corner: PrintZoneCorner, side: PrintZoneCornerImage['side']): PrintZoneCorner {
-  if (side !== 'front') return corner
+export function allowedImageCorner(corner: PrintZoneCorner, presetId: string | null): PrintZoneCorner {
+  if (!cornerBadge(presetId)) return corner
   return corner.endsWith('left') ? 'top-left' : 'top-right'
 }
 
@@ -118,13 +119,13 @@ export function normalizePrintZoneCornerImage(value: unknown): PrintZoneCornerIm
   const rawPreset = image.presetId
   const presetId =
     typeof rawPreset === 'string' && rawPreset.trim() ? rawPreset.trim() : null
-  const side = image.side === 'front' ? 'front' : null
+  const side = image.side === 'front' || image.side === 'back' ? image.side : null
   return {
     enabled: image.enabled === true,
     src: typeof image.src === 'string' && image.src ? image.src : null,
     presetId,
     side,
-    corner: allowedImageCorner(getPrintZoneCorner(image.corner) ?? next.corner, side),
+    corner: allowedImageCorner(getPrintZoneCorner(image.corner) ?? next.corner, presetId),
     sizePct: typeof image.sizePct === 'number' ? clampCornerImageSizePct(image.sizePct) : next.sizePct,
   }
 }
