@@ -45,16 +45,14 @@ async function fileVersion({ bucket, path }: StoredFile) {
 }
 
 async function shareableItems(order: Order): Promise<Candidate[]> {
-  const found = await Promise.all(
+  const versions = await Promise.all(
     candidates(order).map(async (candidate) => ({ ...candidate, version: await fileVersion(candidate.file) }))
   );
-  const kept: typeof found = [];
-  for (const candidate of found) {
-    const { item, version } = candidate;
-    if (!version || kept.some((other) => other.version === version || isBundleOf(item, other.item))) continue;
-    kept.push(candidate);
-  }
-  return kept;
+  const found = versions.filter(({ version }) => version);
+  return found.filter(({ item, version }, index) => {
+    const sameFile = found.findIndex((other) => other.version === version) < index;
+    return !sameFile && !found.some((other) => !isBundle(other.item) && isBundleOf(item, other.item));
+  });
 }
 
 export async function shareableItemIds(orders: Order[]): Promise<Set<string>> {

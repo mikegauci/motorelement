@@ -260,6 +260,22 @@ test("each different design gets one button, and only finished artwork counts", 
   for (const id of [another, designer, older]) assert.ok(found.includes(id));
 });
 
+test("a matching item gets no button of its own, whichever copy of the design comes first", async () => {
+  for (const originalFirst of [true, false]) {
+    const ids = [randomUUID(), randomUUID()].sort();
+    const [original, copy] = originalFirst ? ids : [...ids].reverse();
+    const car = randomUUID();
+    const placed = await order({
+      items: [
+        { id: original, generated_car_image_id: car, front_artwork_url: store(art.red) },
+        { id: copy, size: "L", front_artwork_url: store(art.red) },
+        { product_id: MUG, generated_car_image_id: car, front_artwork_url: store(art.green), customization: { lineKind: "bundle" } },
+      ],
+    });
+    assert.deepEqual(await shareable(placed), [ids[0]]);
+  }
+});
+
 test("the main side is shared, not the small print on the other side", async () => {
   const sides = { front_artwork_url: store(art.green), back_artwork_url: store(art.red) };
   const placed = await order({ items: [{ ...sides, customization: { oppositeSide: "front" } }] });
