@@ -4,6 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { setGiftCardSalesAction, setGiftCardSpendingAction } from "@/app/(admin)/admin/gift-cards/actions";
+import { setCustomersCornerAction } from "@/app/(admin)/admin/customers-corner/listings/actions";
 import { setCreatorsAction } from "@/app/(admin)/admin/creators/actions";
 import { setGiftRemindersAction } from "@/app/(admin)/admin/gift-reminders/actions";
 import { setSharingAction } from "@/app/(admin)/admin/shared-designs/actions";
@@ -15,6 +16,7 @@ import { buttonClass } from "@/components/admin/ui/classes";
 import { useFormResult } from "@/components/admin/ui/useFormResult";
 import { formatDateTime } from "@/components/admin/orders/format";
 import type { FormState } from "@/lib/admin/action";
+import { CORNER_PATH } from "@/lib/customersCorner/path";
 import { CREATORS_PATH } from "@/lib/creators/terms";
 import { GIFT_CARDS_PATH } from "@/lib/giftCards/options";
 import type { GiftCardSwitch } from "@/lib/giftCards/sales";
@@ -86,6 +88,17 @@ const SWITCHES = {
     off: "Only signed-in staff see the share button. Links already made keep working.",
     turnOff: "The share button disappears for customers. Links already made keep working until they are removed.",
     turnOn: "Customers will see the share button under their finished design straight away.",
+  },
+  corner: {
+    title: "Customer's Corner shop",
+    action: setCustomersCornerAction,
+    path: CORNER_PATH,
+    link: "View page",
+    on: "Anyone can browse listed designs, and the page is linked in the menu.",
+    off: "Only signed-in staff see listed designs. Customers see the gallery.",
+    turnOff: "Listed designs disappear for customers, and the gallery comes back. Listings are kept.",
+    turnOn:
+      "Buying isn't built yet, so keep this off for now. Turning it on shows every live design to customers and search engines straight away.",
   },
 } as const;
 

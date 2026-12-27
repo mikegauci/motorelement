@@ -51,6 +51,10 @@ function fillKey(color: string | null | undefined) {
   return color?.trim().toLowerCase() === 'black' ? 'black' : 'white'
 }
 
+export function isWallArtSize(productType: WallArtType, sizeTitle: string) {
+  return Object.hasOwn(WALL_ART_SIZES[productType], sizeTitle)
+}
+
 function wallArtSize(productType: WallArtType, sizeTitle?: string | null): WallArtSize {
   const sizes = WALL_ART_SIZES[productType]
   return (sizeTitle ? sizes[sizeTitle.trim()] : undefined) ?? Object.values(sizes)[0]

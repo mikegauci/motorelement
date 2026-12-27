@@ -7,7 +7,7 @@ export interface FeatureSwitch {
   updatedBy: string | null;
 }
 
-type SettingsTable = "creator_settings" | "gift_reminder_settings" | "referral_settings" | "shared_design_settings";
+type SettingsTable = "creator_settings" | "customers_corner_settings" | "gift_reminder_settings" | "referral_settings" | "shared_design_settings";
 
 export function featureSwitch(table: SettingsTable) {
   async function get(): Promise<FeatureSwitch> {

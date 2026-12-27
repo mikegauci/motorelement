@@ -1,3 +1,4 @@
+import { cornerPromoted } from "@/lib/customersCorner/settings";
 import { siteUrl } from "@/lib/email/layout";
 import { CARS_PATH, carPath, type CarPage } from "@/lib/cars/model";
 import { publishedCars } from "@/lib/cars/queries";
@@ -106,7 +107,7 @@ function shippingAndReturns() {
   ];
 }
 
-function keyPages(giftCards: boolean) {
+function keyPages(giftCards: boolean, corner: boolean) {
   const url = siteUrl();
   return [
     "## Key pages",
@@ -117,7 +118,9 @@ function keyPages(giftCards: boolean) {
     ...(giftCards
       ? [`- [Digital gift cards](${url}${GIFT_CARDS_PATH}): $10 to $250, sent by email now or on a chosen date, never expire`]
       : []),
-    `- [Customer's Corner](${url}/customers-corner): artworks customers designed from their own cars`,
+    corner
+      ? `- [Customer's Corner](${url}/customers-corner): car shirts, hoodies, posters and canvas prints designed by customers from their own cars, by car brand`
+      : `- [Customer's Corner](${url}/customers-corner): artworks customers designed from their own cars`,
     `- [FAQ](${url}/faq)`,
     `- [About](${url}/about)`,
     `- [Contact](${url}/contact): ${SUPPORT_EMAIL}`,
@@ -153,7 +156,12 @@ function carPageLines(cars: CarPage[]) {
 }
 
 export async function buildLlmsTxt(): Promise<string> {
-  const [catalog, giftCards, cars] = await Promise.all([getSeoCatalog(), giftCardsPromoted(), publishedCars()]);
+  const [catalog, giftCards, cars, corner] = await Promise.all([
+    getSeoCatalog(),
+    giftCardsPromoted(),
+    publishedCars(),
+    cornerPromoted(),
+  ]);
   return [
     ...intro(),
     "",
@@ -166,7 +174,7 @@ export async function buildLlmsTxt(): Promise<string> {
     ...shippingAndReturns(),
     "",
     ...carPageLines(cars),
-    ...keyPages(giftCards),
+    ...keyPages(giftCards, corner),
     "",
   ].join("\n");
 }
@@ -203,11 +211,12 @@ function productSection(entry: CatalogEntry) {
 }
 
 export async function buildLlmsFullTxt(): Promise<string> {
-  const [catalog, faqGroups, giftCards, cars] = await Promise.all([
+  const [catalog, faqGroups, giftCards, cars, corner] = await Promise.all([
     getSeoCatalog(),
     getFaqGroups(),
     giftCardsPromoted(),
     publishedCars(),
+    cornerPromoted(),
   ]);
   return [
     ...intro(),
@@ -227,7 +236,7 @@ export async function buildLlmsFullTxt(): Promise<string> {
       ...group.items.flatMap((item) => [`**${item.question}**`, "", plainAnswer(item.answer), ""]),
     ]),
     ...carPageLines(cars),
-    ...keyPages(giftCards),
+    ...keyPages(giftCards, corner),
     "",
   ].join("\n");
 }

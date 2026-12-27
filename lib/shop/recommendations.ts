@@ -154,6 +154,8 @@ const MAKE_FLAGS: Record<string, string> = {
   ram: 'usa',
 }
 
+export const CAR_MAKES = Object.keys(MAKE_FLAGS)
+
 const MAKE_ALIASES: Record<string, string> = {
   vw: 'volkswagen',
   'mercedes-benz': 'mercedes',

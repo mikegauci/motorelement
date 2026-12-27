@@ -1,3 +1,4 @@
+import { cornerPromoted } from "@/lib/customersCorner/settings";
 import { StorefrontOnly } from "@/components/shared/StorefrontOnly";
 import type { Metadata } from "next";
 import { Barlow_Condensed, Inter, Space_Mono } from "next/font/google";
@@ -95,7 +96,7 @@ export default async function RootLayout({
           <StorefrontOnly>
             <AnnouncementBar />
             <SavedCodeBanner />
-            <Header giftCards={await giftCardsPromoted()} cars={(await promotedCars()).length > 0} />
+            <Header giftCards={await giftCardsPromoted()} cars={(await promotedCars()).length > 0} corner={await cornerPromoted()} />
           </StorefrontOnly>
           <main id="main-content">{children}</main>
           <StorefrontOnly>

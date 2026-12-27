@@ -14,10 +14,14 @@ export class NotShareableError extends Error {}
 
 const isBundle = (item: OrderItem) => item.customization?.lineKind === "bundle";
 
-function mainArtwork(item: OrderItem) {
+export function mainArtworkSide(item: Pick<OrderItem, "customization" | "illustrationMode">): "front" | "back" {
   const { artworkSide, oppositeSide } = item.customization ?? {};
   const isBack = oppositeSide && item.illustrationMode === "ai" ? oppositeSide === "front" : artworkSide === "back";
-  return isBack ? item.backArtworkUrl ?? item.frontArtworkUrl : item.frontArtworkUrl ?? item.backArtworkUrl;
+  return isBack ? "back" : "front";
+}
+
+function mainArtwork(item: OrderItem) {
+  return mainArtworkSide(item) === "back" ? item.backArtworkUrl ?? item.frontArtworkUrl : item.frontArtworkUrl ?? item.backArtworkUrl;
 }
 
 function candidates(order: Order): Candidate[] {

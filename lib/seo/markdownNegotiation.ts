@@ -35,6 +35,7 @@ const KNOWN_PAGES = new Set([
 const KNOWN_PREFIXES = [
   "/blog/",
   "/cars/",
+  "/customers-corner/",
   "/product/",
   "/r/",
   "/c/",
