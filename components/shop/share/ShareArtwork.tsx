@@ -41,10 +41,8 @@ export function ShareArtwork({
       </button>
       {open && (
         <ShareWindow
-          productSlug={productSlug}
-          artwork={artwork}
-          downloadAdded={downloadAdded}
-          onAddDownload={onAddDownload}
+          design={{ productSlug, artwork }}
+          download={{ added: downloadAdded, onAdd: onAddDownload }}
           onClose={() => setOpen(false)}
         />
       )}

@@ -1,7 +1,7 @@
 import { requireAdmin } from "@/lib/auth/admin";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
 import { listSharedDesigns, type SharedDesignSummary } from "@/lib/sharedDesigns/designs";
-import { sharedDesignPath, sharedPicturePath, tokenFromLink } from "@/lib/sharedDesigns/path";
+import { sharedDesignPath, sharedPicturePath, tokenFromLink, type SharedDesignSource } from "@/lib/sharedDesigns/path";
 import { getSharingSwitch } from "@/lib/sharedDesigns/settings";
 import { GiftCardSwitchPanel } from "@/components/admin/giftCards/GiftCardSwitchPanel";
 import { formatDate } from "@/components/admin/orders/format";
@@ -16,6 +16,13 @@ export const dynamic = "force-dynamic";
 
 const PATHNAME = "/admin/shared-designs";
 const NO_MATCH = "none";
+
+const SOURCES: Record<SharedDesignSource, string> = {
+  product: "Product page",
+  order: "Order confirmation",
+  account: "Account",
+  email: "Review email",
+};
 
 const count = (key: "shares" | "visits" | "make_yours" | "orders", header: string): Column<SharedDesignSummary> => ({
   key,
@@ -49,6 +56,7 @@ const columns: Column<SharedDesignSummary>[] = [
       </span>
     ),
   },
+  { key: "source", header: "Shared from", cell: (row) => SOURCES[row.source as SharedDesignSource] },
   count("shares", "Shares"),
   count("visits", "Visits"),
   count("make_yours", "Make yours"),
@@ -108,6 +116,35 @@ export default async function AdminSharedDesignsPage({
               </div>
             ))}
           </dl>
+          {result.sources.length > 0 && (
+            <div className="mb-6 overflow-x-auto border border-border bg-obsidian">
+              <table className="w-full font-body text-sm">
+                <thead className="text-xs text-muted">
+                  <tr className="border-b border-border">
+                    {["Shared from", "Links made", "Shares", "Visits", "Make yours", "Paid orders"].map((header, index) => (
+                      <th key={header} scope="col" className={`px-4 py-3 font-normal ${index ? "text-right" : "text-left"}`}>
+                        {header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="text-white">
+                  {result.sources.map((row) => (
+                    <tr key={row.source} className="border-b border-border last:border-0">
+                      <th scope="row" className="px-4 py-3 text-left font-normal">
+                        {SOURCES[row.source as SharedDesignSource]}
+                      </th>
+                      {[row.links, row.shares, row.visits, row.make_yours, row.orders].map((value, index) => (
+                        <td key={index} className="px-4 py-3 text-right font-mono">
+                          {value}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="mb-6 max-w-3xl font-body text-sm text-muted">
             Visits by bots, link previews, staff and the person who shared aren&apos;t counted. An order counts when
             the buyer opened a shared page and checked out in the same visit, unless they rejected cookies. Real numbers are a little higher.

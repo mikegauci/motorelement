@@ -8,6 +8,7 @@ const ARTWORK_AREA = { left: 140, top: 90, width: 800, height: 1040 };
 const PREVIEW = { width: 1200, height: 630 };
 const PREVIEW_ARTWORK = { width: 700, height: 550 };
 const MAX_INPUT_PIXELS = 4096 * 4096;
+export const MAX_PRINT_PIXELS = 7000 * 7000;
 
 const VISIBLE_ALPHA = 128;
 const FRINGE_REACH = 3;
@@ -145,9 +146,8 @@ function chooseTheme(artwork: Raster): Theme {
   return light.hidden + light.lost < dark.hidden + dark.lost ? "light" : "dark";
 }
 
-async function readArtwork(source: Buffer): Promise<Raster> {
-  const open = () => sharp(source, { limitInputPixels: MAX_INPUT_PIXELS });
-  const { data, info } = await open().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+async function readArtwork(source: Buffer, maxPixels: number): Promise<Raster> {
+  const { data, info } = await sharp(source, { limitInputPixels: maxPixels }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const bounds = computeAlphaBoundsRaw(data, info.width, info.height, 8);
   if (!bounds) throw new SharePictureError("The artwork is empty.");
   const fitted = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
@@ -158,8 +158,11 @@ async function readArtwork(source: Buffer): Promise<Raster> {
   return { data: fitted.data, width: fitted.info.width, height: fitted.info.height };
 }
 
-export async function renderSharePicture(source: Buffer): Promise<{ picture: Buffer; theme: Theme }> {
-  const artwork = await readArtwork(source).catch((error) => {
+export async function renderSharePicture(
+  source: Buffer,
+  maxPixels = MAX_INPUT_PIXELS
+): Promise<{ picture: Buffer; theme: Theme }> {
+  const artwork = await readArtwork(source, maxPixels).catch((error) => {
     throw error instanceof SharePictureError ? error : new SharePictureError("The artwork couldn't be read.");
   });
   const theme = chooseTheme(artwork);

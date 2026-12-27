@@ -263,6 +263,7 @@ interface ReviewRequestData {
   productName: string | null
   thumbnailUrl: string | null
   reviewUrl: string
+  shareUrl: string | null
   rewardPercentOff: number
   unsubscribeUrl: string
 }
@@ -292,6 +293,7 @@ export function renderReviewRequestEmail(data: ReviewRequestData): RenderedEmail
     paragraph(thanks),
     button('Leave a review', data.reviewUrl),
     mutedParagraph("No account needed. The link works for 60 days. If something isn't right with your order, just reply and we'll sort it out."),
+    data.shareUrl ? htmlParagraph(`Happy with your artwork? ${link('Show it off', data.shareUrl)} with a link or picture for your friends.`) : '',
   ].join('')
   return {
     subject,
@@ -313,6 +315,7 @@ export function renderReviewRequestEmail(data: ReviewRequestData): RenderedEmail
       `Leave a review: ${data.reviewUrl}`,
       '',
       "If something isn't right with your order, just reply and we'll sort it out.",
+      ...(data.shareUrl ? ['', `Happy with your artwork? Show it off with a link or picture for your friends: ${data.shareUrl}`] : []),
       marketingFooterText(data.unsubscribeUrl, reason),
     ].join('\n'),
   }

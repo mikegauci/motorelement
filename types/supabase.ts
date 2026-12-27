@@ -1810,21 +1810,26 @@ export type Database = {
           make_yours: number
           opened_at: string | null
           order_id: string | null
+          order_item_id: string | null
           picture_path: string | null
           product_id: string | null
           remove_key_hash: string
           removed_at: string | null
           removed_by: string | null
           shares: number
+          source: string
           theme: string
           token: string
           visits: number
         }
         Insert: {
           customer_id?: string | null
+          order_id?: string | null
+          order_item_id?: string | null
           picture_path: string
           product_id?: string | null
           remove_key_hash: string
+          source?: string
           theme: string
           token: string
         }
@@ -2621,6 +2626,7 @@ export type Database = {
           removed_at: string | null
           removed_by: string | null
           shares: number
+          source: string
           token: string
           visits: number
         }[]
@@ -2628,6 +2634,10 @@ export type Database = {
       shared_design_totals: {
         Args: never
         Returns: { links: number; make_yours: number; orders: number; shares: number; visits: number }[]
+      }
+      shared_design_sources: {
+        Args: never
+        Returns: { links: number; make_yours: number; orders: number; shares: number; source: string; visits: number }[]
       }
       clean_shared_designs: { Args: never; Returns: undefined }
       orphaned_shared_pictures: { Args: never; Returns: string[] }

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ReviewForm } from "@/components/shop/review/ReviewForm";
-import { verifyReviewToken } from "@/lib/marketing/reviewToken";
+import { verifyReviewToken } from "@/lib/marketing/orderLinks";
 import { loadReviewableOrder, reviewProductLabel } from "@/lib/reviews/orderReview";
 import { REVIEW_REWARD_PERCENT_OFF } from "@/lib/stripe/reviewRewardCode";
 

@@ -143,6 +143,7 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
         productName: 'Custom car tee',
         thumbnailUrl: s.thumbnailUrl,
         reviewUrl: `${s.site}/review`,
+        shareUrl: `${s.site}/share`,
         rewardPercentOff: REVIEW_REWARD_PERCENT_OFF,
         unsubscribeUrl: s.unsubscribeUrl,
       })

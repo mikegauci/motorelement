@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { enforceRateLimits, ipRule, isSameOriginRequest } from "@/lib/api/rateLimit";
-import { verifyReviewToken } from "@/lib/marketing/reviewToken";
+import { verifyReviewToken } from "@/lib/marketing/orderLinks";
 import { MAX_REVIEW_PHOTO_BYTES, submitOrderReview } from "@/lib/reviews/submitReview";
 import { captureServerError, withErrorCapture } from "@/lib/observability/server";
 

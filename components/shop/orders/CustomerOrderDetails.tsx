@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ShareOrderItem } from "@/components/shop/share/ShareOrderItem";
 import type { CustomerOrderView } from "@/lib/orders/customerOrderView";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -60,7 +61,13 @@ function Progress({ order }: { order: CustomerOrderView }) {
   );
 }
 
-export function CustomerOrderDetails({ order }: { order: CustomerOrderView }) {
+export function CustomerOrderDetails({
+  order,
+  shareable,
+}: {
+  order: CustomerOrderView;
+  shareable?: Set<string>;
+}) {
   return (
     <div>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -133,7 +140,7 @@ export function CustomerOrderDetails({ order }: { order: CustomerOrderView }) {
                 </div>
                 <p className="font-mono text-sm text-white">{formatPrice(item.lineTotal)}</p>
               </div>
-              {item.downloads.length > 0 && (
+              {(item.downloads.length > 0 || shareable?.has(item.id)) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {item.downloads.map((link) => (
                     <a
@@ -144,6 +151,9 @@ export function CustomerOrderDetails({ order }: { order: CustomerOrderView }) {
                       Download {link.label}
                     </a>
                   ))}
+                  {shareable?.has(item.id) && (
+                    <ShareOrderItem itemId={item.id} itemName={item.name} access={{ via: "account" }} />
+                  )}
                 </div>
               )}
             </div>

@@ -4,7 +4,7 @@ import { readJsonBody } from "@/lib/api/imageInput";
 import { enforceRateLimits, ipRule, isSameOriginRequest } from "@/lib/api/rateLimit";
 import { isPersonsBrowser } from "@/lib/creators/clicks";
 import { captureServerError } from "@/lib/observability/server";
-import { countSharedDesign, removeOwnSharedDesign } from "@/lib/sharedDesigns/designs";
+import { countSharedDesign, removeAccountSharedDesign, removeOwnSharedDesign } from "@/lib/sharedDesigns/designs";
 import { isSharedDesignToken, SHARED_DESIGN_KEY_HEADER } from "@/lib/sharedDesigns/path";
 
 export const runtime = "nodejs";
@@ -36,7 +36,9 @@ export async function DELETE(request: Request, { params }: Context) {
   const limited = await enforceRateLimits([ipRule(request, "shared-design-remove", 20, 15 * 60)]);
   if (limited) return limited;
   try {
-    const removed = await removeOwnSharedDesign(token, request.headers.get(SHARED_DESIGN_KEY_HEADER));
+    const removed =
+      (await removeOwnSharedDesign(token, request.headers.get(SHARED_DESIGN_KEY_HEADER))) ||
+      (await removeAccountSharedDesign(token));
     return removed
       ? NextResponse.json({ ok: true })
       : NextResponse.json({ error: "This link can't be removed from here." }, { status: 404 });
