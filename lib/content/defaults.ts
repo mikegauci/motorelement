@@ -273,7 +273,7 @@ const returns: ContentData<"policy_returns"> = {
 const privacy: ContentData<"policy_privacy"> = {
   eyebrow: "LEGAL",
   title: "PRIVACY POLICY",
-  updated: "26 December 2026",
+  updated: "27 December 2026",
   intro:
     "This policy explains what personal data Motor Element collects when you use this website, why we collect it, who we share it with and the choices you have.",
   sections: [
@@ -290,7 +290,7 @@ const privacy: ContentData<"policy_privacy"> = {
           "- **Order details:** your name, email address, shipping address and what you ordered.",
           "- **Payment:** payments are handled by Stripe. We never see or store your full card details.",
           "- **Your photos and designs:** the car photos you upload, your notes, and the artwork, backgrounds and text you create in the designer.",
-          "- **Shared artwork:** if you share a design, a smaller picture of it with our logo, and which product you made it on. If you're signed in or place an order, we link it to you so we can delete it if you ask us to erase your data.",
+          "- **Shared artwork:** if you share a design, a smaller picture of it with our logo, and which product you made it on. If you're signed in, place an order or share it from an order, we link it to you so we can delete it if you ask us to erase your data.",
           "- **Account details:** your email address and sign-in session if you create an account.",
           "- **Messages:** what you send us through the contact form or by email.",
           "- **Gift reminders:** if you sign up for them, your email address, the dates you choose and any name you give a date.",
@@ -313,11 +313,11 @@ const privacy: ContentData<"policy_privacy"> = {
           "- To email you about new designs and offers, **only** if you tick the marketing box at checkout or sign up for our first-order discount (consent). This includes reminders before your first-order code runs out, a discount if you leave a checkout unfinished, an invitation to refer friends after delivery, and a discount some time after your last order. We record when and where you agreed. You can unsubscribe at any time from the link in each email or by emailing us.",
           "- To remind you once if you enter your email at checkout but don't finish your order (legitimate interest). This reminder has no discount, and you can unsubscribe from the link in it.",
           "- To email you a design you ask us to send, and one reminder the next day with a discount if you haven't ordered (legitimate interest). We tell you this on the form, and you can unsubscribe from the link in each email.",
-          "- To ask you for a review once after your order arrives, with a discount as a thank-you for any honest review (legitimate interest). You can unsubscribe from the link in the email.",
+          "- To ask you for a review once after your order arrives, with a discount as a thank-you for any honest review (legitimate interest). The email can also link to a page where you can share your artwork. You can unsubscribe from the link in the email.",
           "- To run our refer a friend offer (legitimate interest). If you enter your email on a friend's referral page, we use it to send your discount code and check that it's your first order, not for other marketing. If a friend uses your link, we email you when you earn store credit, unless you've unsubscribed.",
           "- To send gift reminders, **only** if you sign up and confirm by email (consent). We email you 21 and 10 days before each date, every year, with gift ideas from our shop. This is separate from our marketing emails. You can change or stop your reminders at any time from the link in each one.",
           "- To run our creator programme (contract). We use your application to decide if you can join, then to set up your code, work out your commission, pay you and email you about it. We don't give creators any details about the customers who use their code. We count how many times a creator's link is opened each day, without cookies and without storing anything about who opened it.",
-          "- To make a link and picture when you choose to share your artwork (legitimate interest). Anyone with the link can see the picture, including a number plate if your artwork shows one. The page doesn't show your name, email, photo or notes, and we ask search engines not to list it. We count shares, visits and clicks as totals, without storing who they came from.",
+          "- To make a link and picture when you choose to share your artwork (legitimate interest). Anyone with the link can see the picture, including a number plate if your artwork shows one. The page doesn't show your name, email, photo or notes, and we ask search engines not to list it. If you've ordered from us, the page can also offer visitors 15% off their first order through your refer a friend link. We count shares, visits and clicks as totals, without storing who they came from.",
         ].join("\n"),
         "We don't sell your personal data.",
       ].join("\n\n"),
@@ -348,7 +348,7 @@ const privacy: ContentData<"policy_privacy"> = {
         "We keep your orders, uploaded photos, unused designs and contact messages for 1 year. Where the law requires us to keep some records for longer, such as invoices and tax records, we keep only those records, for as long as required.",
         "We keep gift reminder dates until you remove them or stop your reminders, which deletes your dates and your email address from the reminder list. Dates you don't confirm are deleted after 7 days. We keep a record of each reminder we sent for about 1 year after its date.",
         "We delete rejected creator applications after 6 months. If you join, we keep your details while you're a creator. You can ask us to erase them. We then keep only the payout records we need for our accounts.",
-        "We keep shared artwork until you remove it. You can do that from the browser you shared it in, or by asking us. This deletes the picture and stops the link. We can't take back pictures that people saved or that still show in a chat. Links that nobody shares or opens are deleted after about 7 days.",
+        "We keep shared artwork until you remove it. You can do that from the browser you shared it in, from your account, or by asking us. This deletes the picture and stops the link. We can't take back pictures that people saved or that still show in a chat. Links that nobody shares or opens are deleted after about 7 days.",
       ].join("\n\n"),
     },
     {
