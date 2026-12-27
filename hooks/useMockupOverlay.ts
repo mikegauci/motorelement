@@ -12,6 +12,8 @@ export function useMockupOverlay() {
     artworkOnlyDataUrl,
     textOnlyDataUrl,
     cornersOnlyDataUrl,
+    frontCornerDataUrl,
+    frontCornerDetached,
     productType,
     selectedSizeTitle,
     artworkSide,
@@ -24,7 +26,8 @@ export function useMockupOverlay() {
 
   const isDesignerMode = illustrationMode === 'designer'
   const showsChest = twoCar && !isDesignerMode && mockupViewSide !== artworkSide
-  const hasBothSides = twoCar || (textPlacement === 'opposite' && !!textOnlyDataUrl)
+  const hasBothSides =
+    twoCar || (textPlacement === 'opposite' && !!textOnlyDataUrl) || (frontCornerDetached && !isDesignerMode)
   const textSide: ArtworkSide =
     textPlacement === 'opposite' ? (artworkSide === 'front' ? 'back' : 'front') : artworkSide
 
@@ -44,7 +47,13 @@ export function useMockupOverlay() {
     overlayLayerKey = 'textOnly'
   }
 
-  const cornersUrl = !isDesignerMode && mockupViewSide === textSide ? cornersOnlyDataUrl : null
+  const cornersLayerKey: 'corners' | 'frontCorner' = mockupViewSide === textSide ? 'corners' : 'frontCorner'
+  const cornersUrl =
+    isDesignerMode || showsChest
+      ? null
+      : cornersLayerKey === 'corners'
+        ? cornersOnlyDataUrl
+        : frontCornerDataUrl
 
   const pz = useMemo(
     () =>
@@ -54,5 +63,5 @@ export function useMockupOverlay() {
     [showsChest, productType, mockupViewSide, selectedSizeTitle],
   )
 
-  return { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, pz }
+  return { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
 }

@@ -76,6 +76,7 @@ interface CheckoutItemInput {
     textCorner?: string;
     cornerImageUrl?: string;
     cornerImageLabel?: string;
+    cornerImageSide?: "front" | "back";
   };
 }
 
@@ -305,6 +306,7 @@ export async function priceCheckoutItems(
           textCorner: optionalText(designer.textCorner),
           cornerImageUrl: optionalImageRef(designer.cornerImageUrl),
           cornerImageLabel: optionalText(designer.cornerImageLabel),
+          cornerImageSide: side(designer.cornerImageSide),
         });
         if (drop) customization.backgroundUrl = drop.backgroundUrl;
       } else {

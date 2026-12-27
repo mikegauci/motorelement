@@ -276,6 +276,7 @@ function BundleOffer({
           textCorner: anchor.textCorner,
           cornerImageUrl: anchor.cornerImageUrl,
           cornerImageLabel: anchor.cornerImageLabel,
+          cornerImageSide: anchor.cornerImageSide,
         });
       } else {
         const art = await trimmedArtwork(artworkSource!);

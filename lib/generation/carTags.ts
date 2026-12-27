@@ -10,7 +10,8 @@ const CAR_TAGS_TIMEOUT_MS = 25_000;
 
 const SYSTEM_PROMPT = `You classify a single car in an illustration for a car-apparel shop.
 Reply with ONLY a JSON object, no prose, no code fences:
-{"origin":"jdm|euro|us|other","era":"classic|retro|modern","body":"sports|sedan|offroad|truck|suv|other","body_color":"<plain colour name>","body_color_hex":"#rrggbb"}
+{"make":"<brand>","origin":"jdm|euro|us|other","era":"classic|retro|modern","body":"sports|sedan|offroad|truck|suv|other","body_color":"<plain colour name>","body_color_hex":"#rrggbb"}
+- make: the car's brand in lowercase, e.g. "honda", "bmw", "mercedes", "alfa romeo". Judge by the body shape first, then any badge. Use "honda" for the NSX, Integra and other cars sold as both Honda and Acura, unless an Acura badge is visible. Use "unknown" if you are not sure.
 - origin: jdm = Japanese makes (Nissan, Toyota, Honda, Mazda, Subaru, Mitsubishi, Lexus, Acura, Infiniti); euro = European makes (BMW, Mercedes, Audi, VW, Porsche, Ferrari, Lamborghini, Alfa Romeo, Renault, Peugeot, Volvo, Mini, Aston Martin, McLaren); us = American makes (Ford, Chevrolet, Dodge, Plymouth, Pontiac, Cadillac, Jeep, Tesla); other = anything else or unsure.
 - era: when this generation of the model was built. classic = before 1980; retro = 1980 to 1999; modern = 2000 or later.
 - body: offroad = vehicles built for off-road use (Jeep Wrangler, Ford Bronco, Toyota Land Cruiser, Mercedes G-Class, Land Rover Defender, Suzuki Jimny, Ford Raptor, lifted 4x4s); sports = coupes, hatchbacks, roadsters, muscle cars, supercars; sedan = four-door saloons and estates/wagons; truck = pickups not built for off-road; suv = road SUVs and crossovers; other = vans, kei cars, anything else.

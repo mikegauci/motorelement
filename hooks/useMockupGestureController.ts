@@ -34,6 +34,7 @@ interface MockupGestureDeps {
   getGeometry: () => CompositeGestureGeometry | null
   artworkSide: ArtworkSide
   textSide: ArtworkSide
+  logoSide: ArtworkSide
   carAdjustYPct: number
   setCarAdjustXPct: (v: number) => void
   setCarAdjustYPct: (v: number) => void
@@ -104,9 +105,9 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
         canScale: true,
       })
     })
-    if (hasLogo(deps.printZoneCornerImage)) {
-      targets.push({ id: LOGO_TARGET_ID, kind: 'logo', label: 'Logo', ariaLabel: 'Corner logo', canDrag: false, canScale: true })
-    }
+  }
+  if (side === deps.logoSide && hasLogo(deps.printZoneCornerImage)) {
+    targets.push({ id: LOGO_TARGET_ID, kind: 'logo', label: 'Logo', ariaLabel: 'Corner logo', canDrag: false, canScale: true })
   }
   return targets
 }
@@ -225,7 +226,7 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
   const depsRef = useRef(deps)
   depsRef.current = deps
 
-  const targetsKey = [deps.artworkSide, deps.textSide]
+  const targetsKey = [deps.artworkSide, deps.textSide, deps.logoSide]
     .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.canDrag}`))
     .join('|')
 

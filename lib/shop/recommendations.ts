@@ -8,6 +8,7 @@ export type CarEra = (typeof CAR_ERAS)[number]
 export type CarBody = (typeof CAR_BODIES)[number]
 
 export interface CarTags {
+  make: string | null
   origin: CarOrigin
   era: CarEra
   body: CarBody | null
@@ -91,6 +92,100 @@ export function rankPresetIds(presetIds: string[], tags: CarTags | null): string
   return picked
 }
 
+const MAKE_FLAGS: Record<string, string> = {
+  toyota: 'japan',
+  honda: 'japan',
+  nissan: 'japan',
+  mazda: 'japan',
+  subaru: 'japan',
+  mitsubishi: 'japan',
+  lexus: 'japan',
+  acura: 'japan',
+  infiniti: 'japan',
+  suzuki: 'japan',
+  daihatsu: 'japan',
+  isuzu: 'japan',
+  datsun: 'japan',
+  bmw: 'germany',
+  mercedes: 'germany',
+  audi: 'germany',
+  volkswagen: 'germany',
+  porsche: 'germany',
+  opel: 'germany',
+  ferrari: 'italy',
+  lamborghini: 'italy',
+  'alfa-romeo': 'italy',
+  fiat: 'italy',
+  abarth: 'italy',
+  lancia: 'italy',
+  maserati: 'italy',
+  pagani: 'italy',
+  mini: 'uk',
+  'aston-martin': 'uk',
+  mclaren: 'uk',
+  lotus: 'uk',
+  jaguar: 'uk',
+  'land-rover': 'uk',
+  bentley: 'uk',
+  'rolls-royce': 'uk',
+  tvr: 'uk',
+  renault: 'france',
+  peugeot: 'france',
+  citroen: 'france',
+  alpine: 'france',
+  bugatti: 'france',
+  seat: 'spain',
+  cupra: 'spain',
+  volvo: 'sweden',
+  saab: 'sweden',
+  koenigsegg: 'sweden',
+  ford: 'usa',
+  chevrolet: 'usa',
+  dodge: 'usa',
+  plymouth: 'usa',
+  pontiac: 'usa',
+  cadillac: 'usa',
+  buick: 'usa',
+  gmc: 'usa',
+  jeep: 'usa',
+  chrysler: 'usa',
+  lincoln: 'usa',
+  tesla: 'usa',
+  ram: 'usa',
+}
+
+const MAKE_ALIASES: Record<string, string> = {
+  vw: 'volkswagen',
+  'mercedes-benz': 'mercedes',
+  'mercedes-amg': 'mercedes',
+  chevy: 'chevrolet',
+  corvette: 'chevrolet',
+  alfa: 'alfa-romeo',
+  'range-rover': 'land-rover',
+}
+
+const ORIGIN_FLAGS: Partial<Record<CarOrigin, string>> = { jdm: 'japan', us: 'usa' }
+
+function parseCarMake(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const slug = value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  const make = MAKE_ALIASES[slug] ?? slug
+  return Object.hasOwn(MAKE_FLAGS, make) ? make : null
+}
+
+export function suggestedEmblems(tags: CarTags | null): { flag: string | null; badge: string | null } {
+  if (!tags) return { flag: null, badge: null }
+  return {
+    flag: (tags.make && MAKE_FLAGS[tags.make]) || ORIGIN_FLAGS[tags.origin] || null,
+    badge: tags.make,
+  }
+}
+
 function hexLuminance(hex: string | null | undefined): number | null {
   const m = typeof hex === 'string' ? /^#?([0-9a-f]{6})$/i.exec(hex.trim()) : null
   if (!m) return null
@@ -137,6 +232,7 @@ export function parseCarTags(value: unknown): CarTags | null {
   const rawHex = v.bodyColorHex ?? v.body_color_hex
   const hex = typeof rawHex === 'string' && /^#[0-9a-f]{6}$/i.test(rawHex.trim()) ? rawHex.trim().toLowerCase() : null
   return {
+    make: parseCarMake(v.make),
     origin: origin as CarOrigin,
     era: era as CarEra,
     body: (CAR_BODIES as readonly string[]).includes(body) ? (body as CarBody) : null,

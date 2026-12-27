@@ -8,7 +8,7 @@ import SliderRow from './parts/SliderRow'
 import CornerIcon from './parts/CornerIcon'
 import CornerLogoPresetPicker from './parts/CornerLogoPresetPicker'
 import ImageLightbox from './parts/ImageLightbox'
-import { getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
+import { CORNER_OPTIONS, getCornerLogoPresetLabel, resolveCornerPresetTileColor } from './constants'
 import { useCustomizer } from './CustomizerContext'
 
 interface TextLayerEditorProps {
@@ -33,13 +33,6 @@ interface TextLayerEditorProps {
   designerMode?: boolean
   takenLogoCorner?: PrintZoneCorner | null
 }
-
-const CORNER_OPTIONS: Array<{ value: PrintZoneCorner; label: string }> = [
-  { value: 'top-left', label: 'Top left' },
-  { value: 'top-right', label: 'Top right' },
-  { value: 'bottom-left', label: 'Bottom left' },
-  { value: 'bottom-right', label: 'Bottom right' },
-]
 
 export default function TextLayerEditor({
   textLayers,
@@ -147,6 +140,9 @@ export default function TextLayerEditor({
             </button>
             {printZoneCornerImage.enabled && (
               <>
+                {printZoneCornerImage.side === 'front' && !twoCar && (
+                  <p className={styles.hint}>This badge prints on the front.</p>
+                )}
                 {printZoneCornerImage.src ? (
                   <div className={styles.printZoneImagePreviewRow}>
                     {printZoneCornerImage.presetId ? (

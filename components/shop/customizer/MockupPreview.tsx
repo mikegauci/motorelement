@@ -28,7 +28,7 @@ export default function MockupPreview() {
     liveComposite,
   } = useCustomizer()
 
-  const { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, pz } =
+  const { isDesignerMode, showsChest, hasBothSides, textSide, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
     useMockupOverlay()
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function MockupPreview() {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: !isDesignerMode && !carGenerating && !showsChest && !!overlayUrl,
+    available: !isDesignerMode && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline
@@ -77,14 +77,14 @@ export default function MockupPreview() {
       : null
     const artworkSource: HTMLImageElement | HTMLCanvasElement | null = liveOverlay ?? artworkImgRef.current
     const cornersSource: HTMLImageElement | HTMLCanvasElement | null = liveLayers
-      ? (cornersUrl ? liveLayers.corners : null)
+      ? (cornersUrl ? liveLayers[cornersLayerKey] : null)
       : cornersImgRef.current
 
     const rect = container.getBoundingClientRect()
     const dpr = clampDpr()
     const baseW = Math.round(rect.width * dpr)
     const MAX_CANVAS_PX = 4096
-    const artNaturalW = artworkImgRef.current?.naturalWidth ?? 0
+    const artNaturalW = (artworkImgRef.current ?? cornersImgRef.current)?.naturalWidth ?? 0
     const required = artNaturalW > 0 && pz.widthPct > 0 && !liveComposite.active
       ? Math.ceil(artNaturalW / pz.widthPct)
       : 0
@@ -151,7 +151,10 @@ export default function MockupPreview() {
         }
       } else {
         artRectRef.current = null
-        framesRef.current = null
+        const cornersRect = cornersImg
+          ? getArtworkRect(pzr, sourceAspect(cornersImg), { xPct: 0.5, yPct: 0.5, scale: 1 })
+          : null
+        framesRef.current = cornersRect ? { overlay: cornersRect, corners: cornersRect, zone: pzr } : null
       }
 
       if (cornersImg) {
@@ -179,7 +182,7 @@ export default function MockupPreview() {
         }
       }
 
-      if (artworkImg && pzr.w > 0 && pzr.h > 0 && !liveComposite.active) {
+      if ((artworkImg || cornersImg) && pzr.w > 0 && pzr.h > 0 && !liveComposite.active) {
         try {
           const thumbSize = 280
           if (!thumbCanvasRef.current) thumbCanvasRef.current = document.createElement('canvas')
@@ -196,7 +199,7 @@ export default function MockupPreview() {
       }
     }
     refreshOutlineRef.current()
-  }, [mockupPlacement, pz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl])
+  }, [mockupPlacement, pz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
   paintRef.current = paint

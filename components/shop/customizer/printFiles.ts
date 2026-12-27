@@ -10,6 +10,7 @@ export interface PrintFileSources {
   artworkOnlyDataUrl: string | null
   textOnlyDataUrl: string | null
   cornersOnlyDataUrl: string | null
+  frontCornerDataUrl: string | null
   textPlacement: TextPlacement
   oppositeSideHasContent: boolean
   artworkSide: ArtworkSide
@@ -31,7 +32,7 @@ function oppositeSideOf(side: ArtworkSide): ArtworkSide {
   return side === 'front' ? 'back' : 'front'
 }
 
-export function isOppositeText(
+function isOppositeText(
   sources: Pick<PrintFileSources, 'textPlacement' | 'textOnlyDataUrl' | 'oppositeSideHasContent'>,
 ) {
   return sources.textPlacement === 'opposite' && sources.oppositeSideHasContent && !!sources.textOnlyDataUrl
@@ -43,13 +44,20 @@ export function printSourceFor(sources: PrintFileSources): string | null {
     : (sources.compositeDataUrl ?? sources.artworkUrl)
 }
 
+export function cornersForArtworkSide(
+  sources: Pick<PrintFileSources, 'textPlacement' | 'cornersOnlyDataUrl' | 'frontCornerDataUrl'>,
+) {
+  return sources.textPlacement === 'same' ? sources.cornersOnlyDataUrl : sources.frontCornerDataUrl
+}
+
 export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs | null {
   const printSource = printSourceFor(sources)
   if (!printSource) return null
   const opposite = isOppositeText(sources)
   const textSide = oppositeSideOf(sources.artworkSide)
-  const cornersForArtworkSide = sources.textPlacement === 'same' ? sources.cornersOnlyDataUrl : null
-  const cornersForOppositeSide = sources.textPlacement === 'opposite' ? sources.cornersOnlyDataUrl : null
+  const oppositeCorner =
+    sources.textPlacement === 'same' && sources.oppositeSideHasContent ? sources.frontCornerDataUrl : null
+  const oppositeSource = opposite ? sources.textOnlyDataUrl : oppositeCorner
 
   return {
     artwork: buildPrintAreaPng(
@@ -58,20 +66,20 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
       sources.productType,
       sources.artworkSide,
       sources.printMultiplierOverrides,
-      cornersForArtworkSide,
+      cornersForArtworkSide(sources),
       sources.sizeTitle,
     ),
     artworkSide: sources.artworkSide,
     text: sources.chestLayer
       ? buildChestPrintPng(sources.chestLayer, sources.productType)
-      : opposite && sources.textOnlyDataUrl
+      : oppositeSource
         ? buildPrintAreaPng(
-            sources.textOnlyDataUrl,
+            oppositeSource,
             { xPct: 0.5, yPct: 0.5, scale: 1 },
             sources.productType,
             textSide,
             sources.printMultiplierOverrides,
-            cornersForOppositeSide,
+            opposite ? sources.cornersOnlyDataUrl : null,
             sources.sizeTitle,
           )
         : null,

@@ -30,6 +30,7 @@ export interface CartItem {
   textCorner?: string;
   cornerImageUrl?: string;
   cornerImageLabel?: string;
+  cornerImageSide?: "front" | "back";
   includeSourceFiles?: boolean;
   designerPriority?: boolean;
   customersCornerOptIn?: boolean;

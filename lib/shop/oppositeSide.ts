@@ -26,10 +26,13 @@ export function designerOppositeSide(item: {
   requestedText?: string
   textCorner?: string
   cornerImageUrl?: string
+  cornerImageSide?: PrintSide
 }): PrintSide | null {
-  if (item.textPlacement !== 'opposite') return null
-  if (!item.requestedText?.trim() && !item.textCorner?.trim() && !item.cornerImageUrl) return null
-  return otherSide(item.artworkSide ?? 'front')
+  const opposite = otherSide(item.artworkSide ?? 'front')
+  const textSide = item.textPlacement === 'opposite' ? opposite : null
+  const cornerImageSide = item.cornerImageUrl ? (item.cornerImageSide ?? textSide) : null
+  const hasText = !!item.requestedText?.trim() || !!item.textCorner?.trim()
+  return (hasText && textSide) || cornerImageSide === opposite ? opposite : null
 }
 
 export function cartItemOppositeSide(item: {
@@ -44,6 +47,7 @@ export function cartItemOppositeSide(item: {
   requestedText?: string
   textCorner?: string
   cornerImageUrl?: string
+  cornerImageSide?: PrintSide
 }): PrintSide | null {
   if (item.lineKind === 'brand' || !oppositeSideEligible(item.type)) return null
   if (item.illustrationMode === 'designer') return designerOppositeSide(item)

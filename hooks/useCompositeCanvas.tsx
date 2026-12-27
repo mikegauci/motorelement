@@ -11,6 +11,7 @@ import {
   getCompositeLayout,
   getPrintZoneCornerImageRect,
 } from '@/components/shop/customizer/helpers'
+import { isEmblemPresetUrl } from '@/components/shop/customizer/constants'
 import type { Rect } from '@/components/shop/customizer/placement'
 import { useCustomizer, type ArtworkSide, type TextPlacement } from '@/components/shop/customizer/CustomizerContext'
 
@@ -67,6 +68,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     setArtworkOnlyDataUrl,
     setTextOnlyDataUrl,
     setCornersOnlyDataUrl,
+    setFrontCornerDataUrl,
     liveComposite,
   } = useCustomizer()
   const bgImgRef = useRef<HTMLImageElement | null>(null)
@@ -91,6 +93,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   const artworkOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const textOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const cornersOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const frontCornerCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const resultCardRef = useRef<HTMLDivElement>(null)
 
   const [mobileCompositePreviewSrc, setMobileCompositePreviewSrc] = useState('')
@@ -206,10 +209,14 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       : artworkSideRef.current
   }
 
-  function getPrintZoneCornerOptions() {
+  function getCornerImageSide() {
+    return printZoneCornerImageRef.current.side ?? getPrintZoneSide()
+  }
+
+  function getPrintZoneCornerOptions(side = getPrintZoneSide()) {
     return {
       productType: productTypeRef.current,
-      side: getPrintZoneSide(),
+      side,
       placement: mockupPlacementRef.current,
       mockupBaseNaturalWidth: mockupBaseNaturalWidthRef.current,
       mockupBaseNaturalHeight: mockupBaseNaturalHeightRef.current,
@@ -241,6 +248,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
       ctx.clearRect(0, 0, pixelSize, pixelH)
       const sharedOpts = {
+        keepBackgroundDarks: isEmblemPresetUrl(deps.selectedBackgroundSrc),
         cropBackgroundToArtwork: deps.selectedBackgroundIsCustom,
         carOffsetXPct: carAdjustXRef.current, carOffsetYPct: carAdjustYRef.current,
         carScale: carScaleRef.current, textLayers: deps.textLayersRef.current ?? [],
@@ -259,7 +267,8 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       const hasCornerImage =
         !!printZoneCornerImageRef.current.enabled &&
         !!printZoneCornerImageElementRef.current
-      const hasCornerItems = hasCornerText || hasCornerImage
+      const frontCornerDetached = hasCornerImage && getCornerImageSide() !== getPrintZoneSide()
+      const hasCornerItems = hasCornerText || (hasCornerImage && !frontCornerDetached)
 
       drawCompositeContent(ctx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
         ...sharedOpts,
@@ -288,11 +297,34 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
             omitArtwork: true,
             omitFreeText: true,
             mockupPlacement: { xPct: 0.5, yPct: 0.5, scale: 1 },
+            printZoneCornerImageElement: frontCornerDetached ? null : sharedOpts.printZoneCornerImageElement,
           })
           if (!live) setCornersOnlyDataUrl(cCanvas.toDataURL('image/png'))
         } catch (_) { /* ignore */ }
       } else if (!live) {
         setCornersOnlyDataUrl(null)
+      }
+
+      if (frontCornerDetached) {
+        try {
+          if (!frontCornerCanvasRef.current) frontCornerCanvasRef.current = document.createElement('canvas')
+          const fCanvas = frontCornerCanvasRef.current
+          if (fCanvas.width !== pixelSize) fCanvas.width = pixelSize
+          if (fCanvas.height !== pixelH) fCanvas.height = pixelH
+          const fCtx = fCanvas.getContext('2d', { alpha: true })!
+          fCtx.setTransform(1, 0, 0, 1, 0, 0)
+          fCtx.imageSmoothingEnabled = true; fCtx.imageSmoothingQuality = 'high'
+          drawCompositeContent(fCtx, pixelSize, deps.selectedBackgroundSrc ? bgImg : null, carImg, {
+            ...sharedOpts,
+            omitArtwork: true,
+            textLayers: [],
+            printZoneSide: getCornerImageSide(),
+            mockupPlacement: CENTERED_PLACEMENT,
+          })
+          if (!live) setFrontCornerDataUrl(fCanvas.toDataURL('image/png'))
+        } catch (_) { /* ignore */ }
+      } else if (!live) {
+        setFrontCornerDataUrl(null)
       }
 
       if (textPlacementRef.current === 'opposite') {
@@ -332,6 +364,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       liveComposite.publish({
         composite: canvas,
         corners: hasCornerItems ? cornersOnlyCanvasRef.current : null,
+        frontCorner: frontCornerDetached ? frontCornerCanvasRef.current : null,
         artworkOnly: opposite ? artworkOnlyCanvasRef.current : null,
         textOnly: opposite ? textOnlyCanvasRef.current : null,
       })
@@ -363,8 +396,9 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       setArtworkOnlyDataUrl(null)
       setTextOnlyDataUrl(null)
       setCornersOnlyDataUrl(null)
+      setFrontCornerDataUrl(null)
     }
-  }, [deps.transparentCarUrlForPreset, setCompositeDataUrl, setArtworkOnlyDataUrl, setTextOnlyDataUrl, setCornersOnlyDataUrl])
+  }, [deps.transparentCarUrlForPreset, setCompositeDataUrl, setArtworkOnlyDataUrl, setTextOnlyDataUrl, setCornersOnlyDataUrl, setFrontCornerDataUrl])
 
   // Mobile dock visibility
   useEffect(() => {
@@ -541,7 +575,10 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     }
     const logoElement = printZoneCornerImageElementRef.current
     const logoRect = logoElement
-      ? getPrintZoneCornerImageRect(ctx, logoElement, printZoneCornerImageRef.current, cornerOptions)
+      ? getPrintZoneCornerImageRect(ctx, logoElement, printZoneCornerImageRef.current, {
+          ...getPrintZoneCornerOptions(getCornerImageSide()),
+          placement: CENTERED_PLACEMENT,
+        })
       : null
     return {
       heightRatio: height / width,

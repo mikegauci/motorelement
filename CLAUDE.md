@@ -77,6 +77,13 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 5. **Cart & checkout** — `useCart` (a hook backed by `CartProvider`) holds items; `POST /api/checkout` builds a Stripe Checkout Session via `lib/stripe/helpers.ts#createCheckoutSession`, attaching the artwork URLs (front/back) in metadata.
 6. **Fulfillment** — Stripe redirects to `/order-confirmation`, which reads the order from Supabase by `stripe_session_id` and shows paid HQ downloads. The `app/api/webhooks/stripe/route.ts` webhook is idempotent on `event.id` (`stripe_events`), marks the pending order paid, upserts the customer, writes `order_events`, then calls `lib/orders/fulfillOrder.ts`: AI-only orders go to Printify via `lib/printify/submitOrder.ts`; orders with designer items go to `awaiting_artwork` and email the designer brief. Printify failures set `fulfillment_failed` and send an admin alert. `PRINTIFY_DRY_RUN=true` logs the payload instead of creating a Printify order. `app/api/webhooks/printify/route.ts` receives shipping/status updates back from Printify.
 
+### Flags and badges
+
+The background step has Backgrounds, Flags and Badges tabs (`BackgroundPresets.tsx`, lists in `customizer/constants.ts`, files in `public/presets/flags` and `badges`). Badges are white on dark garments and black on white or grey.
+
+- **Front corner badge**: uses the same slot as the corner logo, with `printZoneCornerImage.side` set to `front`, so it stays on the front wherever the text goes. When the text is on the back, it has its own layer (`frontCornerDataUrl`). `lib/shop/oppositeSide.ts` decides the front print fee, and designer orders carry `cornerImageSide`.
+- **Suggestions**: `suggestedEmblems` in `lib/shop/recommendations.ts` picks the flag and badge from the `make` in the car tags. Cars tagged before `make` existed fall back to their origin. Run `npm run check:backgrounds` after changing it.
+
 ### Printify integration
 
 [lib/printify/client.ts](lib/printify/client.ts) is the only place that talks to `https://api.printify.com/v1` — it injects auth headers, throws on non-2xx, and provides `shopPath()` to scope to the configured shop. All other Printify helpers (`helpers.ts`, `variants.ts`) go through `printifyFetch`.

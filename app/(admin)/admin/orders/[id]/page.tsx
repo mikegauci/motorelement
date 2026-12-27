@@ -207,6 +207,7 @@ function ItemCard({
                 {c.textCorner ? ` · ${humanize(c.textCorner)}` : ""}
               </Row>
             )}
+            {c.cornerImageSide && <Row label="Corner image side">{c.cornerImageSide}</Row>}
             {c.customerNotes && <Row label="Customer notes">{c.customerNotes}</Row>}
             {c.customerPhotoUrl && (
               <Row label="Customer photo">

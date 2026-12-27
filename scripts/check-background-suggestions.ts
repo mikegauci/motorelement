@@ -4,16 +4,16 @@ import createJiti from "jiti";
 import type { CarTags } from "../lib/shop/recommendations";
 
 const load = createJiti(__filename, { alias: { "@": resolve(__dirname, "..") } });
-const { BACKGROUND_PRESETS }: typeof import("../components/shop/customizer/constants") = load(
+const { BACKGROUND_PRESETS, FLAG_PRESETS, badgePresets }: typeof import("../components/shop/customizer/constants") = load(
   "../components/shop/customizer/constants"
 );
-const { rankPresetIds }: typeof import("../lib/shop/recommendations") = load("../lib/shop/recommendations");
+const { rankPresetIds, parseCarTags, suggestedEmblems }: typeof import("../lib/shop/recommendations") = load("../lib/shop/recommendations");
 
 const presetIds = BACKGROUND_PRESETS.map((p) => p.id);
 const nameOf = (id: string) => BACKGROUND_PRESETS.find((p) => p.id === id)?.name ?? id;
 
 function car(origin: CarTags["origin"], era: CarTags["era"], body: CarTags["body"]): CarTags {
-  return { origin, era, body, bodyColor: "", bodyColorHex: null };
+  return { make: null, origin, era, body, bodyColor: "", bodyColorHex: null };
 }
 
 const cases: { label: string; tags: CarTags; expected: string[] }[] = [
@@ -105,8 +105,34 @@ for (const { label, tags, expected } of cases) {
     console.error(`  expected: ${expected.join(", ") || "(none)"}`);
   }
 }
+
+const emblemCases: { label: string; make: unknown; origin: string; flag: string | null; badge: string | null }[] = [
+  { label: "NSX", make: "honda", origin: "jdm", flag: "Japan", badge: "Honda" },
+  { label: "E30 BMW", make: "BMW", origin: "euro", flag: "Germany", badge: "BMW" },
+  { label: "AMG", make: "Mercedes-Benz", origin: "euro", flag: "Germany", badge: "Mercedes" },
+  { label: "Alfa Romeo", make: "Alfa Romeo", origin: "euro", flag: "Italy", badge: null },
+  { label: "Citroën", make: "Citroën", origin: "euro", flag: "France", badge: null },
+  { label: "Dodge", make: "dodge", origin: "us", flag: "USA", badge: "Dodge" },
+  { label: "Unknown make, JDM", make: "unknown", origin: "jdm", flag: "Japan", badge: null },
+  { label: "Old tag without make, Euro", make: undefined, origin: "euro", flag: null, badge: null },
+  { label: "Unsafe make", make: "constructor", origin: "other", flag: null, badge: null },
+];
+for (const { label, make, origin, flag, badge } of emblemCases) {
+  const suggested = suggestedEmblems(parseCarTags({ make, origin, era: "modern" }));
+  const actual = {
+    flag: FLAG_PRESETS.find((p) => p.id === `flag-${suggested.flag}`)?.name ?? null,
+    badge: badgePresets("Black").find((p) => p.id === `badge-${suggested.badge}`)?.name ?? null,
+  };
+  console.log(`${label}: ${actual.flag ?? "no flag"}, ${actual.badge ?? "no badge"}`);
+  try {
+    assert.deepEqual(actual, { flag, badge });
+  } catch {
+    failed += 1;
+    console.error(`  expected: ${flag ?? "no flag"}, ${badge ?? "no badge"}`);
+  }
+}
 if (failed) {
   console.error(`${failed} case(s) failed`);
   process.exit(1);
 }
-console.log(`All ${cases.length} cases match.`);
+console.log(`All ${cases.length + emblemCases.length} cases match.`);
