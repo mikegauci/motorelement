@@ -25,7 +25,7 @@ const item = (product_id, line_total, unit_cost, quantity = 1) => ({
 const order = (changes) => ({
   channel: "web", status: "paid", total: 5000, amount_discount: 500, amount_refunded: 0,
   printify_order_id: "p1", payment_fee: 160, printify_cost: 1800, printify_shipping: 475,
-  channel_revenue: null, channel_fees: null, creator_commission: 0,
+  channel_revenue: null, channel_fees: null, creator_commission: 0, corner_commission: 0,
   order_items: [item("a", 3000, 1200), item("b", 1000, 600)], ...changes,
 });
 
@@ -41,9 +41,9 @@ test("missing costs fall back to product cost and are flagged", () => {
   assert.equal(result.productCost, 1800);
   assert.equal(result.complete, false);
 });
-test("creator commission comes off the order's profit and its products", () => {
+test("creator and design owner commission come off the order's profit and its products", () => {
   const plain = orderProfit(order({}));
-  const paid = orderProfit(order({ creator_commission: 500 }));
+  const paid = orderProfit(order({ creator_commission: 300, corner_commission: 200 }));
   assert.equal(plain.profit - paid.profit, 500);
   const total = (result) => result.products.reduce((sum, product) => sum + product.profit, 0);
   assert.ok(Math.abs(total(plain) - total(paid) - 500) < 0.01);
@@ -173,7 +173,7 @@ test("weekly reports count every order and generation job across the database ro
   const orders = Array.from({ length: 1021 }, (_, id) => ({
     id, channel: "web", status: "paid", total: 500, amount_discount: 0, amount_refunded: 0,
     created_at: "2026-12-20T12:00:00Z", paid_at: "2026-12-20T12:00:00Z", order_items: [],
-    creator_commission: 0, payment_fee: 25,
+    creator_commission: 0, corner_commission: 0, payment_fee: 25,
   }));
   const jobs = Array.from({ length: 1003 }, () => ({ kind: "car", status: "completed", est_cost_usd: 0.1 }));
   const client = {

@@ -6,7 +6,7 @@ const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
 require("./support/nextServerStub.cjs");
 const { jar } = require("./support/nextStubs.cjs");
-const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
+const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 
 const DATABASE_URL = "https://db.example";
 Object.assign(process.env, {
@@ -118,12 +118,10 @@ const status = (orderId) => sql(`select status from public.orders where id='${or
 const paidEvents = () => captured.filter(({ event }) => event === "order_paid");
 
 test.before(async () => {
-  await db.setup(`${SHOP_SCHEMA}
-    create schema storage;
-    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions", "20261226131237_car_pages"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees", "20261228170000_customers_corner_commission", "20261226131237_car_pages"]) db.migrate(`${file}.sql`);
   await sql(`insert into public.offer_settings values(1,'${JSON.stringify(DEFAULT_OFFER_SETTINGS).replaceAll("'", "''")}')`, "postgres");
   const image = { src: "/images/gallery/builds/supra-after.jpg", alt: "A car", width: 800, height: 600 };
   const images = JSON.stringify({ before: image, after: image, products: {} });

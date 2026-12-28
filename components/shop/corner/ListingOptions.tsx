@@ -43,11 +43,13 @@ export function ListingOptions({
   name,
   products,
   initial,
+  linkPercent,
 }: {
   listing: CornerListing;
   name: string;
   products: CornerProductOption[];
   initial: Wanted & { product: string | null };
+  linkPercent: number | null;
 }) {
   const { addItem, openCart } = useCart();
   const first = products.find(({ type }) => type === initial.product) ?? products[0];
@@ -157,6 +159,11 @@ export function ListingOptions({
         <p className="mt-1 text-sm text-neutral-400">
           {twoSided ? "Printed on the front and back. " : ""}In US dollars, before shipping.
         </p>
+        {linkPercent !== null && (
+          <p className="mt-4 border border-dashed border-ignition/60 px-4 py-3 text-sm text-white">
+            You used {listing.first_name}&apos;s link, so {linkPercent}% comes off at checkout.
+          </p>
+        )}
 
         {products.length > 1 && (
           <fieldset className="mt-8">

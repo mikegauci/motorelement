@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 
 const FAILED = "That didn't work. Please try again.";
 
-export function ConfirmPaypal({ token, paypalEmail }: { token: string; paypalEmail: string }) {
+export function ConfirmPaypal({ endpoint, token, paypalEmail }: { endpoint: string; token: string; paypalEmail: string }) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -13,7 +13,7 @@ export function ConfirmPaypal({ token, paypalEmail }: { token: string; paypalEma
     setState("busy");
     setError(null);
     try {
-      const response = await fetch("/api/creators/paypal", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
@@ -38,7 +38,7 @@ export function ConfirmPaypal({ token, paypalEmail }: { token: string; paypalEma
   return (
     <>
       <p className="mt-6 text-white/80">
-        We&apos;ll send your commission to <span className="break-all text-white">{paypalEmail}</span> from now on. If you
+        We&apos;ll send your earnings to <span className="break-all text-white">{paypalEmail}</span> from now on. If you
         didn&apos;t ask for this, close this page.
       </p>
       <Button size="lg" className="mt-8" onClick={confirm} disabled={state === "busy"}>

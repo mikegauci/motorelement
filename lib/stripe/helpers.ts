@@ -111,6 +111,7 @@ function toStripeLineItems(lines: PricedLine[]): LineItem[] {
         ? oppositeSideLabel(order.customization.oppositeSide, order.customization.oppositeSideFee)
         : null,
       lineKind === "bundle" ? bundleLabel(order.customization.bundleDiscountPercent ?? 0) : null,
+      order.customization.ownerLinkPercent ? `Design link · ${order.customization.ownerLinkPercent}% off` : null,
     ]
       .filter(Boolean)
       .join(" · ");

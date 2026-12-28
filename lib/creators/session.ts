@@ -6,7 +6,7 @@ import { findCreatorByEmail, type DashboardCreator } from "./creators";
 
 const PASSWORD = "password";
 
-async function provenEmail(): Promise<string | null> {
+export async function provenEmail(): Promise<string | null> {
   const client = await createClient();
   const {
     data: { user },

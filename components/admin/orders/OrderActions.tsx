@@ -119,7 +119,7 @@ export function OrderActions({
         open={dialog === "delivered"}
         onClose={close}
         title="Mark as delivered"
-        description="For parcels that arrived but the carrier never reported. This releases any referral credit, starts the 30 days before creator commission can be paid, and allows the usual review and referral emails. The customer doesn't get a delivery email."
+        description="For parcels that arrived but the carrier never reported. This releases any referral credit, starts the 30 days before creator and design owner commission can be paid, and allows the usual review and referral emails. The customer doesn't get a delivery email."
       >
         {dialog === "delivered" && <DeliveredForm orderId={orderId} shippedOn={shippedOn} onDone={done} onCancel={close} />}
       </Modal>

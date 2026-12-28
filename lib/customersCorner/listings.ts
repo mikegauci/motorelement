@@ -5,6 +5,7 @@ import type { PrintSide } from "@/lib/shop/oppositeSide";
 import { parseCarTags } from "@/lib/shop/recommendations";
 import { getOrderById } from "@/lib/supabase/queries/orders";
 import { getProductById } from "@/lib/supabase/queries/products";
+import { allRows } from "@/lib/supabase/pages";
 import { createPublicClient } from "@/lib/supabase/public";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Order, OrderItem } from "@/types/order";
@@ -18,7 +19,7 @@ import type { CornerAccess } from "./settings";
 const TABLE = "customers_corner_listings";
 const PUBLIC_COLUMNS =
   "id,slug,brand,model,year,first_name,instagram,product_types,color,main_side,two_sided,landscape,created_at,updated_at";
-const ADMIN_COLUMNS = `${PUBLIC_COLUMNS},order_item_id,customer_id,google_shopping,listed_by,status,taken_down_at,taken_down_reason`;
+const ADMIN_COLUMNS = `${PUBLIC_COLUMNS},order_item_id,customer_id,link_code,google_shopping,listed_by,status,taken_down_at,taken_down_reason`;
 const SLUG_CHARACTERS = "abcdefghijkmnpqrstuvwxyz23456789";
 const SLUG_SUFFIX_LENGTH = 5;
 const SITEMAP_BATCH = 1000;
@@ -51,6 +52,7 @@ export interface CornerListing {
 export interface AdminListing extends CornerListing {
   order_item_id: string;
   customer_id: string | null;
+  link_code: string;
   google_shopping: boolean;
   listed_by: "owner" | "staff";
   status: "live" | "taken_down";
@@ -112,6 +114,16 @@ export async function sitemapListings() {
     rows.push(...data);
     if (data.length < SITEMAP_BATCH) return rows;
   }
+}
+
+export async function shoppingListings(): Promise<CornerListing[]> {
+  return allRows<CornerListing>("Corner feed", (from, to) => requireServiceClient()
+    .from(TABLE)
+    .select(PUBLIC_COLUMNS)
+    .eq("status", "live")
+    .eq("google_shopping", true)
+    .order("created_at").order("id").range(from, to)
+    .returns<CornerListing[]>());
 }
 
 export async function listingArtwork(slug: string) {

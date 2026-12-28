@@ -18,9 +18,12 @@ import {
   previewPath,
   productsFor,
 } from "@/lib/customersCorner/path";
+import { linkedSlugs, savedOwnerLink } from "@/lib/customersCorner/ownerLink";
 import { cornerProducts, type CornerProductOption } from "@/lib/customersCorner/products";
 import { cornerAccess } from "@/lib/customersCorner/settings";
+import { OWNER_LINK_PERCENT } from "@/lib/customersCorner/terms";
 import { siteUrl } from "@/lib/email/layout";
+import { captureServerError } from "@/lib/observability/server";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { dollars, GOOGLE_PRODUCT_CATEGORY } from "@/lib/seo/productData";
 import { breadcrumbJsonLd, offerPolicyNodes, offerPolicyRefs, serializeJsonLd, SITE_NAME } from "@/lib/seo/structuredData";
@@ -110,11 +113,21 @@ function jsonLd(listing: CornerListing, products: CornerProductOption[]) {
   };
 }
 
+async function coveredByLink(slug: string) {
+  try {
+    const link = await savedOwnerLink();
+    return link !== null && (await linkedSlugs(link, [slug])).length > 0;
+  } catch (error) {
+    await captureServerError(error, "customers_corner", { step: "owner_link" });
+    return false;
+  }
+}
+
 const text = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
 
 export default async function CornerListingPage({ params, searchParams }: Props) {
   const { access, listing } = await currentListing(params);
-  const [products, query] = await Promise.all([cornerProducts(listing), searchParams]);
+  const [products, query, linked] = await Promise.all([cornerProducts(listing), searchParams, coveredByLink(listing.slug)]);
   const name = carName(listing);
   return (
     <div className="bg-void pb-12 pt-7">
@@ -149,6 +162,7 @@ export default async function CornerListingPage({ params, searchParams }: Props)
             color: text(query[VARIANT_COLOR_PARAM]),
             size: text(query[VARIANT_SIZE_PARAM]),
           }}
+          linkPercent={linked ? OWNER_LINK_PERCENT : null}
         />
         <CarDisclaimer />
       </Container>

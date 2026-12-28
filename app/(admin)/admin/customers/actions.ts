@@ -13,6 +13,9 @@ import {
   updateCustomerName,
   updateCustomerTags,
 } from "@/lib/supabase/queries/customers";
+import { alertDueRefunds } from "@/lib/customersCorner/listingFees";
+import { closeListingCheckouts } from "@/lib/customersCorner/ownerDesigns";
+import { captureServerError } from "@/lib/observability/server";
 import { cancelScheduledMarketing, liftMarketingSuppression } from "@/lib/marketing/suppression";
 
 function adminEmail(user: User) {
@@ -146,8 +149,17 @@ export const anonymiseCustomerAction = adminFormAction(
       return fail("The email doesn't match.", { confirmEmail: ["Type the email exactly."] });
     }
 
+    await closeListingCheckouts(id).catch((failure) =>
+      captureServerError(failure, "customers_corner", { step: "anonymise_checkouts" })
+    );
     const { error } = await anonymiseCustomer(id, adminEmail(user));
+    if (error?.includes("corner_payout_open")) {
+      return fail("They have an open Customer's Corner payout. Mark it as paid or cancel it first.");
+    }
     if (error) return fail(`Anonymise failed: ${error.slice(0, 200)}`);
+    await alertDueRefunds().catch((failure) =>
+      captureServerError(failure, "customers_corner", { step: "anonymise_refunds" })
+    );
     revalidateCustomer(id);
     revalidatePath("/admin/orders");
     revalidatePath("/admin/messages");

@@ -12,7 +12,7 @@ import {
 
 export type GiftCardRow = Tables<"gift_cards">;
 type GiftCardKind = "gift_card" | "store_credit";
-type GiftCardSource = "purchase" | "admin" | "referral";
+type GiftCardSource = "purchase" | "admin" | "referral" | "corner";
 
 const ERROR_MESSAGES = {
   card_not_found: "Gift card not found.",

@@ -339,7 +339,7 @@ export function CheckoutForm({ detectedCountry }: { detectedCountry: ShippingCou
               )}
             </fieldset>
 
-            {!giftCards.quote && <SavedCodeNote className="mt-6" />}
+            <SavedCodeNote giftCards={giftCards} className="mt-6" />
             <CartGiftCards giftCards={giftCards} className="mt-6 border-t border-border pt-6" />
 
             <div className="mt-6 border-t border-border pt-6">

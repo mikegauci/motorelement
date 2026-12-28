@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readJsonBody } from "@/lib/api/imageInput";
 import { enforceRateLimits, ipRule, isSameOriginRequest } from "@/lib/api/rateLimit";
 import { CheckoutValidationError, priceCheckoutItems } from "@/lib/checkout/pricing";
+import { withSavedOwnerLink } from "@/lib/customersCorner/ownerLink";
 import { availableBalance, findGiftCardByCode, giftCardLookupRules } from "@/lib/giftCards/balance";
 import { MAX_CARDS_PER_ORDER } from "@/lib/giftCards/cart";
 import { closeOpenCheckout } from "@/lib/giftCards/orderPayments";
@@ -126,7 +127,7 @@ async function handlePost(request: Request) {
 
   let lines;
   try {
-    lines = await priceCheckoutItems(items);
+    lines = await withSavedOwnerLink(await priceCheckoutItems(items));
   } catch (error) {
     if (error instanceof CheckoutValidationError) return refuse(error.message);
     throw error;

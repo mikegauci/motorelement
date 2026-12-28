@@ -15,6 +15,7 @@ export class ListingUnavailableError extends Error {}
 
 export interface BuyableListing {
   id: string;
+  customerId: string | null;
   slug: string;
   carName: string;
   types: CornerProduct[];
@@ -32,7 +33,7 @@ export async function buyableListing(slug: unknown): Promise<BuyableListing> {
   const db = requireServiceClient();
   const { data: listing, error } = await db
     .from("customers_corner_listings")
-    .select("id,slug,brand,model,year,product_types,main_side,two_sided,status,order_item_id")
+    .select("id,customer_id,slug,brand,model,year,product_types,main_side,two_sided,status,order_item_id")
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(`Listed design: ${error.message}`);
@@ -55,6 +56,7 @@ export async function buyableListing(slug: unknown): Promise<BuyableListing> {
 
   return {
     id: listing.id,
+    customerId: listing.customer_id,
     slug: listing.slug,
     carName: name,
     types: productsFor(listing.product_types as ListingType[]),
@@ -70,6 +72,7 @@ export function listedLine(listing: BuyableListing, product: Product, variant: P
   }
   const side = isApparel(type) && isApparel(listing.source.type) ? listing.source.mainSide : "front";
   return {
+    design: { id: listing.id, customerId: listing.customerId },
     price: listedPriceCents(variant.price, type, listing.twoSided),
     customization: {
       artworkSide: side,

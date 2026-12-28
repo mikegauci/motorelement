@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { bundleSavingsCents, orderTotal, withoutBundlePricing, type PricedLine } from "@/lib/checkout/pricing";
+import { atListPrice, lineSavingsCents, orderTotal, usesOwnerLink, type PricedLine } from "@/lib/checkout/pricing";
 import { SAVED_CODE_COOKIE, normalizeSavedCode } from "@/lib/conversion/savedCode";
 import { hasPaidWebOrder } from "@/lib/conversion/signup";
 import { creatorIdForPromotion } from "@/lib/creators/creators";
@@ -108,15 +108,15 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
     }
   }
 
-  const bundleSavings = bundleSavingsCents(lines);
-  const fullPrice = orderTotal(lines) + bundleSavings;
+  const savings = lineSavingsCents(lines);
+  const fullPrice = orderTotal(lines) + savings;
   if (fullPrice < promotion.minimumAmount) {
     return refuse(`That discount code needs at least ${money(promotion.minimumAmount)} of products.`);
   }
   const amount = promotionDiscount(promotion, fullPrice);
   const creatorId = promotion.creator ? await creatorIdForPromotion(promotion.id) : null;
-  if (amount <= bundleSavings) {
-    return { ...none, creatorId, note: "Your bundle saves more, so this code isn't used on this order." };
+  if (amount <= savings) {
+    return { ...none, creatorId, note: usesOwnerLink(lines) ? "The design link you used saves more, so this code isn't used on this order." : "Your bundle saves more, so this code isn't used on this order." };
   }
   if (promotion.firstOrder) {
     if (!wallet.email) {
@@ -134,7 +134,7 @@ async function resolveDiscount(lines: PricedLine[], wallet: GiftCardWallet, own:
     amount,
     promotion,
     creatorId,
-    note: bundleSavings > 0 ? "Saves more than your bundle, so it replaces the bundle discount." : null,
+    note: savings > 0 ? "Saves more than the discount you had, so it replaces that discount." : null,
   };
 }
 
@@ -149,7 +149,7 @@ export async function priceGiftCardOrder(
     loadCards(wallet.cards, own),
     resolveDiscount(pricedLines, wallet, own),
   ]);
-  const lines = discount.promotion ? withoutBundlePricing(pricedLines) : pricedLines;
+  const lines = discount.promotion ? atListPrice(pricedLines) : pricedLines;
   const usable = cards.filter((card) => !card.problem);
   const subtotal = orderTotal(lines);
   const shipping = shippingCents(shippingMethod, shippingCountry);

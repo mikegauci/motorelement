@@ -19,6 +19,7 @@ export interface ProfitOrder {
   channel_revenue: number | null;
   channel_fees: number | null;
   creator_commission: number;
+  corner_commission: number;
   order_items: ProfitItem[] | null;
 }
 
@@ -57,7 +58,7 @@ export function orderProfit(order: ProfitOrder): OrderProfit {
     : 0;
   const shippingCost = printed ? order.printify_shipping ?? 0 : 0;
 
-  const commission = order.creator_commission;
+  const commission = order.creator_commission + order.corner_commission;
 
   const known = !etsy || voided || order.channel_revenue !== null;
 

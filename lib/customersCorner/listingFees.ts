@@ -19,6 +19,7 @@ const TABLE = "customers_corner_fees";
 const MAX_ATTEMPTS = 5;
 const UNPAID_DAYS = 45;
 const WAITING_STATUSES: OrderStatus[] = ["pending", "expired", "awaiting_artwork", "fulfillment_failed"];
+const UNIQUE_VIOLATION = "23505";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const fees = () => requireServiceClient().from(TABLE);
@@ -194,9 +195,49 @@ async function settleDue(orderId?: string) {
   return data.length;
 }
 
+async function flagLostFees(orderId: string) {
+  const { data: order, error: orderError } = await getOrderById(orderId);
+  if (!order) throw new Error(`Listing fee order: ${orderError}`);
+  const items = (order.items ?? []).filter(({ customization }) => customization?.listingFee);
+  if (!order.paidAt || items.length === 0) return;
+  const known = new Set(
+    (await feesForItems(items.map(({ id }) => id))).filter((fee) => fee.paid_with === "order").map((fee) => fee.order_item_id)
+  );
+  const lost = items.filter(({ id }) => !known.has(id));
+  if (lost.length === 0) return;
+  const closed = order.status === "cancelled" || order.status === "refunded";
+  for (const { id, customization } of lost) {
+    const { error } = await fees().insert({
+      order_item_id: id,
+      paid_with: "order",
+      product_types: customization!.listingFee!.types,
+      amount: customization!.listingFee!.amount,
+      test_mode: isStripeTestMode(),
+      status: "not_listed",
+      reason: "The listing details were deleted before the payment arrived",
+      paid_at: order.paidAt,
+      refund_due: !closed,
+    });
+    if (error && error.code !== UNIQUE_VIOLATION) throw new Error(`Lost listing fee: ${error.message}`);
+  }
+}
+
+export async function alertDueRefunds(): Promise<number> {
+  const { data, error } = await fees().select("*").eq("refund_due", true).limit(20);
+  if (error) throw new Error(`Listing fee refunds: ${error.message}`);
+  for (const fee of data) {
+    if (fee.amount_refunded < fee.amount && !(await alertRefundDue(fee, await feeOrder(fee), fee.reason ?? ""))) continue;
+    const { error: clearError } = await fees().update({ refund_due: false }).eq("id", fee.id);
+    if (clearError) throw new Error(`Listing fee refund: ${clearError.message}`);
+  }
+  return data.length;
+}
+
 export async function settleOrderFees(orderId: string): Promise<void> {
   try {
     await settleDue(orderId);
+    await flagLostFees(orderId);
+    await alertDueRefunds();
   } catch (error) {
     console.error("[customers-corner] fee settling failed", orderId, error);
     await captureServerError(error, "customers_corner", { step: "settle_order", orderId });
@@ -209,7 +250,7 @@ export async function sweepListingFees() {
     .eq("status", "pending")
     .lt("created_at", new Date(Date.now() - UNPAID_DAYS * DAY_MS).toISOString());
   if (error) throw new Error(`Listing fee cleanup: ${error.message}`);
-  return { feesChecked: await settleDue() };
+  return { feesChecked: await settleDue(), refundsDue: await alertDueRefunds() };
 }
 
 export async function listFeesInReview(): Promise<FeeRow[]> {

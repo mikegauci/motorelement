@@ -211,7 +211,7 @@ export default async function AdminDashboardPage({
               note={
                 metrics.ordersMissingCosts > 0
                   ? `${metrics.ordersMissingCosts} order(s) still waiting for exact costs. Etsy orders count once their sale price is in`
-                  : "Web and Etsy, after fees, Printify, creators and AI"
+                  : "Web and Etsy, after fees, Printify, creators, design owners and AI"
               }
               tone={metrics.profit < 0 ? "danger" : "default"}
             />
@@ -230,6 +230,12 @@ export default async function AdminDashboardPage({
               value={formatCents(metrics.creatorCommission)}
               href="/admin/creators/payouts"
               note="On orders in this range, paid or not"
+            />
+            <Stat
+              label="Design owner commission"
+              value={formatCents(metrics.cornerCommission)}
+              href="/admin/customers-corner/payouts"
+              note="Customer’s Corner sales in this range, paid or not"
             />
             <Stat
               label="AI generation spend"

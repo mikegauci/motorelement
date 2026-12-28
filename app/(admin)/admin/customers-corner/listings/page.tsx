@@ -153,7 +153,7 @@ export default async function AdminCornerListingsPage({
             </p>
           )}
           <p className="mb-6 max-w-3xl font-body text-sm text-muted">
-            The Google Shopping tick is saved now and used once the feed includes these designs.
+            Designs ticked for Google Shopping are in the product feed while they&apos;re live and the shop is on. Google can take a few days to show a change.
           </p>
           <ListToolbar searchPlaceholder="Search car, owner or handle" filters={[{ key: "status", label: "Status", options: STATUSES }]} />
           <DataTable
