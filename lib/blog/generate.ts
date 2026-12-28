@@ -1,6 +1,19 @@
 import { z } from "zod";
 import { article, photos, products, categories, source } from "./model";
 
+export const blogModel = () => process.env.BLOG_MODEL || "gpt-6.1-terra";
+
+export function providerProblem(message: string) {
+  const status = message.match(/ returned (\d{3})$/)?.[1];
+  if (status === "404")
+    return "OpenAI doesn't offer the model this uses any more, or this account can't use it. The model name needs changing.";
+  if (status === "401" || status === "403")
+    return "OpenAI refused access. Check the API key and organization verification.";
+  if (status === "429")
+    return "OpenAI's limit was reached. Check the account's credit, or try again in a few minutes.";
+  return null;
+}
+
 const text = z.string();
 const draft = z.object({
   title: text,
@@ -83,7 +96,7 @@ export async function research(topic: string) {
     },
     signal: AbortSignal.timeout(115000),
     body: JSON.stringify({
-      model: process.env.BLOG_MODEL || "gpt-5-mini",
+      model: blogModel(),
       store: false,
       tools: [{ type: "web_search" }],
       tool_choice: "required",

@@ -10,7 +10,7 @@ import {
   publicationTime,
   studioFile,
 } from "@/lib/blog/model";
-import { research } from "@/lib/blog/generate";
+import { providerProblem, research } from "@/lib/blog/generate";
 import { CoverError, createCovers } from "@/lib/blog/cover";
 export const maxDuration = 300;
 const error = (message: string, status = 400) =>
@@ -117,7 +117,8 @@ export async function POST(request: Request) {
           : "Incomplete response",
       );
       return error(
-        "Research failed. Check the model, API access and sources, then try again.",
+        (e instanceof Error && providerProblem(e.message)) ||
+          "Research failed. Check the model, API access and sources, then try again.",
         502,
       );
     }
@@ -160,7 +161,11 @@ export async function POST(request: Request) {
             "OpenAI refused this image. Change the prompt and try again.",
             422,
           )
-        : error("The image could not be created. Please try again.", 502);
+        : error(
+            providerProblem(reason) ??
+              "The image could not be created. Please try again.",
+            502,
+          );
     }
   }
   const { slug, version } = task;
