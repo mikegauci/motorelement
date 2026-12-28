@@ -47,6 +47,12 @@ export const slugSchema = z
   .max(100)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 export const studioFile = z.string().regex(/^[a-f0-9-]{36}\.webp$/);
+export const COVER_OPTIONS_MAX = 12;
+export const coverOption = z.object({
+  file: studioFile,
+  alt: z.string().trim().min(1).max(200),
+});
+export type CoverOption = z.infer<typeof coverOption>;
 export const source = z.object({
   title: z.string().trim().min(1).max(250),
   url: z.url({ protocol: /^https$/ }).max(2048),
@@ -60,6 +66,8 @@ export const article = z.object({
   pitch: z.string().trim().min(1).max(240),
   photo: z.enum(Object.keys(photos) as (keyof typeof photos)[]),
   studio: studioFile.nullable(),
+  image: studioFile.nullish(),
+  options: z.array(coverOption).max(COVER_OPTIONS_MAX).optional(),
   alt: z.string().trim().min(1).max(200),
   sources: z.array(source).max(12),
 });
@@ -109,6 +117,20 @@ export function modified(post: Post) {
       post.publish_at ? Date.parse(post.publish_at) : 0,
     ),
   );
+}
+export function addCovers(
+  content: Article,
+  covers: CoverOption[],
+  select: boolean,
+): Article {
+  if (!covers.length) return content;
+  const options = [...(content.options ?? []), ...covers];
+  const kept = options.slice(-COVER_OPTIONS_MAX);
+  return {
+    ...content,
+    options: kept,
+    ...(select ? { image: covers[0].file, alt: covers[0].alt } : {}),
+  };
 }
 export function coverUrl(post: Post) {
   return "/blog/" + post.slug + "/cover?v=" + Date.parse(post.updated_at);

@@ -4,6 +4,7 @@ import type { GalleryBuild } from "@/lib/shop/galleryBuilds";
 import Image from "next/image";
 import { Story } from "@/components/blog/Story";
 import {
+  addCovers,
   article,
   workingDraft,
   categories,
@@ -84,6 +85,7 @@ export function Editor({
   const [content, setContent] = useState(empty);
   const [slug, setSlug] = useState("");
   const [topic, setTopic] = useState("");
+  const [imageNote, setImageNote] = useState("");
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -121,6 +123,7 @@ export function Editor({
     setMessage("");
     setPreview(false);
     setTopic("");
+    setImageNote("");
   }
   function choose(p: Post | null) {
     if (dirty && !confirm("Discard unsaved changes?")) return;
@@ -164,6 +167,29 @@ export function Editor({
         "Draft generated. Verify the facts, source links and cover before publishing. Save to keep it.",
       );
     });
+  }
+  function generateImage(change: boolean) {
+    const chosen = content.options?.find((o) => o.file === content.image);
+    run(
+      change ? "Changing the image…" : "Creating the featured image…",
+      async () => {
+        const { cover } = await request({
+          action: "image",
+          title: content.title,
+          description: content.description,
+          category: content.category,
+          body: content.body,
+          note: imageNote,
+          current:
+            change && content.image
+              ? { file: content.image, alt: chosen?.alt ?? content.alt }
+              : null,
+        });
+        setContent(addCovers(content, [cover], true));
+        setImageNote("");
+        setMessage("Image ready. Check it, then save the post to keep it.");
+      },
+    );
   }
   function save(action: "draft" | "schedule" | "publish" | "delete") {
     if (action !== "delete") {
@@ -219,8 +245,10 @@ export function Editor({
       setMessage(post ? status(post.publish_at) + " · Saved" : "Draft deleted");
     });
   }
-  const image = content.studio
-    ? "/api/admin/blog?file=" + content.studio
+  const stored = content.image ?? content.studio;
+  const contained = Boolean(content.studio && !content.image);
+  const image = stored
+    ? "/api/admin/blog?file=" + stored
     : photos[content.photo][0];
   const sorted = posts
     .filter((p) => filter === "All" || state(p) === filter)
@@ -350,8 +378,8 @@ export function Editor({
                   src={image}
                   alt={content.alt}
                   className={
-                    "mb-8 aspect-[1200/574] w-full bg-zinc-900 " +
-                    (content.studio ? "object-contain" : "object-cover")
+                    "mb-8 aspect-[1200/630] w-full bg-zinc-900 " +
+                    (contained ? "object-contain" : "object-cover")
                   }
                 />
                 <Story
@@ -478,22 +506,99 @@ export function Editor({
                   width={480}
                   height={252}
                   className={
-                    "mb-4 aspect-[1200/574] bg-zinc-900 " +
-                    (content.studio ? "object-contain" : "object-cover")
+                    "mb-4 aspect-[1200/630] bg-zinc-900 " +
+                    (contained ? "object-contain" : "object-cover")
                   }
                   src={image}
                   alt={content.alt}
                 />
+                {!!content.options?.length && (
+                  <div className="mb-4">
+                    <p className="mb-2">AI images · Choose one</p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {content.options.map((option) => (
+                        <button
+                          key={option.file}
+                          aria-label={"Use image: " + option.alt}
+                          aria-pressed={option.file === content.image}
+                          className="overflow-hidden rounded-md border-2 border-zinc-700 hover:border-zinc-400 aria-pressed:border-red-500"
+                          onClick={() =>
+                            edit({ image: option.file, alt: option.alt })
+                          }
+                        >
+                          <Image
+                            unoptimized
+                            width={240}
+                            height={126}
+                            className="aspect-[1200/630] w-full object-cover"
+                            src={"/api/admin/blog?file=" + option.file}
+                            alt=""
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <label>
+                  Image prompt · Optional. The headline and article are always
+                  used.
+                  <textarea
+                    className={field}
+                    maxLength={500}
+                    placeholder="For example: at night in the rain, seen from low at the front"
+                    value={imageNote}
+                    onChange={(e) => setImageNote(e.target.value)}
+                  />
+                </label>
+                <div className="mb-3 flex flex-wrap gap-3">
+                  <button
+                    className={button}
+                    disabled={!enabled || content.title.trim().length < 3}
+                    onClick={() => generateImage(false)}
+                  >
+                    Generate featured image
+                  </button>
+                  {content.image && (
+                    <button
+                      className={button}
+                      disabled={!enabled || !imageNote.trim()}
+                      onClick={() => generateImage(true)}
+                    >
+                      Change this image
+                    </button>
+                  )}
+                </div>
+                <p className="mb-5 text-zinc-400">
+                  {enabled
+                    ? "Takes up to a few minutes. Usage is billed to the OpenAI account."
+                    : "Set OPENAI_API_KEY to create images."}
+                </p>
                 <select
                   aria-label="Cover photo"
                   className={field}
-                  value={content.studio ? "studio" : content.photo}
+                  value={
+                    content.image
+                      ? "ai"
+                      : content.studio
+                        ? "studio"
+                        : content.photo
+                  }
                   onChange={(e) => {
                     const photo = e.target.value as Article["photo"];
-                    edit({ photo, studio: null, alt: photos[photo][1] });
+                    edit({
+                      photo,
+                      studio: null,
+                      image: null,
+                      alt: photos[photo][1],
+                    });
                   }}
                 >
-                  {content.studio && (
+                  {content.image && (
+                    <option disabled value="ai">
+                      AI image
+                    </option>
+                  )}
+                  {content.studio && !content.image && (
                     <option disabled value="studio">
                       Studio export
                     </option>
@@ -525,7 +630,11 @@ export function Editor({
                         run("Uploading…", async () => {
                           if (file.size > 4000000)
                             throw new Error("Choose a file under 4 MB.");
-                          edit({ studio: (await request(file)).file, alt: "" });
+                          edit({
+                            studio: (await request(file)).file,
+                            image: null,
+                            alt: "",
+                          });
                         });
                     }}
                   />

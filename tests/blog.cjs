@@ -173,3 +173,149 @@ test("a busy weekly job never makes a paid request", async () => {
   assert.equal(result.failed.length, 4);
   assert.equal(calls, 0);
 });
+
+const file = (n) => "00000000-0000-4000-8000-00000000000" + n + ".webp";
+const cover = (n) => ({ file: file(n), alt: "Cover " + n });
+
+test("posts from before AI images stay valid and stored files are checked", () => {
+  const old = seeded[0].content;
+  assert.equal(article.parse(old).image, undefined);
+  article.parse({ ...old, image: file(1), options: [cover(1)] });
+  assert.throws(() => article.parse({ ...old, image: "../x.webp" }));
+});
+
+test("new images are kept with the latest twelve and selected only when asked", () => {
+  const { addCovers } = load("../lib/blog/model");
+  const old = seeded[0].content;
+  const chosen = addCovers(old, [cover(1), cover(2)], true);
+  assert.equal(chosen.image, file(1));
+  assert.equal(chosen.alt, "Cover 1");
+  const more = addCovers(chosen, [cover(3)], false);
+  assert.equal(more.image, file(1));
+  assert.equal(more.options.length, 3);
+  const full = addCovers(
+    { ...old, options: Array.from({ length: 12 }, () => cover(1)) },
+    [cover(4)],
+    true,
+  );
+  assert.equal(full.options.length, 12);
+  assert.equal(full.options.at(-1).file, file(4));
+});
+
+test("weekly images fill only this week's drafts and retry what is missing", async () => {
+  const { fillCovers } = load("../lib/blog/weekly");
+  const date = new Date("2026-12-28T08:00:00Z");
+  const row = (n, extra = {}, content = {}) => ({
+    slug: "post-" + n,
+    weekly_slot: "2026-12-28/" + n,
+    publish_at: null,
+    updated_at: "x",
+    content: { ...seeded[0].content, ...content },
+    ...extra,
+  });
+  const rows = [
+    row(1),
+    row(2, {}, { options: [cover(1)], image: null }),
+    row(3),
+    row(4, { publish_at: "2027-01-01T00:00:00Z" }),
+    row(5, { weekly_slot: "2026-12-21/1" }),
+    row(6, { weekly_slot: null }),
+    row(7, {}, { options: [cover(1), cover(2)] }),
+    row(8, {}, { studio: file(1) }),
+  ];
+  const saved = {};
+  const counts = [];
+  const failed = await fillCovers(rows, date, {
+    claim: async (slot) => slot !== "2026-12-28/3",
+    create: async (_, count) => {
+      counts.push(count);
+      return [cover(3), cover(4)].slice(0, count);
+    },
+    save: async (r, content) => {
+      saved[r.slug] = content;
+    },
+  });
+  assert.deepEqual(failed, ["2026-12-28/3"]);
+  assert.deepEqual(counts, [2, 1]);
+  assert.deepEqual(Object.keys(saved), ["post-1", "post-2"]);
+  assert.equal(saved["post-1"].image, file(3));
+  assert.equal(saved["post-2"].image, null);
+});
+
+test("image requests use the top model, keep edits private and retry only when busy", async (t) => {
+  const { renderScene, planScenes, IMAGE_MODEL } = load("../lib/blog/cover");
+  const calls = [];
+  let replies = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    const [status, body] = replies.shift();
+    return Response.json(body, { status });
+  });
+  const image = [
+    200,
+    { data: [{ b64_json: Buffer.from("ok").toString("base64") }] },
+  ];
+  const deadline = Date.now() + 200000;
+  const wait = async () => {};
+
+  replies = [[429, { error: { code: "rate_limit_exceeded" } }], image];
+  assert.equal(
+    String(await renderScene("A car", undefined, deadline, wait)),
+    "ok",
+  );
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /images\/generations$/);
+  assert.equal(calls[0].body.model, IMAGE_MODEL);
+  assert.equal(calls[0].body.quality, "high");
+
+  replies = [image];
+  await renderScene("Make it night", Buffer.from("old"), deadline, wait);
+  assert.match(calls[2].url, /images\/edits$/);
+  assert.equal(calls[2].body.store, false);
+  assert.match(calls[2].body.images[0].image_url, /^data:image\/webp;base64,/);
+
+  for (const code of ["moderation_blocked", "insufficient_quota"]) {
+    const before = calls.length;
+    replies = [
+      [code === "insufficient_quota" ? 429 : 400, { error: { code } }],
+    ];
+    await assert.rejects(renderScene("A car", undefined, deadline, wait));
+    assert.equal(calls.length, before + 1);
+  }
+  const before = calls.length;
+  await assert.rejects(
+    renderScene("A car", undefined, Date.now() + 1000, wait),
+  );
+  assert.equal(calls.length, before);
+
+  replies = [
+    [
+      200,
+      {
+        output: [
+          {
+            type: "message",
+            content: [
+              { text: JSON.stringify({ scenes: [{ prompt: "p", alt: "a" }] }) },
+            ],
+          },
+        ],
+      },
+    ],
+  ];
+  const scenes = await planScenes({
+    story: { ...seeded[0].content, secret: "hidden" },
+    count: 1,
+    note: "at night",
+    deadline,
+  });
+  assert.deepEqual(scenes, [{ prompt: "p", alt: "a" }]);
+  const sent = JSON.parse(calls.at(-1).body.input);
+  assert.equal(sent.editorRequest, "at night");
+  assert.deepEqual(Object.keys(sent.article), [
+    "title",
+    "description",
+    "category",
+    "body",
+  ]);
+});
