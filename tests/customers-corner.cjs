@@ -5,7 +5,7 @@ const { randomUUID } = require("node:crypto");
 const sharp = require("sharp");
 const { createDatabase } = require("./support/postgres.cjs");
 const { handleRest } = require("./support/postgrest.cjs");
-const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
+const { ARTWORK_RULE, SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 require("./support/nextStubs.cjs");
 const { session: staff } = require("./support/authStub.cjs");
 
@@ -156,7 +156,7 @@ test.before(async () => {
     ...["12×18", "18×12"].flatMap((size) => ["Black", "White"].map((color) => ["poster", size, color, 2800])),
     ...["12×16", "16×12"].map((size) => ["canvas", size, "Black", 4000]),
   ];
-  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
+  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}${ARTWORK_RULE}
     create table public.blog_posts(slug text, publish_at timestamptz);
     create table public.site_content(key text, updated_at timestamptz);
     create table public.customers_corner_builds(reviewed_at timestamptz);
@@ -167,6 +167,7 @@ test.before(async () => {
     update public.product_variants set printify_variant_id=33750 where size='12×18';`);
   db.migrate("20261227190000_customers_corner_listings.sql");
   db.migrate("20261228120000_customers_corner_fees.sql");
+  db.migrate("20261228190000_buy_listed_designs.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     if (url.origin === "https://api.printify.com") {
@@ -273,7 +274,7 @@ test("only finished designs from paid orders can be listed, once each", async ()
     { customization: { lineKind: "brand" } },
     { customization: { lineKind: "bundle" } },
     { item: { illustration_mode: "designer" } },
-    { front: null },
+    { front: null, item: { illustration_mode: "designer", artwork_approved_at: new Date().toISOString() } },
   ];
   for (const options of refused) {
     const { itemId } = await paidItem(options);

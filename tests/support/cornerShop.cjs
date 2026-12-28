@@ -8,7 +8,7 @@ const { startRestServer } = require("./postgrest.cjs");
 const { jar } = require("./nextStubs.cjs");
 const { runDeferred, deferred } = require("./nextServerStub.cjs");
 const { session } = require("./authStub.cjs");
-const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./shopSchema.cjs");
+const { ARTWORK_RULE, SHOP_SCHEMA, STORAGE_SCHEMA } = require("./shopSchema.cjs");
 
 const DATABASE_URL = "https://db.example";
 const ORIGIN = "https://shop.example";
@@ -171,13 +171,13 @@ async function storage(url, init) {
 }
 
 test.before(async () => {
-  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
+  await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}${ARTWORK_RULE}
     create table public.print_areas(id uuid primary key default gen_random_uuid(), product_id uuid, position text, color text,
       x numeric default 0.5, y numeric default 0.5, scale numeric default 1, angle numeric default 0, updated_at timestamptz default now());
     create table public.generated_car_images(id uuid primary key default gen_random_uuid(), tags jsonb);
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt'),('${POSTER}','poster','Poster','poster');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000),('${TEE}','L','Black',4000),('${POSTER}','12×18','Black',2800);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees", "20261228170000_customers_corner_commission"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees", "20261228170000_customers_corner_commission", "20261228190000_buy_listed_designs"]) db.migrate(`${file}.sql`);
   await sql(`create view public.customer_summaries as select c.*, 0 as order_count, 0 as total_spent from public.customers c;
     grant select on public.customer_summaries to service_role;
     create function public.anonymise_customer(p_customer_id uuid, p_admin text) returns void language sql security definer as

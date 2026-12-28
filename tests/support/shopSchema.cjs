@@ -58,4 +58,8 @@ const STORAGE_SCHEMA = `
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz default now());`;
 
-module.exports = { SHOP_SCHEMA, STORAGE_SCHEMA };
+const ARTWORK_RULE = `
+    alter table public.order_items add constraint order_items_ai_artwork_check
+      check (illustration_mode = 'designer' or front_artwork_url is not null or back_artwork_url is not null);`;
+
+module.exports = { ARTWORK_RULE, SHOP_SCHEMA, STORAGE_SCHEMA };
