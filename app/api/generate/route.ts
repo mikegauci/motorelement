@@ -205,6 +205,33 @@ Keep the existing composition, style, and circular crop intact.
 Only apply the requested changes.`
 }
 
+function buildCarTweakPrompt(tweakNotes: string, hasOriginalPhoto: boolean) {
+  const photoRules = hasOriginalPhoto
+    ? `
+IMAGE 2 — REFERENCE ONLY:
+- Image 2 is the photo of the real car that Image 1 was drawn from
+- Use it only to check details of the car that the requested changes mention
+- Never edit or output Image 2, and never copy its background, lighting or photographic look
+- If the requested changes differ from Image 2, follow the requested changes
+`
+    : ''
+  return `Edit Image 1, a cartoon vector illustration of a car.
+
+REQUESTED CHANGES:
+${tweakNotes}
+
+Apply every requested change to the illustration in Image 1, and change nothing else.
+${photoRules}
+KEEP FROM IMAGE 1:
+- The same illustration style: bold black outlines and flat colour tones
+- The same angle, size, position and proportions of the car
+- Every detail the requested changes do not mention
+- The plain white background and the flat black shadow beneath the car
+
+The output must be the edited illustration.
+No photorealism, no scenery, no road`
+}
+
 function resolvePersistKind({
   mode,
   endpointId,
@@ -479,11 +506,12 @@ async function handleGenerate(request: Request) {
       const limited = await enforceGenerationQuota(request, 'edit')
       if (limited) return limited
       const tweakImageUrlForFal = await tweakImage.upload()
-      const prompt = typeof customerNotes === 'string' ? customerNotes.trim() : ''
+      const tweakNotes = typeof customerNotes === 'string' ? customerNotes.trim() : ''
       const originalPhotoUrl = originalCheck?.ok
         ? await uploadImageBuffer(originalCheck.buffer, originalCheck.mime)
         : null
-      const imageUrls = originalPhotoUrl ? [originalPhotoUrl, tweakImageUrlForFal] : [tweakImageUrlForFal]
+      const imageUrls = originalPhotoUrl ? [tweakImageUrlForFal, originalPhotoUrl] : [tweakImageUrlForFal]
+      const prompt = buildCarTweakPrompt(tweakNotes, Boolean(originalPhotoUrl))
       const queued = await fal.queue.submit(FAL_MODEL, {
         input: {
           prompt,
