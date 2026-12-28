@@ -11,6 +11,7 @@ import {
 import { DesignerArt, InstantArt } from './IllustrationModeArt'
 import CustomersCornerOptIn from './CustomersCornerOptIn'
 import { useListingOffer } from '@/hooks/useListingOffer'
+import { LISTING_ON_PRODUCT_PAGES } from '@/lib/customersCorner/fees'
 import { CUSTOMERS_CORNER_ENABLED } from '@/lib/shop/customersCorner'
 
 interface IllustrationChoiceProps {
@@ -115,7 +116,7 @@ export default function IllustrationChoice({
   onCustomersCornerOptInChange,
 }: IllustrationChoiceProps) {
   const optInOffered = CUSTOMERS_CORNER_ENABLED && illustrationMode !== null && !studio
-  const listingOffer = useListingOffer(optInOffered)
+  const listingOffer = useListingOffer(LISTING_ON_PRODUCT_PAGES && optInOffered)
   const showModeChoice = !vehicleLocked && illustrationMode === null
   const showAiActions = !vehicleLocked && illustrationMode === 'ai'
   const showDesignerLocked = vehicleLocked && illustrationMode === 'designer'

@@ -4,6 +4,8 @@ import type { z } from "zod";
 import type { listingDetailsSchema } from "./details";
 import { LISTING_TYPE_LABELS, LISTING_TYPES, type ListingType } from "./path";
 
+export const LISTING_ON_PRODUCT_PAGES = false;
+
 export const LISTING_FEES: Record<ListingType, number> = { apparel: 500, poster: 250, canvas: 250 };
 export const MAX_LISTING_FEE = 800;
 export const OWNER_SHARE_PERCENT = 10;

@@ -76,6 +76,7 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## Launch
 
+- Set `LISTING_ON_PRODUCT_PAGES` in `lib/customersCorner/fees.ts` to `true`. It is off while the owner adds the first listings.
 - Turn the shop on once all four PRs are live.
 - Privacy policy and terms changes need the owner's approval first.
 - Each PR needs its SQL shown and approved before it is applied to the live project.

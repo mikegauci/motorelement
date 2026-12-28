@@ -35,7 +35,7 @@ import { useCarTags } from "@/hooks/useCarTags";
 import { useListingOffer } from "@/hooks/useListingOffer";
 import { isCornerBrand } from "@/lib/customersCorner/brands";
 import type { ListingProblems } from "@/lib/customersCorner/details";
-import { listingFeeCents, sortedTypes } from "@/lib/customersCorner/fees";
+import { LISTING_ON_PRODUCT_PAGES, listingFeeCents, sortedTypes } from "@/lib/customersCorner/fees";
 import { ShareArtwork } from "./share/ShareArtwork";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
 import {
@@ -165,7 +165,7 @@ export default function ProductPage({
   const [downloadExportError, setDownloadExportError] = useState<string | null>(null);
   const [listing, setListing] = useState<ListingDraft>(EMPTY_LISTING);
   const [listingErrors, setListingErrors] = useState<ListingProblems | null>(null);
-  const listingOffer = useListingOffer(!isStudio);
+  const listingOffer = useListingOffer(LISTING_ON_PRODUCT_PAGES && !isStudio);
   const carMake = useCarTags(listingOffer ? carGenerationId : null)?.make;
   const suggestedBrand = useRef("");
   const ctaRef = useRef<HTMLDivElement>(null);
