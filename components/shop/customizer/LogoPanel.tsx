@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState } from 'react'
-import type { PrintZoneCorner, PrintZoneCornerImage } from './types'
+import type { PrintZoneCornerImage } from './types'
 import {
   BADGE_CORNER_OPTIONS,
   CORNER_OPTIONS,
@@ -15,11 +15,10 @@ import {
 } from './constants'
 import styles from './styles'
 import SliderRow from './parts/SliderRow'
-import CornerIcon from './parts/CornerIcon'
+import CornerPicker from './parts/CornerPicker'
 
 interface LogoPanelProps {
   image: PrintZoneCornerImage
-  takenCorner: PrintZoneCorner | null
   suggestedIds: string[]
   garmentColorTitle: string | null
   garmentColorHex: string | null
@@ -32,7 +31,6 @@ interface LogoPanelProps {
 
 export default function LogoPanel({
   image,
-  takenCorner,
   suggestedIds,
   garmentColorTitle,
   garmentColorHex,
@@ -103,10 +101,6 @@ export default function LogoPanel({
     )
   }
 
-  const corners = (cornerBadge(image.presetId) ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS).filter(
-    (corner) => corner.value !== takenCorner,
-  )
-
   return (
     <div className="flex flex-col gap-4">
       <div className={styles.printZoneImagePreviewRow}>
@@ -125,23 +119,13 @@ export default function LogoPanel({
           </button>
         </div>
       </div>
-      {corners.length > 1 && (
-        <div className={`${styles.printZoneCornerGrid} !grid-cols-2`} role="group" aria-label="Logo position">
-          {corners.map((corner) => (
-            <button
-              key={corner.value}
-              type="button"
-              aria-pressed={image.corner === corner.value}
-              className={`${styles.printZoneCornerBtn} gap-2 text-xs font-sub font-bold !text-white ${image.corner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-              onClick={() => onUpdate({ corner: corner.value })}
-              disabled={disabled}
-            >
-              <CornerIcon corner={corner.value} />
-              {corner.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <CornerPicker
+        label="Logo position"
+        corner={image.corner}
+        options={cornerBadge(image.presetId) ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS}
+        disabled={disabled}
+        onPick={(corner) => onUpdate({ corner })}
+      />
       <SliderRow
         label="Size"
         displayValue={`${Math.round(image.sizePct * 100)}%`}

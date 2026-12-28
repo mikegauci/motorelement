@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef } from 'react'
-import type { MockupPlacement, PrintZoneCornerImage, TextLayer } from '@/components/shop/customizer/types'
+import type { MockupPlacement, PrintZoneCorner, PrintZoneCornerImage, TextLayer } from '@/components/shop/customizer/types'
 import {
   allowedImageCorner,
   clampAdjust,
@@ -14,11 +14,14 @@ import {
   BACKGROUND_TARGET_ID,
   CAR_TARGET_ID,
   LOGO_TARGET_ID,
+  SMALL_CAR_TARGET_ID,
   cornerAfterDrag,
   layerIdFromTargetId,
   offsetWithin,
   scaleWithin,
   textTargetId,
+  type CornerControls,
+  type GestureDelta,
   type GestureSession,
   type GestureShape,
   type GestureTarget,
@@ -26,6 +29,11 @@ import {
 } from '@/components/shop/customizer/gestures'
 import { SMALL_TEXT_SIZE_PCT, hasLogo, type DesignSides } from '@/components/shop/customizer/sideContent'
 import { useCustomizer, type ArtworkSide } from '@/components/shop/customizer/CustomizerContext'
+import {
+  CHEST_SIZE_RANGE,
+  DEFAULT_CHEST_CORNER,
+  type ChestShapes,
+} from '@/components/shop/customizer/chestLayer'
 import type { CompositeGestureGeometry } from '@/hooks/useCompositeCanvas'
 
 const CAR_SCALE_RANGE = { min: 0.7, max: 1.3 }
@@ -33,7 +41,16 @@ const BG_SCALE_RANGE = { min: 0.8, max: 1.2 }
 const FONT_SIZE_RANGE = { min: 0.03, max: 0.25 }
 const LOGO_SIZE_RANGE = { min: 0.05, max: 0.35 }
 
+interface SmallCarGestures {
+  getShapes: () => ChestShapes | null
+  corner: PrintZoneCorner
+  setCorner: (corner: PrintZoneCorner) => void
+  sizePct: number
+  setSizePct: (sizePct: number) => void
+}
+
 interface MockupGestureDeps {
+  smallCar: SmallCarGestures | null
   enabled: boolean
   getGeometry: () => CompositeGestureGeometry | null
   artworkSide: ArtworkSide
@@ -76,6 +93,14 @@ function findTextLayer(deps: MockupGestureDeps, id: string) {
   return layerId ? deps.sides[deps.viewSide].texts.find((l) => l.id === layerId) ?? null : null
 }
 
+function showsSmallCar(deps: MockupGestureDeps, side: ArtworkSide) {
+  return !!deps.smallCar && side !== deps.artworkSide
+}
+
+function itemShapes(deps: MockupGestureDeps, side: ArtworkSide) {
+  return showsSmallCar(deps, side) ? deps.smallCar!.getShapes() : deps.getGeometry()?.sides[side] ?? null
+}
+
 function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget[] {
   const targets: GestureTarget[] = []
   if (side === deps.artworkSide) {
@@ -99,6 +124,17 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
       canScale: false,
     })
   }
+  if (showsSmallCar(deps, side)) {
+    targets.push({
+      id: SMALL_CAR_TARGET_ID,
+      kind: 'car',
+      label: 'Car',
+      ariaLabel: 'Small car',
+      canDrag: true,
+      canScale: true,
+      inCorner: true,
+    })
+  }
   const layers = editableTextLayers(deps.sides[side].texts)
   layers.forEach((layer, index) => {
     const label = layers.length > 1 ? truncateLabel(layer.text) : 'Text'
@@ -107,8 +143,9 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
       kind: 'text',
       label,
       ariaLabel: layers.length > 1 ? `Text ${index + 1}: ${layer.text.trim()}` : `Text: ${layer.text.trim()}`,
-      canDrag: !layer.printZoneCorner,
+      canDrag: true,
       canScale: true,
+      inCorner: !!layer.printZoneCorner,
     })
   })
   const { logo } = deps.sides[side]
@@ -121,15 +158,16 @@ function buildTargets(deps: MockupGestureDeps, side: ArtworkSide): GestureTarget
       ariaLabel: isBadge ? 'Corner badge' : 'Corner logo',
       canDrag: true,
       canScale: true,
+      inCorner: true,
     })
   }
   return targets
 }
 
 function buildShapes(deps: MockupGestureDeps, side: ArtworkSide): GestureShape[] {
-  const geometry = deps.getGeometry()
-  if (!geometry) return []
-  const { logo, texts: textShapes } = geometry.sides[side]
+  const items = itemShapes(deps, side)
+  if (!items) return []
+  const { logo, texts: textShapes } = items
   const ids = new Set(buildTargets(deps, side).map((t) => t.id))
   const shapes: GestureShape[] = []
   if (ids.has(LOGO_TARGET_ID) && logo) {
@@ -144,16 +182,69 @@ function buildShapes(deps: MockupGestureDeps, side: ArtworkSide): GestureShape[]
     const id = textTargetId(text.id)
     if (ids.has(id)) shapes.push({ id, rect: text.rect, frame: 'overlay' })
   }
-  if (ids.has(CAR_TARGET_ID) && geometry.car) {
+  if (showsSmallCar(deps, side)) {
+    const car = deps.smallCar!.getShapes()?.car
+    if (car) shapes.push({ id: SMALL_CAR_TARGET_ID, rect: car, frame: 'overlay' })
+  }
+  const geometry = side === deps.artworkSide ? deps.getGeometry() : null
+  if (ids.has(CAR_TARGET_ID) && geometry?.car) {
     shapes.push({ id: CAR_TARGET_ID, rect: geometry.car, frame: 'overlay' })
   }
-  if (ids.has(BACKGROUND_TARGET_ID) && geometry.background) {
+  if (ids.has(BACKGROUND_TARGET_ID) && geometry?.background) {
     shapes.push({ id: BACKGROUND_TARGET_ID, rect: geometry.background, frame: 'overlay' })
   }
   if (ids.has(ARTWORK_TARGET_ID)) {
     shapes.push({ id: ARTWORK_TARGET_ID, rect: { x: 0, y: 0, w: 1, h: 1 }, frame: 'overlay' })
   }
   return shapes
+}
+
+function cornerOf(deps: MockupGestureDeps, id: string): PrintZoneCorner | null {
+  if (id === SMALL_CAR_TARGET_ID) return deps.smallCar?.corner ?? null
+  if (id === LOGO_TARGET_ID) return viewedLogo(deps).corner
+  return findTextLayer(deps, id)?.printZoneCorner ?? null
+}
+
+function moveToCorner(deps: MockupGestureDeps, id: string, corner: PrintZoneCorner) {
+  if (id === SMALL_CAR_TARGET_ID) deps.smallCar?.setCorner(corner)
+  else if (id === LOGO_TARGET_ID) deps.updateLogo({ corner })
+  else {
+    const layer = findTextLayer(deps, id)
+    if (layer) deps.updateTextLayer(layer.id, { printZoneCorner: corner })
+  }
+}
+
+function cornerDrag(deps: () => MockupGestureDeps, id: string, start: PrintZoneCorner, presetId: string | null) {
+  return (delta: GestureDelta) => {
+    const corner = allowedImageCorner(cornerAfterDrag(start, delta.zoneX, delta.zone), presetId)
+    if (corner !== cornerOf(deps(), id)) moveToCorner(deps(), id, corner)
+  }
+}
+
+function resizeTarget(deps: MockupGestureDeps, id: string, direction: 1 | -1) {
+  if (id === SMALL_CAR_TARGET_ID) deps.smallCar?.setSizePct(deps.smallCar.sizePct + direction * 0.03)
+  else if (id === LOGO_TARGET_ID) {
+    const { sizePct } = viewedLogo(deps)
+    deps.updateLogo({ sizePct: offsetWithin(sizePct, direction * 0.02, LOGO_SIZE_RANGE.min, LOGO_SIZE_RANGE.max) })
+  } else {
+    const layer = findTextLayer(deps, id)
+    if (!layer) return
+    deps.updateTextLayer(layer.id, {
+      fontSizePct: offsetWithin(layer.fontSizePct, direction * 0.005, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max),
+    })
+  }
+}
+
+function buildCornerControls(deps: () => MockupGestureDeps, id: string): CornerControls | null {
+  const corner = cornerOf(deps(), id)
+  if (!corner) return null
+  const isBadge = id === LOGO_TARGET_ID && !!cornerBadge(viewedLogo(deps()).presetId)
+  return {
+    corner,
+    options: isBadge ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS,
+    move: (next) => moveToCorner(deps(), id, next),
+    resize: (direction) => resizeTarget(deps(), id, direction),
+  }
 }
 
 function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession | null {
@@ -182,16 +273,19 @@ function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession
       scale: () => {},
     }
   }
-  if (id === LOGO_TARGET_ID) {
-    const { sizePct: startSize, corner: startCorner } = viewedLogo(start)
+  if (id === SMALL_CAR_TARGET_ID) {
+    if (!start.smallCar) return null
+    const { corner, sizePct } = start.smallCar
     return {
-      drag: (delta) => {
-        const corner = allowedImageCorner(
-          cornerAfterDrag(startCorner, delta.zoneX, delta.zone),
-          viewedLogo(start).presetId,
-        )
-        if (corner !== viewedLogo(deps()).corner) start.updateLogo({ corner })
-      },
+      drag: cornerDrag(deps, id, corner, null),
+      scale: (factor) =>
+        deps().smallCar?.setSizePct(scaleWithin(sizePct, factor, CHEST_SIZE_RANGE.min, CHEST_SIZE_RANGE.max)),
+    }
+  }
+  if (id === LOGO_TARGET_ID) {
+    const { sizePct: startSize, corner, presetId } = viewedLogo(start)
+    return {
+      drag: cornerDrag(deps, id, corner, presetId),
       scale: (factor) =>
         start.updateLogo({
           sizePct: scaleWithin(startSize, factor, LOGO_SIZE_RANGE.min, LOGO_SIZE_RANGE.max),
@@ -200,13 +294,12 @@ function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession
   }
   const layer = findTextLayer(start, id)
   if (!layer) return null
-  const rect = start.getGeometry()?.sides[start.viewSide].texts.find((t) => t.id === layer.id)?.rect
+  const rect = itemShapes(start, start.viewSide)?.texts.find((t) => t.id === layer.id)?.rect
   const travel = Math.max(0.05, 1 - (rect?.h ?? 0))
   return {
-    drag: (delta) => {
-      if (layer.printZoneCorner) return
-      start.updateTextLayer(layer.id, { yPct: offsetWithin(layer.yPct, delta.art / travel, 0, 1) })
-    },
+    drag: layer.printZoneCorner
+      ? cornerDrag(deps, id, layer.printZoneCorner, null)
+      : (delta) => start.updateTextLayer(layer.id, { yPct: offsetWithin(layer.yPct, delta.art / travel, 0, 1) }),
     scale: (factor) =>
       start.updateTextLayer(layer.id, {
         fontSizePct: scaleWithin(layer.fontSizePct, factor, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max),
@@ -227,6 +320,11 @@ function resetTarget(deps: MockupGestureDeps, id: string) {
   }
   if (id === ARTWORK_TARGET_ID) {
     deps.setMockupPlacement({ ...deps.mockupPlacement, yPct: deps.defaultArtworkYPct })
+    return
+  }
+  if (id === SMALL_CAR_TARGET_ID) {
+    deps.smallCar?.setCorner(DEFAULT_CHEST_CORNER)
+    deps.smallCar?.setSizePct(CHEST_SIZE_RANGE.initial)
     return
   }
   if (id === LOGO_TARGET_ID) {
@@ -250,11 +348,10 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
   depsRef.current = deps
 
   const targetsKey = (['front', 'back'] as const)
-    .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.canDrag}`))
+    .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.inCorner}:${side === deps.viewSide ? cornerOf(deps, t.id) : ''}`))
     .join('|')
 
-  const { corner: logoCorner, presetId: logoPresetId } = viewedLogo(deps)
-  const logoIsBadge = !!cornerBadge(logoPresetId)
+  const logoIsBadge = !!cornerBadge(viewedLogo(deps).presetId)
 
   const controller = useMemo<MockupGestureController>(() => {
     return {
@@ -267,17 +364,9 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
         const layerId = layerIdFromTargetId(id)
         if (layerId) depsRef.current.setSelectedTextLayerId(layerId)
       },
-      logoCorner,
-      logoCorners: logoIsBadge ? BADGE_CORNER_OPTIONS : CORNER_OPTIONS,
-      moveLogo: (corner) => depsRef.current.updateLogo({ corner }),
-      resizeLogo: (step) => {
-        const current = viewedLogo(depsRef.current).sizePct
-        depsRef.current.updateLogo({
-          sizePct: offsetWithin(current, step, LOGO_SIZE_RANGE.min, LOGO_SIZE_RANGE.max),
-        })
-      },
+      cornerControls: (id) => buildCornerControls(() => depsRef.current, id),
     }
-  }, [targetsKey, logoCorner, logoIsBadge, setGestureTargetId])
+  }, [targetsKey, logoIsBadge, setGestureTargetId])
 
   useEffect(() => {
     setMockupGestures(deps.enabled ? controller : null)

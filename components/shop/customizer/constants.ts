@@ -342,8 +342,8 @@ const WALL_ART_PROFILE: ProductProfile = {
 const PRODUCT_PROFILES: Record<string, ProductProfile> = {
   't-shirt': {
     mockupZone: {
-      front: { xPct: 0.35, yPct: 0.29, widthPct: 0.30 },
-      back:  { xPct: 0.35, yPct: 0.25, widthPct: 0.30 },
+      front: { xPct: 0.34, yPct: 0.285, widthPct: 0.32 },
+      back:  { xPct: 0.34, yPct: 0.245, widthPct: 0.32 },
     },
     printArea: {
       front: { width: 3951, height: 4919 },
@@ -354,7 +354,7 @@ const PRODUCT_PROFILES: Record<string, ProductProfile> = {
   hoodie: {
     mockupZone: {
       front: { xPct: 0.37, yPct: 0.33, widthPct: 0.24 },
-      back:  { xPct: 0.35, yPct: 0.30, widthPct: 0.323 },
+      back:  { xPct: 0.3415, yPct: 0.295, widthPct: 0.34 },
     },
     printArea: {
       front: { width: 2609, height: 2872 },
@@ -452,4 +452,20 @@ export function getMockupPrintZone(
     widthPct: z.widthPct,
     heightPct: z.widthPct / printAspect,
   }
+}
+
+export function getCornerPrintZone(
+  productType?: string,
+  side: 'front' | 'back' = 'front',
+  sizeTitle?: string | null,
+) {
+  return productType === 'hoodie' && side === 'front'
+    ? getChestPrintZone(productType)
+    : getMockupPrintZone(productType, side, sizeTitle)
+}
+
+export function cornerEdgeInset(productType?: string) {
+  return isWallArt(productType) || productType === 'mug'
+    ? { left: 0.07, right: 0.05, y: 0.02 }
+    : { left: 0.012, right: 0.012, y: 0.012 }
 }

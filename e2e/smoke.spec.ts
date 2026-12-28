@@ -1,4 +1,5 @@
 import { expect, test, type Frame, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { SMOKE } from "./smokeConfig";
 import {
   assertRemoteWebhooksAreSafe,
@@ -425,6 +426,148 @@ test("designer orders take a second car without creating an illustration", async
   expect(designer.designerLayout.secondCar.photoUrl).toContain("path=reference");
   expect(designer.designerLayout.front.previewUrl).toContain("path=thumbnail");
   expect(designer.designerLayout.back.previewUrl).toContain("path=thumbnail");
+});
+
+async function printedCorners(file: Buffer, visibleRatio: number) {
+  const { data, info } = await sharp(file).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  const visibleHeight = Math.min(info.height, info.width / visibleRatio);
+  const top = (info.height - visibleHeight) / 2;
+  const inked = (x: number, y: number) => data[y * info.width + x] > 40;
+  const columns: number[] = [];
+  let firstRow = info.height;
+  for (let x = 0; x < info.width; x += 2) {
+    for (let y = 0; y < info.height; y += 2) {
+      if (!inked(x, y)) continue;
+      if (columns.at(-1) !== x) columns.push(x);
+      firstRow = Math.min(firstRow, y);
+    }
+  }
+  const gaps = columns.slice(1).map((x, i) => ({ at: columns[i], size: x - columns[i] }));
+  return {
+    left: columns[0] / info.width,
+    right: 1 - columns.at(-1)! / info.width,
+    top: (firstRow - top) / visibleHeight,
+    middleGap: Math.max(0, ...gaps.filter(({ at }) => at > info.width * 0.1).map(({ size }) => size)) / info.width,
+  };
+}
+
+async function savedPrints(page: Page) {
+  const files: Record<string, Buffer> = {};
+  await page.route("**/storage/v1/object/upload/sign/**", async (route) => {
+    const body = route.request().postDataBuffer();
+    const kind = /(print|text)\.png/.exec(route.request().url())?.[1];
+    const start = body?.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ?? -1;
+    if (kind && start >= 0) files[kind] = body!.subarray(start);
+    await route.fulfill({ json: { Key: "fixture" } });
+  });
+  return files;
+}
+
+for (const { slug, ratio, twoCars } of [
+  { slug: SMOKE.productSlug, ratio: 3951 / 4919, twoCars: true },
+  { slug: SMOKE.hoodieSlug, ratio: 1.5, twoCars: true },
+  { slug: SMOKE.hoodieSlug, ratio: 1.5, twoCars: false },
+]) {
+  test(`corner items print in the corners of ${slug} with ${twoCars ? "two cars" : "one car"}`, async ({ page }) => {
+    await mockWrites(page);
+    const files = await savedPrints(page);
+    await reachCheckout(page, { slug, twoCars, stopBeforeCart: true });
+    if (!twoCars) await page.getByRole("button", { name: "Car on back" }).click();
+    await page.getByRole("button", { name: "Edit front" }).click();
+    if (!twoCars) {
+      await page.getByRole("button", { name: /^Logo or badge/ }).click();
+      await page.getByRole("region", { name: "Design each side" }).getByRole("button", { name: /Toyota/ }).first().click();
+    }
+    await page.getByRole("button", { name: /^Text/ }).click();
+    await page.getByPlaceholder(/text/i).first().fill("A VERY LONG LINE OF CORNER TEXT");
+    if (!twoCars) await page.getByRole("group", { name: "Text position" }).getByRole("button", { name: "Top left" }).click();
+    await page.getByRole("slider", { name: /Font size/ }).fill("20");
+    await page.waitForTimeout(1500);
+    await shot(page, `corners-${slug}-${twoCars ? "two" : "one"}`);
+    const cart = page.getByRole("button", { name: /^Add to cart · / }).first();
+    await expect(cart).toBeEnabled({ timeout: 30_000 });
+    await cart.click();
+    await expect.poll(() => !!files.text, { timeout: 60_000 }).toBe(true);
+    const corners = await printedCorners(files.text, ratio);
+    for (const edge of [corners.left, corners.right, corners.top]) {
+      expect(edge).toBeGreaterThanOrEqual(0);
+      expect(edge).toBeLessThan(0.025);
+    }
+    expect(corners.middleGap).toBeGreaterThan(0.01);
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+
+  test("the small car, logo and text on the front can be resized and dragged", async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem("me_gesture_guide_seen", "1"));
+    await mockWrites(page);
+    await reachCheckout(page, { twoCars: true, stopBeforeCart: true });
+    const reject = page.getByRole("button", { name: "Reject" });
+    if (await reject.isVisible().catch(() => false)) await reject.click();
+    await addLogoAndText(page, "front");
+    await page.getByRole("button", { name: /^Logo or badge/ }).click();
+    await expect(page.getByRole("group", { name: "Logo position" }).getByRole("button")).toHaveCount(2);
+    await shot(page, "phone-logo-panel");
+    await page.getByRole("button", { name: /preview/i }).last().click();
+    const preview = page.getByLabel("Mockup preview", { exact: true });
+    await expect(preview).toBeVisible();
+    await page.waitForTimeout(800);
+    const chips = page.getByRole("group", { name: "Choose what to move or resize" }).last();
+    const corner = (item: string) =>
+      page.getByRole("group", { name: `${item} position`, exact: true }).last().locator('[aria-pressed="true"]');
+
+    const drag = async (dx: number, dy: number) => {
+      await preview.evaluate(
+        async (element, [moveX, moveY]) => {
+          const box = element.getBoundingClientRect();
+          const at = (type: string, x: number, y: number) =>
+            element.dispatchEvent(
+              new PointerEvent(type, { pointerId: 7, pointerType: "touch", bubbles: true, cancelable: true, clientX: x, clientY: y })
+            );
+          const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
+          const x = box.left + box.width / 2;
+          const y = box.top + box.height / 2;
+          at("pointerdown", x, y);
+          at("pointermove", x + 12 * Math.sign(moveX), y + 12 * Math.sign(moveY));
+          for (let step = 1; step <= 6; step += 1) {
+            at("pointermove", x + (box.width * moveX * step) / 6, y + (box.height * moveY * step) / 6);
+            await frame();
+          }
+          await frame();
+          at("pointerup", x + box.width * moveX, y + box.height * moveY);
+        },
+        [dx, dy]
+      );
+      await page.waitForTimeout(400);
+    };
+
+    await shot(page, "phone-front-start");
+    await chips.getByRole("button", { name: "Small car" }).click();
+    await expect(corner("Small car")).toHaveAccessibleName("Top right");
+    await page.getByRole("group", { name: "Small car size" }).last().getByRole("button", { name: "Larger" }).click();
+    await drag(0, 0.5);
+    await expect(corner("Small car")).toHaveAccessibleName("Bottom right");
+    await shot(page, "phone-front-car-moved");
+
+    await chips.getByRole("button", { name: /^Text/ }).click();
+    await expect(corner("Text: FRONT")).toHaveAccessibleName("Top left");
+    await drag(0, 0.5);
+    await expect(corner("Text: FRONT")).toHaveAccessibleName("Bottom left");
+    await shot(page, "phone-front-text-moved");
+
+    await chips.getByRole("button", { name: "Corner badge" }).click();
+    await drag(0.5, 0);
+    await expect(corner("Corner badge")).toHaveAccessibleName("Top right");
+    await chips.getByRole("button", { name: /^Text/ }).click();
+    await drag(0.5, 0);
+    await expect(corner("Text: FRONT")).toHaveAccessibleName("Bottom right");
+    await page.getByRole("group", { name: "Text: FRONT size" }).last().getByRole("button", { name: "Larger" }).click();
+    await chips.getByRole("button", { name: "Small car" }).click();
+    await expect(corner("Small car")).toHaveAccessibleName("Bottom left");
+    await shot(page, "phone-front-swapped");
+  });
 });
 
 test("switching to a designer keeps both sides", async ({ page }) => {

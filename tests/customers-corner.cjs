@@ -370,7 +370,7 @@ test("pictures follow the switch, and never give away the artwork file", async (
 test("a preview puts the artwork where the original order printed it", async () => {
   const { slug } = await listed();
   signIn();
-  const zone = { x: 0.35, y: 0.29, w: 0.3, h: 0.3 * (4919 / 3951) };
+  const zone = { x: 0.34, y: 0.285, w: 0.32, h: 0.32 * (4919 / 3951) };
   const box = await painted(await preview(slug, "t-shirt_navy_front.jpg"), isRed);
   near(box.left, zone.x + 0.2 * zone.w);
   near(box.right, zone.x + 0.8 * zone.w);
@@ -547,7 +547,7 @@ test("only live designs can be bought, on the listed products, while the buyer c
 test("a buyer's print file puts the artwork where the preview showed it", async () => {
   const { slug } = await listed({ back: await printFile(GREEN), customization: { oppositeSide: "front" } });
   await switchShop(true);
-  const zones = { front: { x: 0.37, y: 0.33, w: 0.24, scale: 0.63, ratio: 2609 / 2872 }, back: { x: 0.35, y: 0.3, w: 0.323, scale: 1, ratio: 4200 / 4800 } };
+  const zones = { front: { x: 0.37, y: 0.33, w: 0.24, scale: 0.63, ratio: 2609 / 2872 }, back: { x: 0.3415, y: 0.295, w: 0.34, scale: 1, ratio: 4200 / 4800 } };
   const [hoodie] = await prepareListedPrints((await bought(slug, "hoodie")).items);
   for (const [side, color, matches] of [["front", "red", isRed], ["back", "green", isGreen]]) {
     const print = await printed(side === "front" ? hoodie.frontArtworkUrl : hoodie.backArtworkUrl);

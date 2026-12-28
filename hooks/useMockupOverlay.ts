@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { useCustomizer } from '@/components/shop/customizer/CustomizerContext'
-import { getChestPrintZone, getMockupPrintZone } from '@/components/shop/customizer/constants'
+import { getChestPrintZone, getCornerPrintZone, getMockupPrintZone } from '@/components/shop/customizer/constants'
 import { isFrontOnlyProduct } from '@/lib/shop/wallArt'
 import type { LiveCompositeLayers } from '@/components/shop/customizer/liveComposite'
 
@@ -28,6 +28,7 @@ export function useMockupOverlay() {
   let overlayLayerKey: keyof LiveCompositeLayers | null = null
   if (showsChest) {
     overlayUrl = chestDataUrl
+    overlayLayerKey = 'chest'
   } else if (mockupViewSide === artworkSide) {
     overlayUrl = compositeDataUrl ?? artworkUrl
     overlayLayerKey = 'composite'
@@ -52,5 +53,10 @@ export function useMockupOverlay() {
     [showsChest, productType, mockupViewSide, selectedSizeTitle],
   )
 
-  return { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz }
+  const cornersPz = useMemo(
+    () => (showsChest ? pz : getCornerPrintZone(productType, mockupViewSide, selectedSizeTitle)),
+    [showsChest, pz, productType, mockupViewSide, selectedSizeTitle],
+  )
+
+  return { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz, cornersPz }
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { HelpCircle, Minus, Plus, RotateCcw } from 'lucide-react'
-import type { GestureTarget, MockupGestureController } from './gestures'
+import type { CornerControls, GestureTarget } from './gestures'
 import CornerIcon from './parts/CornerIcon'
 import type { GestureOutline } from '@/hooks/useMockupGestures'
 
@@ -11,12 +11,12 @@ interface MockupGestureBarProps {
   onSelect: (id: string | null) => void
   onReset: (id: string) => void
   onHelp: () => void
-  logoControls: Pick<MockupGestureController, 'logoCorner' | 'logoCorners' | 'moveLogo' | 'resizeLogo'>
+  cornerControls: CornerControls | null
   tone?: 'page' | 'overlay'
 }
 
 function gestureHint(target: GestureTarget) {
-  if (target.kind === 'logo') return 'Drag it to another corner. Pinch to resize.'
+  if (target.inCorner) return 'Drag it to another corner. Pinch to resize.'
   if (target.canDrag && target.canScale) return 'Drag up or down to move. Pinch to resize.'
   if (target.canDrag) return 'Drag up or down to move.'
   if (target.canScale) return 'Pinch to resize.'
@@ -29,7 +29,7 @@ export default function MockupGestureBar({
   onSelect,
   onReset,
   onHelp,
-  logoControls,
+  cornerControls,
   tone = 'page',
 }: MockupGestureBarProps) {
   if (targets.length === 0) return null
@@ -61,18 +61,18 @@ export default function MockupGestureBar({
           )
         })}
       </div>
-      {selectedTarget?.kind === 'logo' && (
+      {selectedTarget && cornerControls && (
         <div className="flex gap-1.5">
           <div role="group" aria-label={`${selectedTarget.ariaLabel} position`} className="flex flex-1 gap-1.5">
-            {logoControls.logoCorners.map((corner) => {
-              const active = logoControls.logoCorner === corner.value
+            {cornerControls.options.map((corner) => {
+              const active = cornerControls.corner === corner.value
               return (
                 <button
                   key={corner.value}
                   type="button"
                   aria-pressed={active}
                   aria-label={corner.label}
-                  onClick={() => logoControls.moveLogo(corner.value)}
+                  onClick={() => cornerControls.move(corner.value)}
                   className={`flex h-9 flex-1 items-center justify-center border transition-colors ${
                     active ? 'border-ignition bg-ignition/20 text-white' : chipIdle
                   }`}
@@ -86,7 +86,7 @@ export default function MockupGestureBar({
             <button
               type="button"
               aria-label="Smaller"
-              onClick={() => logoControls.resizeLogo(-0.02)}
+              onClick={() => cornerControls.resize(-1)}
               className={`flex h-9 w-11 items-center justify-center border transition-colors ${chipIdle}`}
             >
               <Minus size={14} aria-hidden />
@@ -94,7 +94,7 @@ export default function MockupGestureBar({
             <button
               type="button"
               aria-label="Larger"
-              onClick={() => logoControls.resizeLogo(0.02)}
+              onClick={() => cornerControls.resize(1)}
               className={`flex h-9 w-11 items-center justify-center border transition-colors ${chipIdle}`}
             >
               <Plus size={14} aria-hidden />
@@ -137,7 +137,7 @@ export function GestureOutlineBox({ outline }: { outline: GestureOutline | null 
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute border-2 border-ignition shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
+      className="pointer-events-none absolute outline outline-2 outline-offset-[3px] outline-ignition"
       style={{
         left: `${outline.left}%`,
         top: `${outline.top}%`,
