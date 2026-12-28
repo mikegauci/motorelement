@@ -8,9 +8,15 @@ Set OPENAI_API_KEY only on the server to enable paid research. BLOG_MODEL defaul
 
 1. Choose New post and pick a topic or write your own. Generate a draft or fill in the fields. Save it before leaving the editor. The first save fixes the slug.
 2. Check names, model years, regional differences and quotes against primary sources. Add an observation or comparison from the shop. Separate paragraphs and section headings with blank lines. Start each heading with ## and a space.
-3. Check the suggested cover and product. For a different car, open Motor Element Studio from the editor, use a cleared reference photo and upload the exported illustration under 4 MB. A wide image works best. Check alt text. The cover endpoint produces a branded 1200 × 630 WebP. The preview shows the source picture before branding. Avoid implying that an example build is an original movie or race car.
+3. Check the suggested cover and product. For a different car, open Motor Element Studio from the editor, use a cleared reference photo and upload the exported illustration under 4 MB. A wide image works best. Check alt text. The cover endpoint produces a 1200 × 630 WebP with no text or strip on it. Avoid implying that an example build is an original movie or race car.
 4. Preview, test the product link, then publish or schedule. Choose a time in the browser’s displayed time zone. The database stores an instant and public reads check it at request time. No cron, timezone setting or open browser is needed. The scheduled list sorts by release. Reschedule with Schedule or cancel with Move to drafts. Scheduling a live story hides it until release. Update live post preserves its publication date. Deletion is limited to drafts.
 5. Check the published URL, its cover and /sitemap.xml. Inspect the URL in Search Console. Review results monthly. A later change may take time to appear in search.
+
+## AI featured images
+
+The code is in `lib/blog/cover.ts`. BLOG_MODEL reads the article and plans the scene and alt text, then `gpt-image-2.6-sunburst` draws it at high quality. In the editor, Generate featured image makes one new image and the optional prompt is added to the article. Change this image edits the chosen image using the prompt. Each post keeps its latest 12 images, and nothing is kept until the post is saved.
+
+Images are realistic photos of the story. Real car models are allowed. People must be unidentifiable. Logos, readable text and Motor Element products are left out. These are instructions to the model, so check every image, including that the car matches the article. Readers see no AI label. OpenAI may ask for organization verification before the image model works.
 
 ## Editorial strategy
 
@@ -53,6 +59,8 @@ Run node --test tests/blog.cjs and npx tsc --noEmit. On staging, verify a signed
 ## Vercel weekly generation
 
 The production schedule calls /api/cron/blog-drafts at 08:00 UTC on Monday. Tuesday at the same time it checks for missing slots, including deleted drafts. The job uses CRON_SECRET and requires OPENAI_API_KEY in Production. Redeploy after adding or changing the key. Pause the blog-drafts schedule in Vercel to stop automated spending. Check run history for missing credentials or failed slots. The project sends up to 40 recent slugs for topic avoidance. Each missing slot can incur web search and model charges.
+
+Once the drafts are saved, the same job adds two AI images to each one and picks the first as the cover. Choose between them in the editor. If images fail, the draft keeps its shop photo and Tuesday's run tries again. A run with missing images shows as failed in the run history.
 
 This job creates drafts only. Each slot is unique for its Malta calendar week and existing posts are never overwritten. Review the suggested references, photo and product before manually publishing or scheduling. A 15-minute lock suppresses duplicate paid requests during retries. If both runs fail, the Vercel schedule can be run manually after correcting the cause.
 

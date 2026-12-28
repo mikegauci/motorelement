@@ -11,7 +11,8 @@ import {
   studioFile,
 } from "@/lib/blog/model";
 import { research } from "@/lib/blog/generate";
-export const maxDuration = 150;
+import { CoverError, createCovers } from "@/lib/blog/cover";
+export const maxDuration = 300;
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
 const key = z.object({ slug: slugSchema, version: z.string().nullable() });
@@ -19,6 +20,17 @@ const input = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("generate"),
     topic: z.string().trim().min(3).max(500),
+  }),
+  z.object({
+    action: z.literal("image"),
+    title: z.string().trim().min(3).max(110),
+    description: z.string().max(260),
+    category: article.shape.category,
+    body: z.string().max(30000),
+    note: z.string().trim().max(500),
+    current: z
+      .object({ file: studioFile, alt: z.string().max(200) })
+      .nullable(),
   }),
   key.extend({ action: z.literal("delete") }),
   key.extend({
@@ -110,6 +122,47 @@ export async function POST(request: Request) {
       );
     }
   }
+  if (task.action === "image") {
+    if (!process.env.OPENAI_API_KEY)
+      return error("Set OPENAI_API_KEY on the server to create images.", 503);
+    if (task.current && !task.note)
+      return error("Describe what to change in the image.");
+    const limited = await enforceRateLimits([
+      { key: "blog-image:" + auth.user.id, limit: 30, windowSec: 3600 },
+    ]);
+    if (limited) return limited;
+    const file = task.current
+      ? await db.storage.from("blog-studio").download(task.current.file)
+      : null;
+    if (file && !file.data) return error("Image missing", 404);
+    try {
+      const [cover] = await createCovers({
+        story: task,
+        count: 1,
+        note: task.note,
+        current:
+          file?.data && task.current
+            ? {
+                image: Buffer.from(await file.data.arrayBuffer()),
+                alt: task.current.alt,
+              }
+            : undefined,
+        deadline: Date.now() + 280000,
+      });
+      await audit(auth.user.id, "blog.image");
+      return Response.json({ cover });
+    } catch (e) {
+      const reason =
+        e instanceof CoverError ? e.message : "Unexpected response";
+      console.error("[blog] image", reason);
+      return reason === "moderation_blocked"
+        ? error(
+            "OpenAI refused this image. Change the prompt and try again.",
+            422,
+          )
+        : error("The image could not be created. Please try again.", 502);
+    }
+  }
   const { slug, version } = task;
   const { data: existing, error: readError } = await db
     .from("blog_posts")
@@ -148,11 +201,13 @@ export async function POST(request: Request) {
   } catch {
     return error("Choose a future date and time.");
   }
-  if (task.content.studio) {
-    const { data } = await db.storage
-      .from("blog-studio")
-      .exists(task.content.studio);
-    if (!data) return error("Please upload the Studio export again.");
+  for (const [file, message] of [
+    [task.content.studio, "Please upload the Studio export again."],
+    [task.content.image, "Please generate the featured image again."],
+  ] as const) {
+    if (!file) continue;
+    const { data } = await db.storage.from("blog-studio").exists(file);
+    if (!data) return error(message);
   }
   const row = {
     slug,

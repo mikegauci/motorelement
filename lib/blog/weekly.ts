@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { article, slugSchema } from "./model";
+import {
+  addCovers,
+  article,
+  slugSchema,
+  type Article,
+  type CoverOption,
+} from "./model";
 
 // Anchor each batch to Monday in Malta, including around DST and year boundaries.
 export function weekOf(date = new Date()) {
@@ -144,4 +150,49 @@ export async function fillWeek(
     existing: 4 - tasks.length,
     failed,
   };
+}
+
+export const WEEKLY_COVERS = 2;
+
+export type CoverRow = {
+  slug: string;
+  weekly_slot: string | null;
+  publish_at: string | null;
+  updated_at: string;
+  content: Article;
+};
+
+export function needsCovers(row: CoverRow, date = new Date()) {
+  return Boolean(
+    row.weekly_slot?.startsWith(weekOf(date) + "/") &&
+    !row.publish_at &&
+    !row.content.studio &&
+    (row.content.options?.length ?? 0) < WEEKLY_COVERS,
+  );
+}
+
+export async function fillCovers(
+  rows: CoverRow[],
+  date: Date,
+  actions: {
+    claim: (slot: string) => Promise<boolean>;
+    create: (content: Article, count: number) => Promise<CoverOption[]>;
+    save: (row: CoverRow, content: Article) => Promise<void>;
+  },
+) {
+  const due = rows.filter((row) => needsCovers(row, date));
+  const outcomes = await Promise.allSettled(
+    due.map(async (row) => {
+      if (!(await actions.claim(row.weekly_slot!)))
+        throw new Error("Images are already in progress");
+      const existing = row.content.options?.length ?? 0;
+      const missing = WEEKLY_COVERS - existing;
+      const covers = await actions.create(row.content, missing);
+      await actions.save(row, addCovers(row.content, covers, existing === 0));
+      if (covers.length < missing) throw new Error("Some images are missing");
+    }),
+  );
+  return due
+    .filter((_, i) => outcomes[i].status === "rejected")
+    .map((row) => row.weekly_slot!);
 }

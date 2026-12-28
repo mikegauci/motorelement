@@ -20,7 +20,7 @@ export function Story({
   builds: GalleryBuild[];
 }) {
   const example =
-    !content.studio &&
+    (!content.studio || content.image) &&
     builds.find((b) => b.id === exampleByPhoto[content.photo]);
   const [name, picture] = products[content.product];
   return (
