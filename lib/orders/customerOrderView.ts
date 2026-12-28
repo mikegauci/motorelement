@@ -1,3 +1,4 @@
+import { splitListingFee } from '@/lib/customersCorner/fees'
 import { orderItemImage } from '@/lib/orders/itemImage'
 import { orderItemDownloadLinks, PAID_ORDER_STATUSES } from '@/lib/shop/downloadArtwork'
 import { getStorefrontProductsByIds } from '@/lib/supabase/queries/products'
@@ -11,6 +12,7 @@ export type CustomerOrderItemView = {
   details: string
   quantity: number
   lineTotal: number
+  listingFee: { label: string; amount: number } | null
   imageUrl: string | null
   downloads: Array<{ label: string; url: string }>
 }
@@ -119,7 +121,7 @@ function toView(order: Order, products: Product[]): CustomerOrderView {
         .filter(Boolean)
         .join(' · '),
       quantity: item.quantity,
-      lineTotal: item.lineTotal,
+      ...splitListingFee(item),
       imageUrl: orderItemImage(item, products),
       downloads: isPaid ? orderItemDownloadLinks(item, order.stripeSessionId) : [],
     })),

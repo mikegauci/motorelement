@@ -33,6 +33,7 @@ export function toCheckoutItem(item: CartItem) {
     thumbnailUrl: item.thumbnailUrl,
     customersCornerOptIn: !!item.customersCornerOptIn,
     generatedCarImageId: item.generatedCarImageId,
+    ...(item.cornerListing && !item.lineKind ? { cornerListing: item.cornerListing } : {}),
     ...(item.customersCornerOptIn
       ? { corner: { photoRef: item.cornerPhotoRef, mockupUrl: item.cornerMockupUrl } }
       : {}),

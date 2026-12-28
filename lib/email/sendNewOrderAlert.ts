@@ -1,3 +1,4 @@
+import { splitListingFee } from '@/lib/customersCorner/fees'
 import { getResend, reportEmailFailure } from './resend'
 import {
   button,
@@ -47,6 +48,7 @@ export function renderNewOrderAlert(order: Order, productNames: Map<string, stri
       .filter(Boolean)
       .join(' · '),
     designer: item.illustrationMode === 'designer',
+    fee: splitListingFee(item).listingFee,
     imageUrl:
       sanitizeBriefImageUrl(item.customization?.thumbnailUrl) ??
       sanitizeBriefImageUrl(item.frontArtworkUrl) ??
@@ -63,6 +65,7 @@ export function renderNewOrderAlert(order: Order, productNames: Map<string, stri
       ...items.map((item) =>
         [
           sectionHeading(item.designer ? `${item.title} · Designer` : item.title),
+          item.fee ? detailsTable([[escapeHtml(item.fee.label), formatPrice(item.fee.amount)]]) : '',
           item.imageUrl ? image(item.imageUrl, item.title) : '',
         ].join('')
       ),
@@ -74,7 +77,7 @@ export function renderNewOrderAlert(order: Order, productNames: Map<string, stri
     '',
     ...rows.map(([label, value]) => `${label}: ${value}`),
     '',
-    ...items.map((item) => `- ${item.title}${item.designer ? ' · Designer' : ''}`),
+    ...items.map((item) => `- ${item.title}${item.designer ? ' · Designer' : ''}${item.fee ? ` · ${item.fee.label} ${formatPrice(item.fee.amount)}` : ''}`),
     '',
     url,
   ].join('\n')

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { ListingChoice } from "@/lib/customersCorner/fees";
 import type { DesignerLayout } from "@/lib/shop/designerLayout";
 
 export type CartLineKind = "bundle" | "brand";
@@ -44,6 +45,7 @@ export interface CartItem {
   lineKind?: CartLineKind;
   bundleSourceRef?: string;
   listing?: { slug: string; path: string };
+  cornerListing?: ListingChoice & { agreed: true };
 }
 
 interface CartContextValue {
@@ -53,6 +55,7 @@ interface CartContextValue {
   replaceItem: (lineId: string, item: Omit<CartItem, "quantity">, options?: { repointBundlesFrom?: string | null }) => boolean;
   removeItem: (key: string) => void;
   updateQuantity: (key: string, quantity: number) => void;
+  removeCornerListing: (item: CartItem) => void;
   unitPrice: (item: CartItem) => number;
   clear: () => void;
   totalItems: number;

@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { settleOrderFees } from "@/lib/customersCorner/listingFees";
 import { sendArtworkOffer } from "@/lib/offers/email";
 import { issueOfferTerms } from "@/lib/offers/server";
 import { ARTWORK } from "@/lib/downloads/artwork";
@@ -393,6 +395,7 @@ export async function refundOrder(
     await sendOrderEmail(order.id, "order_refunded", { refundAmount: totalRefunded });
   }
   await settleOrderRewards(order.id);
+  after(() => settleOrderFees(order.id));
 
   return ok(null, `Refunded ${money(input.amount)}`);
 }
@@ -453,6 +456,7 @@ export async function cancelOrder(
   );
   if (error) return fail(error);
   await settleOrderRewards(order.id);
+  after(() => settleOrderFees(order.id));
 
   await addOrderEvent({
     orderId: order.id,
@@ -632,6 +636,7 @@ export async function approveDesignerArtwork(
   const fresh = await loadOrder(order.id);
   if (!fresh) return fail("Order not found.");
   const outcome = await fulfillOrder(fresh);
+  after(() => settleOrderFees(order.id));
   if (outcome === "submitted") {
     await issueOfferTerms(fresh, "artwork").catch(() => console.error("[offers] terms not issued", fresh.id));
     await sendArtworkOffer(fresh);

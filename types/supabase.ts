@@ -256,6 +256,64 @@ export type Database = {
         }
         Relationships: []
       }
+      customers_corner_fees: {
+        Row: {
+          id: string
+          order_item_id: string
+          customer_id: string | null
+          paid_with: string
+          product_types: string[]
+          amount: number
+          amount_refunded: number
+          brand: string | null
+          model: string | null
+          year: number | null
+          first_name: string | null
+          instagram: string | null
+          owner_agreed_at: string
+          status: string
+          reason: string | null
+          attempts: number
+          test_mode: boolean
+          stripe_session_id: string | null
+          stripe_payment_id: string | null
+          paid_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          order_item_id: string
+          customer_id?: string | null
+          paid_with: string
+          product_types: string[]
+          amount: number
+          brand: string
+          model: string
+          year?: number | null
+          first_name: string
+          instagram?: string | null
+          test_mode: boolean
+        }
+        Update: {
+          customer_id?: string | null
+          amount_refunded?: number
+          brand?: string
+          model?: string
+          year?: number | null
+          first_name?: string
+          instagram?: string | null
+          product_types?: string[]
+          status?: string
+          reason?: string | null
+          attempts?: number
+          stripe_session_id?: string | null
+          stripe_payment_id?: string | null
+          paid_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       customers_corner_builds: {
         Row: {
           car_label: string | null
@@ -2710,6 +2768,8 @@ export type Database = {
       }
       customers_corner_brands: { Args: never; Returns: { brand: string; listings: number }[] }
       orphaned_corner_previews: { Args: never; Returns: string[] }
+      due_corner_fees: { Args: { p_order_id?: string }; Returns: string[] }
+      corner_fee_totals: { Args: never; Returns: { paid_with: string; fees: number; amount: number }[] }
       clean_shared_designs: { Args: never; Returns: undefined }
       orphaned_shared_pictures: { Args: never; Returns: string[] }
       creator_click_totals: { Args: { p_creator_id: string }; Returns: { recent: number; total: number }[] }

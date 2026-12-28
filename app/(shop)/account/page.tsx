@@ -8,6 +8,7 @@ import {
   CustomerOrderDetails,
   OrderStatusBadge,
 } from "@/components/shop/orders/CustomerOrderDetails";
+import { AccountDesigns } from "@/components/shop/corner/AccountDesigns";
 import { AccountCreator } from "@/components/shop/creators/AccountCreator";
 import { AccountReferrals } from "@/components/shop/referrals/AccountReferrals";
 import { AccountSharedLinks } from "@/components/shop/share/AccountSharedLinks";
@@ -28,7 +29,7 @@ function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-export default async function AccountPage({ searchParams: pendingSearchParams }: { searchParams: Promise<{ historyPage?: string }> }) {
+export default async function AccountPage({ searchParams: pendingSearchParams }: { searchParams: Promise<{ historyPage?: string; listed?: string }> }) {
   const searchParams = await pendingSearchParams;
   const supabase = await createClient();
   const {
@@ -70,6 +71,10 @@ export default async function AccountPage({ searchParams: pendingSearchParams }:
 
       <Suspense fallback={null}>
         <AccountReferrals email={email} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <AccountDesigns email={email} justPaid={searchParams.listed === "1"} />
       </Suspense>
 
       <Suspense fallback={null}>

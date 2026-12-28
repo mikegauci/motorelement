@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { createListingAction, updateListingAction } from "@/app/(admin)/admin/customers-corner/listings/actions";
+import { approveFeeAction, createListingAction, updateListingAction } from "@/app/(admin)/admin/customers-corner/listings/actions";
 import { FormMessage, SelectField, SubmitButton, TextField } from "@/components/admin/ui/Form";
 import { labelClass } from "@/components/admin/ui/classes";
 import { useFormResult } from "@/components/admin/ui/useFormResult";
@@ -23,10 +23,14 @@ export function ListingForm({
   target,
 }: {
   values: ListingValues;
-  target: { itemId: string } | { listingId: string };
+  target: { itemId: string } | { listingId: string } | { feeId: string };
 }) {
   const creating = "itemId" in target;
-  const [state, formAction] = useActionState<FormState, FormData>(creating ? createListingAction : updateListingAction, null);
+  const reviewing = "feeId" in target;
+  const [state, formAction] = useActionState<FormState, FormData>(
+    creating ? createListingAction : reviewing ? approveFeeAction : updateListingAction,
+    null
+  );
   useFormResult(state);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
 
@@ -35,7 +39,7 @@ export function ListingForm({
       {creating ? (
         <input type="hidden" name="item_id" value={target.itemId} />
       ) : (
-        <input type="hidden" name="id" value={target.listingId} />
+        <input type="hidden" name="id" value={reviewing ? target.feeId : target.listingId} />
       )}
       <div className="grid gap-5 sm:grid-cols-2">
         <SelectField
@@ -65,7 +69,7 @@ export function ListingForm({
           hint="Optional. Shown on the page."
         />
       </div>
-      <fieldset>
+      <fieldset disabled={reviewing}>
         <legend className={labelClass}>Sold as</legend>
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
           {LISTING_TYPES.map((type) => (
@@ -94,7 +98,7 @@ export function ListingForm({
       )}
       <FormMessage state={state} />
       <div>
-        <SubmitButton>{creating ? "List design" : "Save"}</SubmitButton>
+        <SubmitButton>{creating || reviewing ? "List design" : "Save"}</SubmitButton>
       </div>
     </form>
   );

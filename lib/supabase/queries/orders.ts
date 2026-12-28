@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import type { Database, Json } from "@/types/supabase";
@@ -364,6 +365,7 @@ export async function getCustomerOrdersByEmail(
 }
 
 export type PendingOrderItemInput = {
+  id?: string;
   productId: string;
   quantity: number;
   size: string;
@@ -385,6 +387,7 @@ export type PendingOrderItemInput = {
 
 function toOrderItemInsert(orderId: string, item: PendingOrderItemInput) {
   return {
+    id: item.id ?? randomUUID(),
     order_id: orderId,
     product_id: item.productId,
     quantity: item.quantity,

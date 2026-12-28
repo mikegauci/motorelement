@@ -4,6 +4,7 @@ const path = require("node:path");
 const { createHmac, randomUUID } = require("node:crypto");
 const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
+require("./support/nextServerStub.cjs");
 const { jar } = require("./support/nextStubs.cjs");
 const { session } = require("./support/authStub.cjs");
 const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
@@ -32,6 +33,7 @@ for (const name of ["SUPABASE_SECRET_KEY", "NEXT_PUBLIC_POSTHOG_KEY", "VERCEL_EN
 const stubs = path.resolve(__dirname, "support/nextStubs.cjs");
 const load = require("jiti")(__filename, {
   alias: {
+    "next/server": path.resolve(__dirname, "support/nextServerStub.cjs"),
     "next/headers": stubs,
     "next/cache": stubs,
     "@/lib/auth/admin": path.resolve(__dirname, "support/authStub.cjs"),
@@ -195,7 +197,7 @@ test.before(async () => {
   await db.setup(`${SHOP_SCHEMA}${STORAGE_SCHEMA}
     insert into public.products(id,slug,name,type) values('${TEE}','tee','Tee','t-shirt');
     insert into public.product_variants(product_id,size,color,price) values('${TEE}','M','Black',4000);`);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order", "20261227190000_customers_corner_listings"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261225234500_gift_reminders", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261226194447_shared_designs", "20261226210000_shared_design_ownership", "20261226221500_share_after_order", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
 
   globalThis.fetch = async (target, init) => {

@@ -29,6 +29,7 @@ export interface OrderEmailItem {
   color: string | null
   quantity: number
   lineTotal: number
+  listingFee?: { label: string; amount: number } | null
   thumbnailUrl: string | null
   designer: boolean
   designerPriority: boolean
@@ -72,6 +73,12 @@ function itemMeta(item: OrderEmailItem) {
     .join(' · ')
 }
 
+function listingFeeRowHtml({ listingFee }: OrderEmailItem) {
+  return listingFee
+    ? `<tr><td colspan="2" style="padding:0 0 12px;font-size:14px;color:#1A1A1A;">${escapeHtml(listingFee.label)}</td><td style="padding:0 0 12px 12px;text-align:right;font-size:14px;color:#1A1A1A;white-space:nowrap;">${formatPrice(listingFee.amount)}</td></tr>`
+    : ''
+}
+
 function itemRowHtml(item: OrderEmailItem, withDownloads: boolean) {
   const thumb = item.thumbnailUrl
     ? `<img src="${escapeHtml(item.thumbnailUrl)}" width="88" height="88" alt="${escapeHtml(item.name)}" style="display:block;width:88px;height:88px;object-fit:cover;border-radius:6px;border:1px solid #E5E7EB;background:#F3F4F6;" />`
@@ -93,7 +100,7 @@ function itemRowHtml(item: OrderEmailItem, withDownloads: boolean) {
 ${designerNote}${downloads}
 </td>
 <td style="padding:12px 0 12px 12px;vertical-align:top;text-align:right;font-size:14px;color:#1A1A1A;white-space:nowrap;">${formatPrice(item.lineTotal)}</td>
-</tr>`
+</tr>${listingFeeRowHtml(item)}`
 }
 
 function discountLabel(discount: { code: string | null }) {
@@ -158,6 +165,7 @@ function itemsText(data: OrderEmailData, withDownloads: boolean, withTotal: bool
   const lines: string[] = []
   for (const item of data.items) {
     lines.push(`- ${item.name} (${itemMeta(item)}) ${formatPrice(item.lineTotal)}`)
+    if (item.listingFee) lines.push(`  ${item.listingFee.label}: ${formatPrice(item.listingFee.amount)}`)
     if (item.designer) lines.push(`  Hand-illustrated by our designer${item.designerPriority ? ' (priority)' : ''}`)
     if (withDownloads) {
       for (const d of item.downloads) lines.push(`  HQ artwork, ${d.label}: ${d.url}`)

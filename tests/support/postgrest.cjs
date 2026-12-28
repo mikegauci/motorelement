@@ -29,7 +29,7 @@ const RELATIONS = {
       "(select row_to_json(e) from (select COLS from public.gift_card_purchases j where j.gift_card_id = t.id) e)",
   },
 };
-const LIST_FUNCTIONS = ["referral_orders_to_settle", "creator_orders_to_settle", "creator_balances", "creator_click_totals", "list_shared_designs", "shared_design_totals", "shared_design_sources", "orphaned_shared_pictures", "customers_corner_brands", "orphaned_corner_previews"];
+const LIST_FUNCTIONS = ["referral_orders_to_settle", "creator_orders_to_settle", "creator_balances", "creator_click_totals", "list_shared_designs", "shared_design_totals", "shared_design_sources", "orphaned_shared_pictures", "customers_corner_brands", "orphaned_corner_previews", "due_corner_fees", "corner_fee_totals"];
 const OPERATORS = { eq: "=", neq: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", ilike: "ilike" };
 
 const literal = (value) => {

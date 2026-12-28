@@ -140,6 +140,12 @@ export function CustomerOrderDetails({
                 </div>
                 <p className="font-mono text-sm text-white">{formatPrice(item.lineTotal)}</p>
               </div>
+              {item.listingFee && (
+                <div className="mt-2 flex justify-between gap-4 font-body text-sm text-muted">
+                  <span>{item.listingFee.label}</span>
+                  <span className="font-mono">{formatPrice(item.listingFee.amount)}</span>
+                </div>
+              )}
               {(item.downloads.length > 0 || shareable?.has(item.id)) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {item.downloads.map((link) => (

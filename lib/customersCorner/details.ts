@@ -39,3 +39,13 @@ export const listingDetailsSchema = z.object({
 });
 
 export type ListingDetails = z.output<typeof listingDetailsSchema>;
+
+export type ListingProblems = Partial<Record<keyof ListingDetails | "agreed", string>>;
+
+export function listingProblems({ agreed, ...input }: z.input<typeof listingDetailsSchema> & { agreed: boolean }): ListingProblems | null {
+  const result = listingDetailsSchema.safeParse(input);
+  const problems: ListingProblems = {};
+  for (const { path, message } of result.error?.issues ?? []) problems[path[0] as keyof ListingDetails] ??= message;
+  if (!agreed) problems.agreed = "Confirm this before listing your design";
+  return Object.keys(problems).length > 0 ? problems : null;
+}

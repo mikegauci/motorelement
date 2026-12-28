@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { isPurchasable, getStorefrontVariants } from "@/lib/supabase/queries/catalog";
 import { getDropProductIds } from "@/lib/supabase/queries/drops";
 import { getActiveProducts } from "@/lib/supabase/queries/products";
@@ -57,3 +58,12 @@ export async function cornerProducts(
   );
   return options.filter((option) => option !== null);
 }
+
+export const listedTeePrice = unstable_cache(
+  async () => {
+    const [tee] = await cornerProducts({ product_types: ["apparel"], two_sided: false });
+    return tee?.type === "t-shirt" ? Math.min(...tee.variants.map(({ price }) => price)) : null;
+  },
+  ["corner-tee-price"],
+  { revalidate: 600 }
+);

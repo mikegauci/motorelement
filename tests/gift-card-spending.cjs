@@ -4,6 +4,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
+require("./support/nextServerStub.cjs");
 const { jar } = require("./support/nextStubs.cjs");
 const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
 
@@ -28,6 +29,7 @@ for (const name of ["SUPABASE_SECRET_KEY", "NEXT_PUBLIC_POSTHOG_KEY", "VERCEL_EN
 const stubs = path.resolve(__dirname, "support/nextStubs.cjs");
 const load = require("jiti")(__filename, {
   alias: {
+    "next/server": path.resolve(__dirname, "support/nextServerStub.cjs"),
     "next/headers": stubs,
     "next/cache": stubs,
     "@/lib/shop/productSlugs": path.resolve(__dirname, "../lib/shop/productSlugs.ts"),
