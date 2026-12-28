@@ -4,8 +4,7 @@ import { useEffect } from 'react'
 import type { TextLayer, FontOption, PrintZoneCorner } from './types'
 import styles from './styles'
 import SliderRow from './parts/SliderRow'
-import CornerIcon from './parts/CornerIcon'
-import { CORNER_OPTIONS } from './constants'
+import CornerPicker from './parts/CornerPicker'
 
 interface TextLayerEditorProps {
   textLayers: TextLayer[]
@@ -48,7 +47,6 @@ export default function TextLayerEditor({
     onUpdateTextLayer(selectedTextLayer.id, { text: '' })
   }, [selectedTextLayer, onUpdateTextLayer])
 
-  const cornerOptions = CORNER_OPTIONS.filter((corner) => corner.value !== takenCorner)
   const underLogo = !!logoCorner && selectedTextLayer?.printZoneCorner === logoCorner
 
   function setPrintZoneCorner(layer: TextLayer, corner: PrintZoneCorner) {
@@ -301,21 +299,12 @@ export default function TextLayerEditor({
               <span>Place in a corner</span>
             </button>
             {selectedTextLayer.printZoneCorner && (
-              <div className={styles.printZoneCornerGrid}>
-                {cornerOptions.map((corner) => (
-                  <button
-                    key={corner.value}
-                    type="button"
-                    className={`${styles.printZoneCornerBtn} ${selectedTextLayer.printZoneCorner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-                    onClick={() => setPrintZoneCorner(selectedTextLayer, corner.value)}
-                    disabled={backgroundControlsLocked}
-                    aria-label={corner.label}
-                    title={corner.label}
-                  >
-                    <CornerIcon corner={corner.value} />
-                  </button>
-                ))}
-              </div>
+              <CornerPicker
+                label="Text position"
+                corner={selectedTextLayer.printZoneCorner}
+                disabled={backgroundControlsLocked}
+                onPick={(corner) => setPrintZoneCorner(selectedTextLayer, corner)}
+              />
             )}
           </div>
         </div>

@@ -10,6 +10,7 @@ export interface GestureTarget {
   ariaLabel: string
   canDrag: boolean
   canScale: boolean
+  inCorner?: boolean
 }
 
 export interface GestureShape {
@@ -35,22 +36,29 @@ export interface GestureSession {
   scale: (factor: number) => void
 }
 
+export interface CornerControls {
+  corner: PrintZoneCorner
+  options: Array<{ value: PrintZoneCorner; label: string }>
+  move: (corner: PrintZoneCorner) => void
+  resize: (direction: 1 | -1) => void
+}
+
 export interface MockupGestureController {
   targets: (side: 'front' | 'back') => GestureTarget[]
   shapes: (side: 'front' | 'back') => GestureShape[]
   begin: (id: string) => GestureSession | null
   reset: (id: string) => void
   select: (id: string | null) => void
-  logoCorner: PrintZoneCorner
-  logoCorners: Array<{ value: PrintZoneCorner; label: string }>
-  moveLogo: (corner: PrintZoneCorner) => void
-  resizeLogo: (step: number) => void
+  cornerControls: (id: string) => CornerControls | null
 }
 
 export const ARTWORK_TARGET_ID = 'artwork'
 export const CAR_TARGET_ID = 'car'
 export const BACKGROUND_TARGET_ID = 'background'
 export const LOGO_TARGET_ID = 'logo'
+export const SMALL_CAR_TARGET_ID = 'small-car'
+
+const LARGE_TARGET_IDS = [ARTWORK_TARGET_ID, BACKGROUND_TARGET_ID, CAR_TARGET_ID]
 
 export function textTargetId(layerId: string) {
   return `text:${layerId}`
@@ -114,10 +122,20 @@ export function hitTestShapes(
   point: { x: number; y: number },
   pad: number,
 ): string | null {
+  let nearest: { id: string; distance: number } | null = null
   for (const shape of shapes) {
+    if (LARGE_TARGET_IDS.includes(shape.id)) continue
     const rect = shapeRect(shape, frames)
     if (!rect) continue
-    const extra = shape.id === BACKGROUND_TARGET_ID || shape.id === ARTWORK_TARGET_ID ? 0 : pad
+    const distance = Math.max(rect.x - point.x, point.x - rect.x - rect.w, rect.y - point.y, point.y - rect.y - rect.h, 0)
+    if (distance <= pad && (!nearest || distance < nearest.distance)) nearest = { id: shape.id, distance }
+  }
+  if (nearest) return nearest.id
+  for (const shape of shapes) {
+    if (!LARGE_TARGET_IDS.includes(shape.id)) continue
+    const rect = shapeRect(shape, frames)
+    if (!rect) continue
+    const extra = shape.id === CAR_TARGET_ID ? pad : 0
     if (
       point.x >= rect.x - extra &&
       point.x <= rect.x + rect.w + extra &&

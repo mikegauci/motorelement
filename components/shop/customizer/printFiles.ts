@@ -39,7 +39,7 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
   if (!printSource) return null
   const textSide = oppositeSideOf(sources.artworkSide)
   const { textOnlyDataUrl, otherCornersDataUrl } = sources
-  const oppositeSource = sources.oppositeSideHasContent ? (textOnlyDataUrl ?? otherCornersDataUrl) : null
+  const hasOppositeFile = sources.oppositeSideHasContent && !!(textOnlyDataUrl ?? otherCornersDataUrl)
 
   return {
     artwork: buildPrintAreaPng(
@@ -54,14 +54,14 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
     artworkSide: sources.artworkSide,
     text: sources.chestLayer
       ? buildChestPrintPng(sources.chestLayer, sources.productType)
-      : oppositeSource
+      : hasOppositeFile
         ? buildPrintAreaPng(
-            oppositeSource,
+            textOnlyDataUrl,
             { xPct: 0.5, yPct: 0.5, scale: 1 },
             sources.productType,
             textSide,
             sources.printMultiplierOverrides,
-            textOnlyDataUrl ? otherCornersDataUrl : null,
+            otherCornersDataUrl,
             sources.sizeTitle,
           )
         : null,

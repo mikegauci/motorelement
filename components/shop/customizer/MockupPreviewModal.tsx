@@ -5,7 +5,7 @@ import { X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
 import { clampDpr, letterbox, printZoneRect, drawArtworkClipped, sourceAspect } from './canvas'
-import { getArtworkRect, type Rect } from './placement'
+import { getArtworkRect, unionRect, type Rect } from './placement'
 import type { GestureFrames } from './gestures'
 import MockupGestureBar, { GestureOutlineBox } from './MockupGestureBar'
 import { useMockupOverlay } from '@/hooks/useMockupOverlay'
@@ -29,7 +29,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     liveComposite,
   } = useCustomizer()
 
-  const { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
+  const { hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz, cornersPz } =
     useMockupOverlay()
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -47,7 +47,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: open && !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
+    available: open && !carGenerating && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline
@@ -129,6 +129,8 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     offCtx.drawImage(baseImg, baseRect.x, baseRect.y, baseRect.w, baseRect.h)
 
     const pzr = printZoneRect(baseRect, pz)
+    const cornersZone = printZoneRect(baseRect, cornersPz)
+    const zone = unionRect(pzr, cornersZone)
     const isOppositeSideTextOnly = mockupViewSide !== artworkSide
     const overlayPlacement = isOppositeSideTextOnly
       ? { xPct: 0.5, yPct: 0.5, scale: 1 }
@@ -138,7 +140,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     }
     const cornersImg = liveLayers ? (cornersUrl ? liveLayers[cornersLayerKey] : null) : cornersImgRef.current
     if (cornersImg) {
-      drawArtworkClipped(offCtx, cornersImg, pzr, { xPct: 0.5, yPct: 0.5, scale: 1 })
+      drawArtworkClipped(offCtx, cornersImg, cornersZone, { xPct: 0.5, yPct: 0.5, scale: 1 })
     }
 
     let sx: number
@@ -146,9 +148,9 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     let cropSide: number
     if (zoomedIn) {
       const padding = 0.01
-      const cropCx = pzr.x + pzr.w / 2
-      const cropCy = pzr.y + pzr.h / 2
-      cropSide = Math.max(pzr.w, pzr.h) * (1 + padding)
+      const cropCx = zone.x + zone.w / 2
+      const cropCy = zone.y + zone.h / 2
+      cropSide = Math.max(zone.w, zone.h) * (1 + padding)
       sx = Math.max(0, Math.min(cropCx - cropSide / 2, fullSize - cropSide))
       sy = Math.max(0, Math.min(cropCy - cropSide / 2, fullSize - cropSide))
     } else {
@@ -170,14 +172,14 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
       const aspect = sourceAspect(frameImg)
       framesRef.current = {
         overlay: toVisible(getArtworkRect(pzr, aspect, overlayPlacement)),
-        corners: toVisible(getArtworkRect(pzr, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 })),
-        zone: toVisible(pzr),
+        corners: toVisible(getArtworkRect(cornersZone, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 })),
+        zone: toVisible(zone),
       }
     } else {
       framesRef.current = null
     }
     refreshOutlineRef.current()
-  }, [mockupPlacement, pz, zoomedIn, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
+  }, [mockupPlacement, pz, cornersPz, zoomedIn, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
   paintRef.current = paint
@@ -337,7 +339,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
               onSelect={mockupGestures.select}
               onReset={mockupGestures.reset}
               onHelp={() => setGestureGuideOpen(true)}
-              logoControls={mockupGestures}
+              cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
               tone="overlay"
             />
           </div>

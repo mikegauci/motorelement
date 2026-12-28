@@ -4,7 +4,7 @@ import { useRef, useEffect, useCallback, useState } from 'react'
 import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
 import { clampDpr, letterbox, printZoneRect, drawArtworkClipped, sourceAspect } from './canvas'
-import { getArtworkRect } from './placement'
+import { getArtworkRect, unionRect } from './placement'
 import type { GestureFrames } from './gestures'
 import MockupGestureBar, { GestureOutlineBox } from './MockupGestureBar'
 import { useMockupOverlay } from '@/hooks/useMockupOverlay'
@@ -28,7 +28,7 @@ export default function MockupPreview() {
     liveComposite,
   } = useCustomizer()
 
-  const { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz } =
+  const { showsChest, hasBothSides, overlayUrl, overlayLayerKey, cornersUrl, cornersLayerKey, pz, cornersPz } =
     useMockupOverlay()
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function MockupPreview() {
     canvasRef,
     framesRef,
     side: mockupViewSide,
-    available: !carGenerating && !showsChest && (!!overlayUrl || !!cornersUrl),
+    available: !carGenerating && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
   refreshOutlineRef.current = gestures.refreshOutline
@@ -134,6 +134,8 @@ export default function MockupPreview() {
       const artworkImg = artworkSource
       const cornersImg = cornersSource
       const pzr = printZoneRect(baseRect, pz)
+      const cornersZone = printZoneRect(baseRect, cornersPz)
+      const zone = unionRect(pzr, cornersZone)
 
       const isOppositeSideTextOnly = mockupViewSide !== artworkSide
       const overlayPlacement = isOppositeSideTextOnly
@@ -146,19 +148,19 @@ export default function MockupPreview() {
         artRectRef.current = getArtworkRect(pzr, aspect, overlayPlacement)
         framesRef.current = {
           overlay: artRectRef.current,
-          corners: getArtworkRect(pzr, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 }),
-          zone: pzr,
+          corners: getArtworkRect(cornersZone, cornersImg ? sourceAspect(cornersImg) : aspect, { xPct: 0.5, yPct: 0.5, scale: 1 }),
+          zone,
         }
       } else {
         artRectRef.current = null
         const cornersRect = cornersImg
-          ? getArtworkRect(pzr, sourceAspect(cornersImg), { xPct: 0.5, yPct: 0.5, scale: 1 })
+          ? getArtworkRect(cornersZone, sourceAspect(cornersImg), { xPct: 0.5, yPct: 0.5, scale: 1 })
           : null
-        framesRef.current = cornersRect ? { overlay: cornersRect, corners: cornersRect, zone: pzr } : null
+        framesRef.current = cornersRect ? { overlay: cornersRect, corners: cornersRect, zone } : null
       }
 
       if (cornersImg) {
-        drawArtworkClipped(ctx, cornersImg, pzr, { xPct: 0.5, yPct: 0.5, scale: 1 })
+        drawArtworkClipped(ctx, cornersImg, cornersZone, { xPct: 0.5, yPct: 0.5, scale: 1 })
       }
 
       {
@@ -171,7 +173,7 @@ export default function MockupPreview() {
         const strokeScale = w / 600
         ctx.lineWidth = 1.5 * strokeScale
         ctx.setLineDash([8 * strokeScale, 5 * strokeScale])
-        ctx.strokeRect(pzr.x, pzr.y, pzr.w, pzr.h)
+        ctx.strokeRect(cornersZone.x, cornersZone.y, cornersZone.w, cornersZone.h)
         ctx.setLineDash([])
         if (!artworkImg && !cornersImg && pzr.w > 0) {
           ctx.fillStyle = isWhiteMockup ? 'rgba(0,0,0,0.38)' : 'rgba(255,255,255,0.45)'
@@ -187,19 +189,19 @@ export default function MockupPreview() {
           const thumbSize = 280
           if (!thumbCanvasRef.current) thumbCanvasRef.current = document.createElement('canvas')
           const tc = thumbCanvasRef.current
-          const aspect = pzr.w / pzr.h
+          const aspect = zone.w / zone.h
           const tw = aspect >= 1 ? thumbSize : Math.round(thumbSize * aspect)
           const th = aspect >= 1 ? Math.round(thumbSize / aspect) : thumbSize
           if (tc.width !== tw) tc.width = tw
           if (tc.height !== th) tc.height = th
           const tctx = tc.getContext('2d', { alpha: false })!
-          tctx.drawImage(canvas, pzr.x, pzr.y, pzr.w, pzr.h, 0, 0, tw, th)
+          tctx.drawImage(canvas, zone.x, zone.y, zone.w, zone.h, 0, 0, tw, th)
           setMockupThumbnailUrl(tc.toDataURL('image/jpeg', 0.85))
         } catch { /* ignore */ }
       }
     }
     refreshOutlineRef.current()
-  }, [mockupPlacement, pz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
+  }, [mockupPlacement, pz, cornersPz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
   paintRef.current = paint
@@ -384,7 +386,7 @@ export default function MockupPreview() {
           onSelect={mockupGestures.select}
           onReset={mockupGestures.reset}
           onHelp={() => setGestureGuideOpen(true)}
-          logoControls={mockupGestures}
+          cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
         />
       )}
       <div

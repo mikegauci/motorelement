@@ -6,9 +6,10 @@ import { ArrowLeftRight } from 'lucide-react'
 import styles from './styles'
 import VehicleInputForm from './VehicleInputForm'
 import CollapsibleTweak from './parts/CollapsibleTweak'
-import CornerIcon from './parts/CornerIcon'
+import CornerPicker from './parts/CornerPicker'
 import SliderRow from './parts/SliderRow'
-import { CHEST_SIZE_RANGE, type ChestCorner } from './chestLayer'
+import { CHEST_SIZE_RANGE } from './chestLayer'
+import type { PrintZoneCorner } from './types'
 import { compressImageDataUrl, fetchUrlAsDataUrl, readFileAsDataUrl } from './helpers'
 import type { SecondCar } from '@/hooks/useSecondCar'
 
@@ -20,12 +21,8 @@ interface SecondCarPanelProps {
   onSwap: () => void
   onContinueWithOne: () => void
   onShowFront: () => void
+  onMoveSmallCar: (corner: PrintZoneCorner) => void
 }
-
-const CHEST_CORNERS: Array<{ value: ChestCorner; label: string }> = [
-  { value: 'top-left', label: 'Top left' },
-  { value: 'top-right', label: 'Top right' },
-]
 
 const LINK = 'text-left text-xs text-muted underline underline-offset-2 transition-colors hover:text-white disabled:opacity-50'
 
@@ -82,6 +79,7 @@ export default function SecondCarPanel({
   onSwap,
   onContinueWithOne,
   onShowFront,
+  onMoveSmallCar,
 }: SecondCarPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const createRef = useRef<HTMLDivElement>(null)
@@ -207,22 +205,15 @@ export default function SecondCarPanel({
         <>
           <div className="mt-5" onPointerDown={onShowFront}>
             <p className={styles.compositeLabel}>Front corner car</p>
-            <div className="mb-3 grid grid-cols-2 gap-1.5">
-              {CHEST_CORNERS.map((corner) => (
-                <button
-                  key={corner.value}
-                  type="button"
-                  aria-pressed={second.chestCorner === corner.value}
-                  onClick={() => {
-                    onShowFront()
-                    second.setChestCorner(corner.value)
-                  }}
-                  className={`${styles.printZoneCornerBtn} gap-2 text-xs ${second.chestCorner === corner.value ? styles.printZoneCornerBtnActive : ''}`}
-                >
-                  <CornerIcon corner={corner.value} />
-                  {corner.label}
-                </button>
-              ))}
+            <div className="mb-3">
+              <CornerPicker
+                label="Front car position"
+                corner={second.chestCorner}
+                onPick={(corner) => {
+                  onShowFront()
+                  onMoveSmallCar(corner)
+                }}
+              />
             </div>
             <SliderRow
               label="Front car size"

@@ -523,15 +523,16 @@ export default function ProductPage({
       return chestLayer ? buildChestMockup(blank, chestLayer, product.type) : null;
     }
     const onCarSide = side === artworkSide;
-    const main = onCarSide ? compositeDataUrl ?? artworkUrl : textOnlyDataUrl ?? otherCornersDataUrl;
-    if (!main) return null;
+    const main = onCarSide ? compositeDataUrl ?? artworkUrl : textOnlyDataUrl;
+    const corners = onCarSide ? cornersOnlyDataUrl : otherCornersDataUrl;
+    if (!main && !corners) return null;
     return buildMockupThumbnail(
       blank,
       main,
       onCarSide ? mockupPlacement : { xPct: 0.5, yPct: 0.5, scale: 1 },
       product.type,
       side,
-      onCarSide ? cornersOnlyDataUrl : textOnlyDataUrl ? otherCornersDataUrl : null,
+      corners,
       selectedSizeObj?.title,
     );
   }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import type { Revision } from '@/components/shop/customizer/types'
-import { PENDING_SECOND_GENERATION_KEY } from '@/components/shop/customizer/constants'
+import { CORNER_OPTIONS, PENDING_SECOND_GENERATION_KEY } from '@/components/shop/customizer/constants'
 import {
   CHEST_SIZE_RANGE,
   DEFAULT_CHEST_CORNER,
@@ -89,7 +89,7 @@ export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string 
     if (!value || typeof value !== 'object') return
     const s = value as Partial<SecondCarSnapshot>
     setFirstOnChest(s.firstOnChest !== false)
-    if (s.chestCorner === 'top-left' || s.chestCorner === 'top-right') setChestCorner(s.chestCorner)
+    if (CORNER_OPTIONS.some(({ value }) => value === s.chestCorner)) setChestCorner(s.chestCorner!)
     if (typeof s.chestSizePct === 'number') setChestSizePctRaw(clampChestSizePct(s.chestSizePct))
     setSameAsFirst(s.sameAsFirst === true)
     if (typeof s.photo === 'string') setPhoto(s.photo)

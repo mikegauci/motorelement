@@ -3,6 +3,15 @@ export interface LiveCompositeLayers {
   textOnly: HTMLCanvasElement | null
   corners: HTMLCanvasElement | null
   otherCorners: HTMLCanvasElement | null
+  chest: HTMLCanvasElement | null
+}
+
+const NO_LAYERS: LiveCompositeLayers = {
+  composite: null,
+  textOnly: null,
+  corners: null,
+  otherCorners: null,
+  chest: null,
 }
 
 type LiveCompositeEvent = 'frame' | 'active'
@@ -11,7 +20,7 @@ export interface LiveCompositeHub {
   readonly active: boolean
   readonly layers: LiveCompositeLayers | null
   setActive: (active: boolean) => void
-  publish: (layers: LiveCompositeLayers) => void
+  publish: (layers: Partial<LiveCompositeLayers>) => void
   subscribe: (listener: (event: LiveCompositeEvent) => void) => () => void
 }
 
@@ -35,7 +44,7 @@ export function createLiveCompositeHub(): LiveCompositeHub {
       emit('active')
     },
     publish(next) {
-      layers = next
+      layers = { ...(layers ?? NO_LAYERS), ...next }
       emit('frame')
     },
     subscribe(listener) {
