@@ -8,16 +8,9 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
+  code:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: local_fixture
-        ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,24 +22,46 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run test:security
-      - run: psql -h localhost -U postgres -Xqf tests/security.sql
-        env:
-          PGPASSWORD: local_fixture
       - run: npm run test:analytics
-      - run: npm run test:shared-designs && npm run test:marketing && npm run test:referrals && npm run test:cars
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: local_fixture
-      - run: npm run test:creators && npm run test:gift-reminders
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: local_fixture
-      - run: npm run test:gift-cards
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: local_fixture
+      - run: npm run test:popup
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run lint
+  database:
+    name: database (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gift cards
+            run: npm run test:gift-cards
+          - name: creators
+            run: psql -Xqf tests/security.sql && npm run test:creators
+          - name: referrals and marketing
+            run: npm run test:referrals && npm run test:marketing
+          - name: shared designs, cars and reminders
+            run: npm run test:shared-designs && npm run test:cars && npm run test:gift-reminders
+          - name: customers corner
+            run: npm run test:corner
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local_fixture
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: ${{ matrix.run }}
