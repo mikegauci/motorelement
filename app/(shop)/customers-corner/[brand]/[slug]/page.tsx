@@ -123,7 +123,7 @@ export default async function CornerListingPage({ params, searchParams }: Props)
       )}
       <Container>
         {access === "staff" && (
-          <StaffNote>Customers can&apos;t see this page yet, and buying isn&apos;t connected.</StaffNote>
+          <StaffNote>Customers can&apos;t see this page yet. You can buy this design to test it.</StaffNote>
         )}
         <nav aria-label="Breadcrumb" className="text-sm text-neutral-400">
           <ol className="flex flex-wrap gap-2">

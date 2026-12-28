@@ -132,7 +132,7 @@ export default async function OrderConfirmationPage({
             shipping: order.amountShipping / 100,
             items: items.map((item) => ({
               item_id: item.productId,
-              item_name: names.get(item.productId) ?? item.productId,
+              item_name: item.customization?.listing?.name ?? names.get(item.productId) ?? item.productId,
               price: item.price / 100,
               quantity: item.quantity,
             })),
@@ -172,7 +172,7 @@ export default async function OrderConfirmationPage({
           {items.map((item) => {
             const links = isPaid ? orderItemDownloadLinks(item, sessionId) : [];
             const label = [
-              names.get(item.productId) ?? "Item",
+              item.customization?.listing?.name ?? names.get(item.productId) ?? "Item",
               item.color,
               `Size ${item.size}`,
             ]

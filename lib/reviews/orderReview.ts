@@ -52,7 +52,7 @@ function orderProductNames(order: Order, products: Product[]) {
   return Array.from(
     new Set(
       (order.items ?? []).map((item) =>
-        item.customization?.lineKind === 'brand' ? BRAND_TEE_NAME : names.get(item.productId) ?? 'Custom item'
+        item.customization?.lineKind === 'brand' ? BRAND_TEE_NAME : item.customization?.listing?.name ?? names.get(item.productId) ?? 'Custom item'
       )
     )
   )

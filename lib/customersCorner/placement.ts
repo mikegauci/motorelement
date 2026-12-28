@@ -67,6 +67,10 @@ function printFileRect({ type, side, fileRatio }: ArtworkSource): Rect {
   return within(printAreaRect(type, side), contain(fileRatio, zoneRatio(type, side, null)));
 }
 
+export function hasPrintShape(fileRatio: number, { type, side, size }: { type: ProductType; side: PrintSide; size: string | null }) {
+  return Math.abs(fileRatio / zoneRatio(type, side, size) - 1) < SAME_SHAPE;
+}
+
 export function placeArtwork(source: ArtworkSource, target: { type: CornerProduct; side: PrintSide; size: string | null }): Rect {
   const targetRatio = zoneRatio(target.type, target.side, target.size);
   if (isApparel(source.type) && isApparel(target.type)) {
@@ -77,6 +81,6 @@ export function placeArtwork(source: ArtworkSource, target: { type: CornerProduc
   const contentRatio = (source.content.w * source.fileRatio) / source.content.h;
   if (!isWallArt(target.type)) return contain(contentRatio, targetRatio);
   if (!isWallArt(source.type)) return contain(contentRatio, targetRatio, WALL_ART_FILL);
-  if (Math.abs(source.fileRatio / targetRatio - 1) < SAME_SHAPE) return source.content;
+  if (hasPrintShape(source.fileRatio, target)) return source.content;
   return contain(contentRatio, targetRatio, Math.max(WALL_ART_FILL, source.content.w, source.content.h));
 }

@@ -130,6 +130,7 @@ export function isListable(order: Order, item: OrderItem): boolean {
     !!order.paidAt &&
     !order.offerParentId &&
     !lineKind &&
+    !item.customization?.listing &&
     (item.illustrationMode !== "designer" || !!item.artworkApprovedAt) &&
     !!(item.frontArtworkUrl || item.backArtworkUrl)
   );

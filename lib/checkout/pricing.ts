@@ -1,3 +1,4 @@
+import { buyableListing, listedLine, ListingUnavailableError, type BuyableListing } from "@/lib/customersCorner/buying";
 import { artworkObject } from "@/lib/downloads/artwork";
 import { darkHeatherVariants } from "@/lib/printify/brandTee";
 import { getOfferSettings } from "@/lib/offers/settingsServer";
@@ -47,6 +48,7 @@ const UUID_PATTERN =
 
 interface CheckoutItemInput {
   productId: string;
+  listing?: string;
   teeDesign?: string;
   teePosition?: string;
   kind?: string;
@@ -258,6 +260,7 @@ export async function priceCheckoutItems(
   ]);
   if (!drops) throw new Error(`Drop lookup failed: ${dropsError}`);
   const now = Date.now();
+  const listings = new Map<unknown, Promise<BuyableListing>>();
 
   const drafts = await Promise.all(
     (rawItems as CheckoutItemInput[]).map(async (item): Promise<DraftLine> => {
@@ -282,7 +285,8 @@ export async function priceCheckoutItems(
         allowNonPublic
       );
 
-      const heather = item.kind === "brand" && product.slug === BRAND_TEE_PRODUCT_SLUG && color === "Dark Heather";
+      const isListing = item.listing !== undefined;
+      const heather = !isListing && item.kind === "brand" && product.slug === BRAND_TEE_PRODUCT_SLUG && color === "Dark Heather";
       const { data: variant } = await findCheckoutVariant(product.id, size, color);
       const useProvider = heather && !variant;
       const selected = useProvider ? (await findCheckoutVariant(product.id, size, "Black")).data : variant;
@@ -302,6 +306,35 @@ export async function priceCheckoutItems(
         const phase = dropPhase(drop, now);
         if (phase === "upcoming") fail(`${product.name} has not dropped yet`);
         if (phase === "ended") fail(`${product.name} has ended`);
+      }
+      if (isListing) {
+        const pending = listings.get(item.listing) ?? buyableListing(item.listing);
+        listings.set(item.listing, pending);
+        const line = await pending
+          .then((listing) => listedLine(listing, product, selected, !!drop))
+          .catch((error) => (error instanceof ListingUnavailableError ? fail(error.message) : Promise.reject(error)));
+        return {
+          product,
+          order: {
+            productId: product.id,
+            quantity: item.quantity,
+            size: selected.size,
+            color: selected.color,
+            price: line.price,
+            addonsTotal: 0,
+            printifyProductId,
+            printifyVariantId,
+            illustrationMode: "ai",
+            frontArtworkUrl: null,
+            backArtworkUrl: null,
+            downloadArtwork: false,
+            includeSourceFiles: false,
+            designerPriority: false,
+            customersCornerOptIn: false,
+            generatedCarImageId: null,
+            customization: line.customization,
+          },
+        };
       }
       const lineKind = drop && item.kind === "bundle" ? undefined : lineKindOf(item.kind);
 

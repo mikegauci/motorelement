@@ -110,7 +110,7 @@ function toView(order: Order, products: Product[]): CustomerOrderView {
     deliveredAt: order.deliveredAt,
     items: (order.items ?? []).map((item) => ({
       id: item.id,
-      name: products.find(({ id }) => id === item.productId)?.name ?? 'Item',
+      name: item.customization?.listing?.name ?? products.find(({ id }) => id === item.productId)?.name ?? 'Item',
       details: [
         item.color,
         `Size ${item.size}`,

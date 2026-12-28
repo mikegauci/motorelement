@@ -356,6 +356,7 @@ async function handleCheckout(request: Request) {
 
   try {
     const hasDrop = lines.some((line) => line.drop);
+    const hasListing = lines.some((line) => line.order.customization.listing);
     const buyer = hasDrop ? null : await verifiedBuyer().catch(() => null);
     const session = await createCheckoutSession({
       orderId: order.id,
@@ -368,7 +369,7 @@ async function handleCheckout(request: Request) {
         : giftCards
           ? GIFT_CARD_CHECKOUT_EXPIRY_MINUTES
           : CHECKOUT_EXPIRY_MINUTES,
-      recovery: !hasDrop && !giftCards,
+      recovery: !hasDrop && !hasListing && !giftCards,
       buyer: friendEmail && buyer?.email.toLowerCase() !== friendEmail ? null : buyer,
       customerEmail: friendEmail,
       codeEntry: !creatorId,

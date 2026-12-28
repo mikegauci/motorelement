@@ -87,7 +87,7 @@ export function offerSource(order: Order, stage: Stage, now = Date.now()) {
   const terms = termsFor(order, stage);
   if (!terms) return null;
   const items = (order.items ?? []).filter(
-    (i) => !i.customization?.lineKind && !i.customization?.dropBackgroundUrl,
+    (i) => !i.customization?.lineKind && !i.customization?.listing && !i.customization?.dropBackgroundUrl,
   );
   items.sort((a, b) => a.id.localeCompare(b.id));
   for (const item of items) {

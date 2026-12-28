@@ -115,7 +115,7 @@ async function loadRefundState(order: Order): Promise<OrderRefundState | null> {
 }
 
 function itemTitle(item: OrderItem, product: Product | undefined) {
-  return [product?.name ?? "Product", item.size, item.color].filter(Boolean).join(" · ");
+  return [item.customization?.listing?.name ?? product?.name ?? "Product", item.size, item.color].filter(Boolean).join(" · ");
 }
 
 function ItemCard({
@@ -155,6 +155,7 @@ function ItemCard({
   }
   const layout = c.designerLayout;
   const extras = [
+    c.listing && "Customer's Corner design",
     c.oppositeSide && oppositeSideLabel(c.oppositeSide, c.oppositeSideFee),
     item.downloadArtwork && "Digital download",
     item.includeSourceFiles && "Source files",
