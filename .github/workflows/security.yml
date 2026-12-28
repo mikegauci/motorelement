@@ -23,6 +23,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run test:security
       - run: npm run test:analytics
+      - run: npm run test:popup
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run lint
   database:
@@ -41,6 +42,8 @@ jobs:
             run: npm run test:referrals && npm run test:marketing
           - name: shared designs, cars and reminders
             run: npm run test:shared-designs && npm run test:cars && npm run test:gift-reminders
+          - name: customers corner
+            run: npm run test:corner
     services:
       postgres:
         image: postgres:17
