@@ -247,7 +247,7 @@ export default function CartPage() {
             </div>
           </div>
 
-          {!giftCards.quote && <SavedCodeNote className="mt-6" />}
+          <SavedCodeNote giftCards={giftCards} className="mt-6" />
           <CartGiftCards giftCards={giftCards} className="mt-6 border-t border-border pt-6" />
 
           <div className="mt-6 border-t border-border pt-6">

@@ -26,18 +26,18 @@ export function savedCodeCookieOptions(expires?: Date) {
   };
 }
 
-export function codeBeatsBundle({
-  bundleSavingsCents,
+export function codeSavesMore({
+  savingsCents,
   discountedSubtotalCents,
   percentOff,
 }: {
-  bundleSavingsCents: number;
+  savingsCents: number;
   discountedSubtotalCents: number;
   percentOff: number;
 }) {
-  if (bundleSavingsCents <= 0) return true;
-  const fullPriceSubtotal = discountedSubtotalCents + bundleSavingsCents;
-  return Math.round((fullPriceSubtotal * percentOff) / 100) > bundleSavingsCents;
+  if (savingsCents <= 0) return true;
+  const fullPriceSubtotal = discountedSubtotalCents + savingsCents;
+  return Math.round((fullPriceSubtotal * percentOff) / 100) > savingsCents;
 }
 
 export interface SavedCodeState {

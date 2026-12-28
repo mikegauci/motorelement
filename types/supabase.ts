@@ -188,9 +188,9 @@ export type Database = {
         ]
       }
       customers_corner_settings: {
-        Row: { enabled: boolean; id: number; updated_at: string; updated_by: string | null }
+        Row: { enabled: boolean; id: number; payout_list_sent_on: string | null; updated_at: string; updated_by: string | null }
         Insert: { id?: number }
-        Update: { enabled?: boolean; updated_at?: string; updated_by?: string | null }
+        Update: { enabled?: boolean; payout_list_sent_on?: string | null; updated_at?: string; updated_by?: string | null }
         Relationships: []
       }
       customers_corner_listings: {
@@ -217,6 +217,7 @@ export type Database = {
           taken_down_at: string | null
           taken_down_reason: string | null
           created_at: string
+          link_code: string
           updated_at: string
         }
         Insert: {
@@ -274,6 +275,7 @@ export type Database = {
           status: string
           reason: string | null
           attempts: number
+          refund_due: boolean
           test_mode: boolean
           stripe_session_id: string | null
           stripe_payment_id: string | null
@@ -294,6 +296,11 @@ export type Database = {
           first_name: string
           instagram?: string | null
           test_mode: boolean
+          status?: string
+          reason?: string | null
+          attempts?: number
+          refund_due?: boolean
+          paid_at?: string | null
         }
         Update: {
           customer_id?: string | null
@@ -307,11 +314,124 @@ export type Database = {
           status?: string
           reason?: string | null
           attempts?: number
+          refund_due?: boolean
           stripe_session_id?: string | null
           stripe_payment_id?: string | null
           paid_at?: string | null
           updated_at?: string
         }
+        Relationships: []
+      }
+      customers_corner_owners: {
+        Row: {
+          id: string
+          customer_id: string
+          test_mode: boolean
+          payout_method: string | null
+          paypal_email: string | null
+          new_paypal_email: string | null
+          new_paypal_token_hash: string | null
+          new_paypal_expires_at: string | null
+          gift_card_id: string | null
+          erased_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: "customers_corner_owners_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers_corner_commissions: {
+        Row: {
+          id: string
+          owner_id: string
+          listing_id: string | null
+          order_id: string | null
+          order_item_id: string | null
+          test_mode: boolean
+          quantity: number
+          rate: number
+          earned: number
+          amount: number
+          paid_out: number
+          status: string
+          on_hold: boolean
+          delivered_at: string | null
+          payable_at: string | null
+          cancel_reason: string | null
+          decided_by: string | null
+          decided_at: string | null
+          sale_email_sent_at: string | null
+          ready_email_sent_at: string | null
+          review_alert_sent_at: string | null
+          email_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: never
+        Update: {
+          sale_email_sent_at?: string | null
+          ready_email_sent_at?: string | null
+          review_alert_sent_at?: string | null
+          email_error?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_corner_commissions_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "customers_corner_owners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customers_corner_commissions_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "customers_corner_listings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customers_corner_commissions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers_corner_payouts: {
+        Row: {
+          id: string
+          owner_id: string
+          test_mode: boolean
+          method: string
+          status: string
+          amount: number
+          paypal_email: string | null
+          paypal_reference: string | null
+          opened_by: string | null
+          paid_by: string | null
+          paid_at: string | null
+          email_sent_at: string | null
+          email_error: string | null
+          created_at: string
+        }
+        Insert: never
+        Update: { email_sent_at?: string | null; email_error?: string | null }
+        Relationships: []
+      }
+      customers_corner_payout_items: {
+        Row: { payout_id: string; commission_id: string; amount: number }
+        Insert: never
+        Update: never
         Relationships: []
       }
       customers_corner_builds: {
@@ -1787,6 +1907,9 @@ export type Database = {
           creator_id: string | null
           shared_design_id: string | null
           creator_commission: number
+          corner_commission: number
+          dispute_id: string | null
+          dispute_status: string | null
           customer_email: string | null
           customer_id: string | null
           delivered_at: string | null
@@ -2770,6 +2893,62 @@ export type Database = {
       orphaned_corner_previews: { Args: never; Returns: string[] }
       due_corner_fees: { Args: { p_order_id?: string }; Returns: string[] }
       corner_fee_totals: { Args: never; Returns: { paid_with: string; fees: number; amount: number }[] }
+      settle_corner_commission: { Args: { p_order_id: string }; Returns: undefined }
+      corner_orders_to_settle: { Args: { p_test_mode: boolean }; Returns: string[] }
+      record_order_dispute: {
+        Args: { p_dispute_id: string; p_payment_id: string; p_status: string }
+        Returns: string | null
+      }
+      corner_balances: {
+        Args: { p_owner_id?: string; p_test_mode: boolean }
+        Returns: {
+          owner_id: string
+          pending: number
+          ready: number
+          sending: number
+          paid: number
+          credited: number
+          in_review: number
+        }[]
+      }
+      corner_design_sales: {
+        Args: { p_owner_id?: string; p_test_mode: boolean }
+        Returns: {
+          listing_id: string | null
+          owner_id: string
+          sold: number | null
+          pending: number
+          ready: number
+          earned: number
+        }[]
+      }
+      open_corner_payout: {
+        Args: { p_actor: string; p_minimum: number; p_owner_id: string }
+        Returns: Database["public"]["Tables"]["customers_corner_payouts"]["Row"]
+      }
+      mark_corner_payout_paid: { Args: { p_actor: string; p_payout_id: string; p_reference: string }; Returns: string | null }
+      cancel_corner_payout: { Args: { p_payout_id: string }; Returns: boolean }
+      settle_corner_credit: {
+        Args: { p_code_encrypted: string; p_code_hash: string; p_code_last4: string; p_owner_id: string }
+        Returns: Json
+      }
+      corner_credits_to_settle: { Args: { p_test_mode: boolean }; Returns: string[] }
+      decide_corner_commission: {
+        Args: { p_actor: string; p_id: string; p_reason: string | null; p_status: string }
+        Returns: string | null
+      }
+      set_corner_payout_method: {
+        Args: {
+          p_customer_id: string
+          p_expires_at?: string
+          p_method: string
+          p_paypal_email?: string
+          p_test_mode: boolean
+          p_token_hash?: string
+        }
+        Returns: string
+      }
+      confirm_corner_paypal: { Args: { p_token_hash: string }; Returns: string | null }
       clean_shared_designs: { Args: never; Returns: undefined }
       orphaned_shared_pictures: { Args: never; Returns: string[] }
       creator_click_totals: { Args: { p_creator_id: string }; Returns: { recent: number; total: number }[] }

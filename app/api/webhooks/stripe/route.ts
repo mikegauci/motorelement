@@ -47,6 +47,7 @@ import {
   publishPaidFee,
   refundListingFee,
 } from "@/lib/customersCorner/ownerDesigns";
+import { handleOrderDispute } from "@/lib/orders/disputes";
 import { settleOrderRewards } from "@/lib/orders/settleRewards";
 import type { Order, OrderShippingAddress } from "@/types/order";
 import {
@@ -518,7 +519,8 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       return handleChargeRefunded(event.data.object, event);
     case "charge.dispute.created":
     case "charge.dispute.closed":
-      return handleGiftCardDispute(event.data.object, event.id);
+      await handleGiftCardDispute(event.data.object, event.id);
+      return handleOrderDispute(event.data.object);
     default:
       console.log("[stripe-webhook] Unhandled event:", event.type);
   }

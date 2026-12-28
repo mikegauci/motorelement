@@ -29,8 +29,8 @@ export async function alertReview(fee: FeeRow, order: Order, reason: string) {
   });
 }
 
-export async function alertRefundDue(fee: FeeRow, order: Order | null, reason: string) {
-  await sendAdminAlert({
+export async function alertRefundDue(fee: FeeRow, order: Order | null, reason: string): Promise<boolean> {
+  return sendAdminAlert({
     subject: `Refund a listing fee of ${formatCents(fee.amount - fee.amount_refunded)}`,
     orderId: order?.id,
     lines: [

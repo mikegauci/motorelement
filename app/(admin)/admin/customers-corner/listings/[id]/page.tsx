@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { GoogleShoppingTick, ListingStatusButton } from "@/components/admin/customersCorner/ListingControls";
 import { ListingForm } from "@/components/admin/customersCorner/ListingForm";
-import { formatDate } from "@/components/admin/orders/format";
+import { formatCents, formatDate } from "@/components/admin/orders/format";
 import { AdminPage } from "@/components/admin/ui/AdminPage";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { Panel, Row, Section } from "@/components/admin/ui/Detail";
@@ -12,6 +12,7 @@ import { isUuid } from "@/lib/admin/list";
 import { requireAdmin } from "@/lib/auth/admin";
 import { carName } from "@/lib/customersCorner/brands";
 import { getAdminListing } from "@/lib/customersCorner/listings";
+import { designSales } from "@/lib/customersCorner/owners";
 import {
   CARD_IMAGE_WIDTH,
   CORNER_ADMIN_PATH,
@@ -22,6 +23,8 @@ import {
   previewPath,
   productsFor,
 } from "@/lib/customersCorner/path";
+import { OWNER_PAYOUTS_PATH, ownerLinkPath } from "@/lib/customersCorner/terms";
+import { siteUrl } from "@/lib/email/layout";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +39,7 @@ export default async function AdminCornerListingPage({ params }: { params: Promi
   await requireAdmin();
   const listing = isUuid(id) ? await getAdminListing(id) : null;
   if (!listing) notFound();
+  const sales = (await designSales()).find(({ listing_id }) => listing_id === listing.id);
   const name = carName(listing);
   const live = listing.status === "live";
   const previews = productsFor(listing.product_types).flatMap((type) => {
@@ -113,6 +117,21 @@ export default async function AdminCornerListingPage({ params }: { params: Promi
               "No customer record"
             )}
           </Row>
+          <Row label="Sold">{sales?.sold ?? 0}</Row>
+          <Row label="Owner's commission">
+            {sales ? (
+              <Link href={`${OWNER_PAYOUTS_PATH}/${sales.owner_id}`} className="underline underline-offset-4">
+                {formatCents(sales.earned)}
+              </Link>
+            ) : (
+              formatCents(0)
+            )}
+          </Row>
+          {live && (
+            <Row label="Owner's link">
+              <span className="break-all">{`${siteUrl()}${ownerLinkPath(listing.link_code)}`}</span>
+            </Row>
+          )}
           <Row label="Google Shopping">
             <GoogleShoppingTick id={listing.id} name={name} enabled={listing.google_shopping} />
           </Row>

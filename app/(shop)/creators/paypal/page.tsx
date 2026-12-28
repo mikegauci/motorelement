@@ -38,7 +38,7 @@ export default async function CreatorPaypalPage({
   return (
     <div className="mx-auto max-w-2xl px-6 py-16 md:py-24">
       <h1 className="font-heading text-[44px] leading-none text-white md:text-display">Confirm your PayPal email</h1>
-      <ConfirmPaypal token={token} paypalEmail={paypalEmail} />
+      <ConfirmPaypal endpoint="/api/creators/paypal" token={token} paypalEmail={paypalEmail} />
     </div>
   );
 }

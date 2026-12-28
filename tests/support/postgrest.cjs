@@ -11,6 +11,9 @@ const RELATIONS = {
     orders: "(select row_to_json(e) from (select COLS from public.orders j where j.id = t.order_id) e)",
     gift_cards: "(select row_to_json(e) from (select COLS from public.gift_cards j where j.id = t.gift_card_id) e)",
   },
+  customers_corner_owners: {
+    customers: "(select row_to_json(e) from (select COLS from public.customers j where j.id = t.customer_id) e)",
+  },
   gift_reminder_subscribers: {
     gift_reminder_dates:
       "(select coalesce(json_agg(e), '[]') from (select COLS from public.gift_reminder_dates j where j.subscriber_id = t.id) e)",
@@ -29,7 +32,7 @@ const RELATIONS = {
       "(select row_to_json(e) from (select COLS from public.gift_card_purchases j where j.gift_card_id = t.id) e)",
   },
 };
-const LIST_FUNCTIONS = ["referral_orders_to_settle", "creator_orders_to_settle", "creator_balances", "creator_click_totals", "list_shared_designs", "shared_design_totals", "shared_design_sources", "orphaned_shared_pictures", "customers_corner_brands", "orphaned_corner_previews", "due_corner_fees", "corner_fee_totals"];
+const LIST_FUNCTIONS = ["referral_orders_to_settle", "creator_orders_to_settle", "creator_balances", "creator_click_totals", "list_shared_designs", "shared_design_totals", "shared_design_sources", "orphaned_shared_pictures", "customers_corner_brands", "orphaned_corner_previews", "due_corner_fees", "corner_fee_totals", "corner_balances", "corner_design_sales", "corner_orders_to_settle", "corner_credits_to_settle"];
 const OPERATORS = { eq: "=", neq: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=", ilike: "ilike" };
 
 const literal = (value) => {

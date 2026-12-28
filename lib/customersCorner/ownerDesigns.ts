@@ -128,6 +128,21 @@ async function clearOpenCheckout(itemId: string) {
   await deleteUnpaidFee(open.id);
 }
 
+export async function closeListingCheckouts(customerId: string) {
+  const { data, error } = await requireServiceClient()
+    .from(TABLE)
+    .select("stripe_session_id")
+    .eq("customer_id", customerId)
+    .eq("paid_with", "account")
+    .eq("status", "pending");
+  if (error) throw new Error(`Open listing checkouts: ${error.message}`);
+  for (const { stripe_session_id: sessionId } of data) {
+    if (!sessionId) continue;
+    const session = await getStripe().checkout.sessions.retrieve(sessionId);
+    if (session.status === "open") await getStripe().checkout.sessions.expire(sessionId);
+  }
+}
+
 export async function deleteUnpaidFee(id: string) {
   const { error } = await requireServiceClient().from(TABLE).delete().eq("id", id).eq("status", "pending");
   if (error) throw new Error(`Listing fee cleanup: ${error.message}`);

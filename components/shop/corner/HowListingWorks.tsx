@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Check, X } from "lucide-react";
 import { LISTING_FEES, MAX_LISTING_FEE, OWNER_SHARE_PERCENT } from "@/lib/customersCorner/fees";
+import { OWNER_LINK_PERCENT, OWNER_MINIMUM_PAYOUT, OWNER_PAYABLE_DAYS } from "@/lib/customersCorner/terms";
 import { formatCents } from "@/lib/shop/upsells";
 
 const BUILDS = "/images/gallery/builds";
@@ -70,7 +71,7 @@ function Calculator({ teePrice }: { teePrice: number }) {
       />
       <p className="mt-2 text-sm text-neutral-300">
         An example, not a promise. It uses today&apos;s lowest tee price of {formatCents(teePrice)}. You earn slightly less when
-        buyers use your 10% off link.
+        buyers use your {OWNER_LINK_PERCENT}% off link.
       </p>
     </div>
   );
@@ -158,7 +159,7 @@ export function HowListingWorks({ teePrice, onClose }: { teePrice: number | null
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="border border-border bg-carbon p-5">
             <h3 className="font-heading text-2xl uppercase leading-none">Get paid</h3>
-            <p className="mt-2 text-sm text-neutral-300">Money to your PayPal, once you&apos;ve earned $25 or more.</p>
+            <p className="mt-2 text-sm text-neutral-300">Money to your PayPal at the start of the month, once {OWNER_MINIMUM_PAYOUT} is ready.</p>
           </div>
           <div className="border border-border bg-carbon p-5">
             <h3 className="font-heading text-2xl uppercase leading-none">Save on your next order</h3>
@@ -181,7 +182,7 @@ export function HowListingWorks({ teePrice, onClose }: { teePrice: number | null
           <li>The page shows your artwork, your car&apos;s details, your first name and your Instagram if you add it. We never show your photo.</li>
           <li>You can take your design down at any time.</li>
           <li>
-            Earnings are ready 30 days after a sale is delivered. Your own orders don&apos;t count, and we can&apos;t say how many
+            Earnings are ready {OWNER_PAYABLE_DAYS} days after a sale is delivered. Refunds and your own orders don&apos;t count, and we can&apos;t say how many
             people will buy.
           </li>
         </ul>

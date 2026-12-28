@@ -95,6 +95,7 @@ export interface PricedLine {
   order: PendingOrderItemInput;
   drop?: ProductDrop;
   cornerListing?: ListingDetails;
+  design?: { id: string; customerId: string | null };
 }
 
 interface DraftLine extends PricedLine {
@@ -361,6 +362,7 @@ export async function priceCheckoutItems(
           .catch((error) => (error instanceof ListingUnavailableError ? fail(error.message) : Promise.reject(error)));
         return {
           product,
+          design: line.design,
           order: {
             productId: product.id,
             quantity: item.quantity,
@@ -665,21 +667,30 @@ export function orderTotal(lines: PricedLine[]): number {
   );
 }
 
-export function bundleSavingsCents(lines: PricedLine[]): number {
-  return lines.reduce((sum, { order }) => {
-    const { lineKind, listPrice } = order.customization;
-    if (lineKind !== "bundle" || listPrice === undefined) return sum;
-    return sum + (listPrice - order.price) * order.quantity;
+function replaceableListPrice({ order }: PricedLine): number | undefined {
+  const { lineKind, listPrice, ownerLinkPercent } = order.customization;
+  return lineKind === "bundle" || ownerLinkPercent ? listPrice : undefined;
+}
+
+export function usesOwnerLink(lines: PricedLine[]): boolean {
+  return lines.some(({ order }) => order.customization.ownerLinkPercent);
+}
+
+export function lineSavingsCents(lines: PricedLine[]): number {
+  return lines.reduce((sum, line) => {
+    const { price, quantity } = line.order;
+    return sum + ((replaceableListPrice(line) ?? price) - price) * quantity;
   }, 0);
 }
 
-export function withoutBundlePricing(lines: PricedLine[]): PricedLine[] {
+export function atListPrice(lines: PricedLine[]): PricedLine[] {
   return lines.map((line) => {
-    const { lineKind, listPrice } = line.order.customization;
-    if (lineKind !== "bundle" || listPrice === undefined) return line;
+    const listPrice = replaceableListPrice(line);
+    if (listPrice === undefined) return line;
     const customization = { ...line.order.customization };
     delete customization.lineKind;
     delete customization.bundleDiscountPercent;
+    delete customization.ownerLinkPercent;
     delete customization.listPrice;
     return { ...line, order: { ...line.order, price: listPrice, customization } };
   });

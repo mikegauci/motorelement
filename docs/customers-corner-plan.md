@@ -49,6 +49,17 @@ Product costs and margins are the owner's call and are not part of this plan.
 - Nothing is earned on own purchases.
 - When a creator code is used, the design's owner earns on that item and the creator on the rest of the order.
 
+Agreed 2026-12-28:
+
+- The owner picks PayPal or store credit in their account and can switch at any time for money not paid out yet. Until they pick, the money waits and never expires.
+- Store credit is automatic. Each ready sale adds to one credit code per owner, which never expires. After a later refund, unspent credit is taken back, and any spent part comes off the next earnings.
+- An order with the owner's email or account earns nothing. If only the delivery address matches, the commission waits for staff.
+- An owner who is also a creator gets two separate payouts, each with its own $25 minimum.
+- The owner's link and other codes never add up. The bigger saving wins. Bundle prices on the buyer's own items stay.
+- After a take-down, the owner keeps the commission on sales already paid. Staff can cancel a commission by hand.
+- Part refunds are shared between all products by price.
+- Customers whose design was listed by staff earn the same 10%.
+
 ## PR 1: Listings, public pages and admin
 
 - [x] Listing data model, with row level security and an off switch.
@@ -70,13 +81,19 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 4: Owner links and commission
 
-- [ ] Owner links with 10% off.
-- [ ] Commission, store credit and payouts.
-- [ ] Google Shopping feed for ticked designs.
+- [x] Owner links with 10% off.
+- [x] Commission, store credit and payouts.
+- [x] Google Shopping feed for ticked designs.
 
-## Launch
+## Launch checklist
 
-- Set `LISTING_ON_PRODUCT_PAGES` in `lib/customersCorner/fees.ts` to `true`. It is off while the owner adds the first listings.
-- Turn the shop on once all four PRs are live.
-- Privacy policy and terms changes need the owner's approval first.
-- Each PR needs its SQL shown and approved before it is applied to the live project.
+Do these in order, once all four PRs are live and their SQL has been applied.
+
+1. Check that the Stripe live webhook sends `charge.dispute.created` and `charge.dispute.closed`, that gift card spending is on (owners can't use store credit without it), and that `ADMIN_ALERT_EMAIL` is set.
+2. Publish the approved privacy policy and terms wording.
+3. List the first designs, and tick the ones that should be on Google Shopping.
+4. Turn the shop on at `/admin/customers-corner/listings`.
+5. Check a listed design, an owner's link and `/feeds/google-shopping.xml` on the live site, without buying anything. The feed can take an hour to update.
+6. Set `LISTING_ON_PRODUCT_PAGES` in `lib/customersCorner/fees.ts` to `true` and deploy, so product pages offer a listing.
+
+After launch, look at `/admin/customers-corner/payouts` when the monthly list arrives, and whenever an email says a sale needs a review.

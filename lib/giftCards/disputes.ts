@@ -19,7 +19,7 @@ const SUBJECT: Record<DisputeState, string> = {
   lost: "Dispute lost",
 };
 
-function disputeState(disputes: Pick<Stripe.Dispute, "status">[]): DisputeState {
+export function disputeState(disputes: Pick<Stripe.Dispute, "status">[]): DisputeState {
   if (disputes.some((dispute) => dispute.status === "lost")) return "lost";
   return disputes.every((dispute) => NOT_LOST.has(dispute.status)) ? "won" : "open";
 }

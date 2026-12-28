@@ -7,7 +7,7 @@ const { startRestServer } = require("./support/postgrest.cjs");
 const { jar } = require("./support/nextStubs.cjs");
 const { deferred, runDeferred } = require("./support/nextServerStub.cjs");
 const { session: staff } = require("./support/authStub.cjs");
-const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
+const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 
 const DATABASE_URL = "https://db.example";
 Object.assign(process.env, {
@@ -106,9 +106,9 @@ const visit = (code, headers = { "user-agent": PHONE }, method = "GET") =>
 const clicksOf = async (owner) => (await one(`select * from public.creator_click_totals('${owner.id}')`)).total;
 
 test.before(async () => {
-  await db.setup(SHOP_SCHEMA);
+  await db.setup(SHOP_SCHEMA + STORAGE_SCHEMA);
   await sql("create function public.read_shopify_history(email_filter text, page_number int, reviews_only boolean) returns jsonb language sql as $$ select '{\"total\":0}'::jsonb $$", "postgres");
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226101010_creator_clicks", "20261226120000_creator_commissions", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees", "20261228170000_customers_corner_commission"]) db.migrate(`${file}.sql`);
   rest = await startRestServer(sql);
   globalThis.fetch = async (target, init) => {
     const url = String(target instanceof Request ? target.url : target);

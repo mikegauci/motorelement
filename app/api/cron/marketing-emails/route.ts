@@ -7,6 +7,7 @@ import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { sweepCreators } from "@/lib/creators/sweep";
 import { captureServerError } from "@/lib/observability/server";
 import { sweepListingPreviews } from "@/lib/customersCorner/artwork";
+import { sweepOwnerCommission } from "@/lib/customersCorner/ownerPayouts";
 import { sweepListingFees } from "@/lib/customersCorner/listingFees";
 import { sweepReferrals } from "@/lib/referrals/settle";
 import { sweepSharedDesigns } from "@/lib/sharedDesigns/designs";
@@ -75,11 +76,19 @@ export async function GET(request: Request) {
     await captureServerError(error, "customers_corner", { step: "sweep" });
   }
 
+  let cornerCommission: Awaited<ReturnType<typeof sweepOwnerCommission>> | null = null;
+  try {
+    cornerCommission = await sweepOwnerCommission();
+  } catch (error) {
+    console.error("[customers-corner] commission sweep failed:", error);
+    await captureServerError(error, "customers_corner", { step: "commission_sweep" });
+  }
+
   try {
     const result = await processDueMarketingEmails();
-    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner }));
-    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null && sharedDesigns !== null && customersCorner !== null;
-    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner }, { status: ok ? 200 : 500 });
+    console.log("[marketing-cron]", JSON.stringify({ ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner, cornerCommission }));
+    const ok = giftCards !== null && giftCardHolds !== null && referrals !== null && creators !== null && giftReminders !== null && sharedDesigns !== null && customersCorner !== null && cornerCommission !== null;
+    return NextResponse.json({ ok, ...result, giftCards, giftCardHolds, referrals, creators, giftReminders, sharedDesigns, customersCorner, cornerCommission }, { status: ok ? 200 : 500 });
   } catch (error) {
     console.error("[marketing-cron] failed:", error);
     await captureServerError(error, "marketing_cron");

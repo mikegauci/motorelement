@@ -11,16 +11,17 @@ import {
 } from "@/lib/stripe/helpers";
 import {
   CheckoutValidationError,
-  bundleSavingsCents,
+  atListPrice,
   dropStockMessage,
+  lineSavingsCents,
   orderTotal,
   priceCheckoutItems,
-  withoutBundlePricing,
+  usesOwnerLink,
   type PricedLine,
 } from "@/lib/checkout/pricing";
 import {
   SAVED_CODE_COOKIE,
-  codeBeatsBundle,
+  codeSavesMore,
   normalizeSavedCode,
 } from "@/lib/conversion/savedCode";
 import { findSavedPromotion, type SavedPromotion } from "@/lib/stripe/savedCode";
@@ -48,6 +49,7 @@ import {
   isSameOriginRequest,
 } from "@/lib/api/rateLimit";
 import { saveOrderFees } from "@/lib/customersCorner/listingFees";
+import { withSavedOwnerLink } from "@/lib/customersCorner/ownerLink";
 import { carForCheckout } from "@/lib/cars/promoted";
 import { readJsonBody } from "@/lib/api/imageInput";
 import { noteSharedDesignsOnOrder } from "@/lib/sharedDesigns/designs";
@@ -99,15 +101,15 @@ async function applySavedCode(lines: PricedLine[]): Promise<SavedCodeDecision> {
   }
   if (!promotion) return { lines, promotion: null, clearCookie: true };
 
-  const bundleSavings = bundleSavingsCents(lines);
-  const useCode = codeBeatsBundle({
-    bundleSavingsCents: bundleSavings,
+  const savings = lineSavingsCents(lines);
+  const useCode = codeSavesMore({
+    savingsCents: savings,
     discountedSubtotalCents: orderTotal(lines),
     percentOff: promotion.percentOff,
   });
   if (!useCode) return { lines, promotion: null, clearCookie: false, creatorId };
   return {
-    lines: bundleSavings > 0 ? withoutBundlePricing(lines) : lines,
+    lines: savings > 0 ? atListPrice(lines) : lines,
     promotion,
     clearCookie: false,
     friendEmail,
@@ -218,7 +220,7 @@ async function handleCheckout(request: Request) {
 
   let pricedLines;
   try {
-    pricedLines = await priceCheckoutItems(parsed.data?.items);
+    pricedLines = await withSavedOwnerLink(await priceCheckoutItems(parsed.data?.items));
   } catch (err) {
     if (err instanceof CheckoutValidationError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
@@ -381,7 +383,7 @@ async function handleCheckout(request: Request) {
       recovery: !hasDrop && !hasListing && !giftCards,
       buyer: friendEmail && buyer?.email.toLowerCase() !== friendEmail ? null : buyer,
       customerEmail: friendEmail,
-      codeEntry: !creatorId,
+      codeEntry: !creatorId && !usesOwnerLink(lines),
       analyticsId: validAnalyticsId(parsed.data?.analyticsId),
       car: await carForCheckout(parsed.data?.car),
       ...(promotion && { promotionCodeId: promotion.id }),

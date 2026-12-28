@@ -39,6 +39,7 @@ const KNOWN_PREFIXES = [
   "/product/",
   "/r/",
   "/c/",
+  "/d/",
   "/s/",
   "/account",
   "/auth/",

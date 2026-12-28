@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { createDatabase } = require("./support/postgres.cjs");
-const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
+const { SHOP_SCHEMA, STORAGE_SCHEMA } = require("./support/shopSchema.cjs");
 
 const db = createDatabase("creator_payouts");
 const { sql } = db;
@@ -41,8 +41,8 @@ const markPaid = (id) => sql(`select public.mark_creator_payout_paid('${id}',' R
 const due = async () => (await rows("select * from public.creator_orders_to_settle(true,10) as id")).map((row) => row.id);
 
 test.before(async () => {
-  await db.setup(SHOP_SCHEMA);
-  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226120000_creator_commissions"]) db.migrate(`${file}.sql`);
+  await db.setup(SHOP_SCHEMA + STORAGE_SCHEMA);
+  for (const file of ["20261225100526_gift_card_balances", "20261225104923_gift_card_purchases", "20261225174708_gift_card_spending", "20261225190403_gift_card_send_time", "20261225215714_refer_a_friend", "20261226081050_creator_applications", "20261226120000_creator_commissions", "20261227190000_customers_corner_listings", "20261228120000_customers_corner_fees", "20261228170000_customers_corner_commission"]) db.migrate(`${file}.sql`);
 });
 test.after(() => db.drop());
 

@@ -50,6 +50,7 @@ export interface OrderItemCustomization {
   lineKind?: "bundle" | "brand";
   bundleDiscountPercent?: number;
   listPrice?: number;
+  ownerLinkPercent?: number;
   dropBackgroundUrl?: string;
   dropBackgroundLabel?: string;
   oppositeSide?: "front" | "back";
