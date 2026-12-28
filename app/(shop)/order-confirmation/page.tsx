@@ -23,6 +23,7 @@ import { EXPRESS_DESIGNER_NOTE, shippingLabel } from "@/lib/shop/shipping";
 import { OrderOffers } from "@/components/shop/OrderOffers";
 import { ShareOrderItem } from "@/components/shop/share/ShareOrderItem";
 import { shareableItemIds } from "@/lib/sharedDesigns/orderDesigns";
+import { splitListingFee } from "@/lib/customersCorner/fees";
 import { canShareDesigns } from "@/lib/sharedDesigns/settings";
 import { OrderReferral } from "@/components/shop/referrals/OrderReferral";
 
@@ -170,6 +171,7 @@ export default async function OrderConfirmationPage({
 
         <div className="mt-6 divide-y divide-border">
           {items.map((item) => {
+            const { lineTotal, listingFee } = splitListingFee(item);
             const links = isPaid ? orderItemDownloadLinks(item, sessionId) : [];
             const label = [
               item.customization?.listing?.name ?? names.get(item.productId) ?? "Item",
@@ -190,9 +192,15 @@ export default async function OrderConfirmationPage({
                     </p>
                   </div>
                   <p className="font-mono text-sm text-white">
-                    {formatPrice(item.lineTotal)}
+                    {formatPrice(lineTotal)}
                   </p>
                 </div>
+                {listingFee && (
+                  <div className="mt-2 flex justify-between gap-4 font-body text-sm text-muted">
+                    <span>{listingFee.label}</span>
+                    <span className="font-mono">{formatPrice(listingFee.amount)}</span>
+                  </div>
+                )}
                 {(links.length > 0 || shareable.has(item.id)) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {links.map((link) => (

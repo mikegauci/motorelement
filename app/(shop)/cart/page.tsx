@@ -25,6 +25,8 @@ import { BrandTeeEditor, UpsellOffers } from "@/components/shop/upsell/UpsellOff
 import { EditTrigger, useCartEditActions } from "@/components/shared/cartEdit";
 import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
 import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
+import { ListingFeeRows } from "@/components/shop/corner/ListingFeeRows";
+import { cartListingFeeCents } from "@/lib/customersCorner/fees";
 import { useCartGiftCards } from "@/hooks/useCartGiftCards";
 import { bundleLabel, brandTeeLabel, cartLineKey, isBundleApplied } from "@/lib/shop/upsells";
 import { useCartOffers } from "@/components/providers/OfferSettingsProvider";
@@ -52,7 +54,7 @@ export default function CartPage() {
   const priorityFee = designerPriorityFeeCents(items);
   const priorityUnits = designerPriorityUnits(items);
   const itemsSubtotal =
-    totalPrice - downloadFee - illustrationFee - sourceFilesFee - priorityFee;
+    totalPrice - downloadFee - illustrationFee - sourceFilesFee - priorityFee - cartListingFeeCents(items);
 
   if (items.length === 0) {
     return (
@@ -236,6 +238,7 @@ export default function CartPage() {
                 </span>
               </div>
             )}
+            <ListingFeeRows />
             <div className="flex justify-between font-body text-sm">
               <span className="text-muted">Shipping</span>
               <span className="text-emerald-400">

@@ -55,6 +55,7 @@ export interface OrderItemCustomization {
   oppositeSide?: "front" | "back";
   oppositeSideFee?: number;
   listing?: ListedDesign;
+  listingFee?: { types: ("apparel" | "poster" | "canvas")[]; amount: number };
 }
 
 export interface OrderItem {

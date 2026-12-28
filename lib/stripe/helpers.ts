@@ -18,6 +18,7 @@ import { wallArtBlockedCountries } from "@/lib/shop/wallArt";
 import { siteUrl } from "@/lib/email/layout";
 import { orderItemName } from "@/lib/orders/itemName";
 import { bundleLabel } from "@/lib/shop/upsells";
+import { listingFeeLabel } from "@/lib/customersCorner/fees";
 import { oppositeSideLabel } from "@/lib/shop/oppositeSide";
 import {
   EXPRESS_SHIPPING_COUNTRY,
@@ -163,6 +164,9 @@ function toStripeLineItems(lines: PricedLine[]): LineItem[] {
         )
       );
     }
+
+    const { listingFee } = order.customization;
+    if (listingFee) extras.push(priceLine(listingFeeLabel(listingFee.types), listingFee.amount, 1));
 
     return [garment, ...extras];
   });

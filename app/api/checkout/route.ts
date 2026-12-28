@@ -47,6 +47,7 @@ import {
   ipRule,
   isSameOriginRequest,
 } from "@/lib/api/rateLimit";
+import { saveOrderFees } from "@/lib/customersCorner/listingFees";
 import { carForCheckout } from "@/lib/cars/promoted";
 import { readJsonBody } from "@/lib/api/imageInput";
 import { noteSharedDesignsOnOrder } from "@/lib/sharedDesigns/designs";
@@ -301,6 +302,14 @@ async function handleCheckout(request: Request) {
   if (!order) {
     console.error("[checkout] Pending order insert failed:", orderError);
     await captureServerError(orderError, "checkout", { step: "pending_order" });
+    return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
+  }
+
+  try {
+    await saveOrderFees(lines);
+  } catch (err) {
+    await updateOrderStatus(order.id, "cancelled");
+    await captureServerError(err, "customers_corner", { step: "checkout", orderId: order.id });
     return NextResponse.json({ error: "Checkout failed" }, { status: 500 });
   }
 

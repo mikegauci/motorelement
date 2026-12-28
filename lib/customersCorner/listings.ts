@@ -11,6 +11,7 @@ import type { Order, OrderItem } from "@/types/order";
 import { createListingArtwork, deleteListingArtwork, type ListingArtwork } from "./artwork";
 import { carName, isCornerBrand } from "./brands";
 import type { ListingDetails } from "./details";
+import { sortedTypes } from "./fees";
 import type { ListingType } from "./path";
 import type { CornerAccess } from "./settings";
 
@@ -28,6 +29,7 @@ const UNIQUE_VIOLATION = "23505";
 export const LISTINGS_PER_PAGE = 24;
 
 export class ListingError extends Error {}
+export class ListingBusyError extends ListingError {}
 
 export interface CornerListing {
   id: string;
@@ -64,7 +66,7 @@ function saveError(error: { code?: string; message: string }) {
   if (error.code === CHECK_VIOLATION) {
     return new ListingError("This order was refunded, cancelled or anonymised, so its design can't be listed.");
   }
-  if (error.code === LOCK_NOT_AVAILABLE) return new ListingError("This order is being changed. Try again in a moment.");
+  if (error.code === LOCK_NOT_AVAILABLE) return new ListingBusyError("This order is being changed. Try again in a moment.");
   if (error.code === UNIQUE_VIOLATION) return new ListingError("This design is already listed.");
   return new Error(`Corner listing: ${error.message}`);
 }
@@ -151,7 +153,7 @@ async function listableItem(itemId: string) {
   return { order, item, product };
 }
 
-async function suggestedBrand(item: OrderItem) {
+export async function suggestedBrand(item: OrderItem) {
   if (!item.generatedCarImageId) return "";
   const { data } = await requireServiceClient()
     .from("generated_car_images")
@@ -199,7 +201,7 @@ function newSlug(details: Pick<ListingDetails, "brand" | "model" | "year">) {
 export async function createListing(
   itemId: string,
   details: ListingDetails,
-  { listedBy }: { listedBy: AdminListing["listed_by"] }
+  { listedBy, agreedAt }: { listedBy: AdminListing["listed_by"]; agreedAt?: string }
 ): Promise<{ id: string; slug: string }> {
   const { order, item, product } = await listableItem(itemId);
   if ((await listingIdsForItems([itemId])).size > 0) throw new ListingError("This design is already listed.");
@@ -215,7 +217,7 @@ export async function createListing(
       customer_id: order.customerId,
       color: item.color,
       listed_by: listedBy,
-      owner_agreed_at: new Date().toISOString(),
+      owner_agreed_at: agreedAt ?? new Date().toISOString(),
     })
     .select("id,slug")
     .single();
@@ -224,6 +226,24 @@ export async function createListing(
     throw saveError(error);
   }
   return data;
+}
+
+export async function listingsForItems(itemIds: string[]): Promise<AdminListing[]> {
+  if (itemIds.length === 0) return [];
+  const { data, error } = await requireServiceClient().from(TABLE).select(ADMIN_COLUMNS).in("order_item_id", itemIds);
+  if (error) throw new Error(`Corner listings: ${error.message}`);
+  return data as unknown as AdminListing[];
+}
+
+export async function addListingTypes(listing: Pick<AdminListing, "id" | "product_types">, types: ListingType[]) {
+  const { data, error } = await requireServiceClient()
+    .from(TABLE)
+    .update({ product_types: sortedTypes([...listing.product_types, ...types]), updated_at: new Date().toISOString() })
+    .eq("id", listing.id)
+    .eq("status", "live")
+    .select("id");
+  if (error) throw saveError(error);
+  if (data.length === 0) throw new ListingError("This design was taken down.");
 }
 
 export async function updateListing(id: string, details: ListingDetails) {

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { GoogleShoppingTick, ListingStatusButton } from "@/components/admin/customersCorner/ListingControls";
 import { GiftCardSwitchPanel } from "@/components/admin/giftCards/GiftCardSwitchPanel";
-import { formatDate } from "@/components/admin/orders/format";
+import { formatCents, formatDate } from "@/components/admin/orders/format";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { buttonClass } from "@/components/admin/ui/classes";
+import { Section } from "@/components/admin/ui/Detail";
 import { DataTable, type Column } from "@/components/admin/ui/DataTable";
 import { ListToolbar } from "@/components/admin/ui/ListToolbar";
 import { Pagination } from "@/components/admin/ui/Pagination";
@@ -11,6 +12,8 @@ import { StatusBadge } from "@/components/admin/ui/StatusBadge";
 import { parseListParams, type SearchParams } from "@/lib/admin/list";
 import { requireAdmin } from "@/lib/auth/admin";
 import { carName } from "@/lib/customersCorner/brands";
+import { feeCar } from "@/lib/customersCorner/feeEmails";
+import { feeTotals, listFeesInReview } from "@/lib/customersCorner/listingFees";
 import { listAdminListings, type AdminListing } from "@/lib/customersCorner/listings";
 import {
   CARD_IMAGE_WIDTH,
@@ -96,8 +99,8 @@ export default async function AdminCornerListingsPage({
     defaultSort: { column: "created_at", ascending: false },
     filters: { status: STATUSES.map(({ value }) => value) },
   });
-  const result = await Promise.all([listAdminListings(params), getCornerSwitch()]).then(
-    ([list, setting]) => ({ ...list, setting }),
+  const result = await Promise.all([listAdminListings(params), getCornerSwitch(), listFeesInReview(), feeTotals()]).then(
+    ([list, setting, review, totals]) => ({ ...list, setting, review, totals }),
     (failure: Error) => ({ error: failure.message })
   );
 
@@ -118,6 +121,37 @@ export default async function AdminCornerListingsPage({
           <div className="mb-6">
             <GiftCardSwitchPanel name="corner" setting={result.setting} />
           </div>
+          {result.review.length > 0 && (
+            <div className="mb-6">
+              <Section title="Paid designs to look at" description="These wait here until you list them or turn them down.">
+                <ul className="divide-y divide-border">
+                  {result.review.map((fee) => (
+                    <li key={fee.id} className="flex flex-wrap items-center justify-between gap-3 py-3 font-body text-sm">
+                      <span className="min-w-0">
+                        <span className="block break-words font-bold text-white">{feeCar(fee)}</span>
+                        <span className="block text-muted">{fee.reason}</span>
+                      </span>
+                      <Link href={`${CORNER_ADMIN_PATH}/review/${fee.id}`} className={buttonClass.secondary}>
+                        Look at it
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            </div>
+          )}
+          {result.totals.length > 0 && (
+            <p className="mb-3 max-w-3xl font-body text-sm text-white">
+              Listing fees:{" "}
+              {result.totals
+                .map(({ paid_with, amount }) => `${formatCents(amount)} ${paid_with === "order" ? "with orders" : "from accounts"}`)
+                .join(", ")}
+              .{" "}
+              <span className="text-muted">
+                Fees paid with an order are part of that order&apos;s total. Fees paid from an account aren&apos;t in revenue or profit.
+              </span>
+            </p>
+          )}
           <p className="mb-6 max-w-3xl font-body text-sm text-muted">
             The Google Shopping tick is saved now and used once the feed includes these designs.
           </p>

@@ -166,6 +166,7 @@ test.before(async () => {
     ${variants.map(([type, size, color, price]) => `insert into public.product_variants(product_id,size,color,color_hex,price,title) values('${PRODUCTS[type]}','${size}','${color}','#000000',${price},'x');`).join("")}
     update public.product_variants set printify_variant_id=33750 where size='12×18';`);
   db.migrate("20261227190000_customers_corner_listings.sql");
+  db.migrate("20261228120000_customers_corner_fees.sql");
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : (input.url ?? input));
     if (url.origin === "https://api.printify.com") {

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { CartContext, type CartItem } from "@/hooks/useCart";
 import { downloadArtworkFeeCents } from "@/lib/shop/downloadArtwork";
 import { designerAddonsFeeCents } from "@/lib/shop/designerAddons";
+import { cartListingFeeCents, designKey } from "@/lib/customersCorner/fees";
 import { cartItemKey, cartLineKey, designRef, effectiveUnitPrice } from "@/lib/shop/upsells";
 import { useCartOffers } from "./OfferSettingsProvider";
 import { dollars, trackEvent } from "@/lib/analytics/ga";
@@ -116,6 +117,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           customersCornerOptIn:
             !!existing.customersCornerOptIn || !!item.customersCornerOptIn,
           generatedCarImageId: item.generatedCarImageId ?? existing.generatedCarImageId,
+          cornerListing: item.cornerListing,
           cornerPhotoRef: item.cornerPhotoRef ?? existing.cornerPhotoRef,
           cornerMockupUrl: item.cornerMockupUrl ?? existing.cornerMockupUrl,
         };
@@ -155,6 +157,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.filter((i) => cartLineKey(i) !== key));
   }, []);
 
+  const removeCornerListing = useCallback((item: CartItem) => {
+    const ref = designKey(item);
+    setItems((prev) => prev.map((i) => (designKey(i) === ref ? { ...i, cornerListing: undefined } : i)));
+  }, []);
+
   const updateQuantity = useCallback(
     (key: string, quantity: number) => {
       if (quantity < 1) {
@@ -184,7 +191,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     () =>
       items.reduce((sum, i) => sum + effectiveUnitPrice(i, items, offers) * i.quantity, 0) +
       downloadArtworkFeeCents(items) +
-      designerAddonsFeeCents(items),
+      designerAddonsFeeCents(items) +
+      cartListingFeeCents(items),
     [items, offers]
   );
 
@@ -196,6 +204,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       replaceItem,
       removeItem,
       updateQuantity,
+      removeCornerListing,
       unitPrice,
       clear,
       totalItems,
@@ -211,6 +220,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       replaceItem,
       removeItem,
       updateQuantity,
+      removeCornerListing,
       unitPrice,
       clear,
       totalItems,

@@ -32,6 +32,7 @@ import {
 import { SHIPPING_COUNTRIES } from "@/lib/shop/siteInfo";
 import { isWallArt } from "@/lib/shop/wallArt";
 import { isListable, listingIdsForItems } from "@/lib/customersCorner/listings";
+import { listingFeeLabel } from "@/lib/customersCorner/fees";
 import { CORNER_ADMIN_PATH } from "@/lib/customersCorner/path";
 import { getAdminVariants } from "@/lib/supabase/queries/catalog";
 import { getProductsByIds } from "@/lib/supabase/queries/products";
@@ -156,6 +157,7 @@ function ItemCard({
   const layout = c.designerLayout;
   const extras = [
     c.listing && "Customer's Corner design",
+    c.listingFee && `${listingFeeLabel(c.listingFee.types)} · ${formatCents(c.listingFee.amount)}`,
     c.oppositeSide && oppositeSideLabel(c.oppositeSide, c.oppositeSideFee),
     item.downloadArtwork && "Digital download",
     item.includeSourceFiles && "Source files",

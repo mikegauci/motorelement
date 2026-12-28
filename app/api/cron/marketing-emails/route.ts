@@ -7,6 +7,7 @@ import { processDueMarketingEmails } from "@/lib/marketing/queue";
 import { sweepCreators } from "@/lib/creators/sweep";
 import { captureServerError } from "@/lib/observability/server";
 import { sweepListingPreviews } from "@/lib/customersCorner/artwork";
+import { sweepListingFees } from "@/lib/customersCorner/listingFees";
 import { sweepReferrals } from "@/lib/referrals/settle";
 import { sweepSharedDesigns } from "@/lib/sharedDesigns/designs";
 
@@ -66,9 +67,9 @@ export async function GET(request: Request) {
     await captureServerError(error, "shared_designs", { step: "sweep" });
   }
 
-  let customersCorner: Awaited<ReturnType<typeof sweepListingPreviews>> | null = null;
+  let customersCorner: Awaited<ReturnType<typeof sweepListingPreviews>> & Awaited<ReturnType<typeof sweepListingFees>> | null = null;
   try {
-    customersCorner = await sweepListingPreviews();
+    customersCorner = { ...(await sweepListingFees()), ...(await sweepListingPreviews()) };
   } catch (error) {
     console.error("[customers-corner] sweep failed:", error);
     await captureServerError(error, "customers_corner", { step: "sweep" });

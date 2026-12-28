@@ -1,4 +1,5 @@
 import { getResend, reportEmailFailure } from './resend'
+import { splitListingFee } from '@/lib/customersCorner/fees'
 import { emailFrom, emailReplyTo, siteUrl } from './layout'
 import { sendAdminAlert } from './sendAdminAlert'
 import {
@@ -122,7 +123,7 @@ async function buildOrderEmailData(
       size: item.size,
       color: item.color,
       quantity: item.quantity,
-      lineTotal: item.lineTotal,
+      ...splitListingFee(item),
       thumbnailUrl: emailImageUrl(orderItemImage(item, products)),
       designer: item.illustrationMode === 'designer',
       designerPriority: item.designerPriority,

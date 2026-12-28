@@ -8,6 +8,12 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 - The owner of the design pays a one-time fee: $5 for apparel (t-shirt and hoodie), $2.50 for a poster, $2.50 for a canvas, or $8 for all three.
 - They can list when they order, and later from their account.
+- The fee is per design, whatever the quantity. Adding products later costs their normal price, never more than $8 in total.
+- Paid with an order, codes and gift cards cover the fee, and it counts for creator commission and the $30 refer a friend minimum. From the account it is card only.
+- The owner of the design fills in the brand, model, first name and optional year. The brand is suggested from the photo.
+- Swear words, links and phone numbers are accepted, but the design then waits for staff.
+- The fee is refunded only if the design never goes live. A full order refund includes a fee paid with that order.
+- The owner of the design gets one email when it goes live, and the shop owner a short alert.
 - Before paying, they confirm that the photo is theirs and that the shop can sell the design.
 - The design goes live automatically once the fee is paid. Staff can take any design down.
 - Any finished design from a paid order can be listed: AI artwork, approved designer artwork, designs first ordered on a mug, limited drop designs, and Etsy and manual orders.
@@ -58,9 +64,9 @@ Product costs and margins are the owner's call and are not part of this plan.
 
 ## PR 3: Listing fees
 
-- [ ] Pay the fee with the order or later from the account.
-- [ ] Replace the free opt-in box, and add a "How it works" popup that never promises sales.
-- [ ] Let owners see and take down their own listings.
+- [x] Pay the fee with the order or later from the account.
+- [x] Replace the free opt-in box, and add a "How it works" popup that never promises sales.
+- [x] Let owners see and take down their own listings.
 
 ## PR 4: Owner links and commission
 

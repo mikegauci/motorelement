@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  rejectFeeAction,
   restoreListingAction,
   setGoogleShoppingAction,
   takeDownListingAction,
@@ -10,6 +11,7 @@ import {
 import { ConfirmDialog } from "@/components/admin/ui/ConfirmDialog";
 import { buttonClass } from "@/components/admin/ui/classes";
 import { useAdminAction } from "@/components/admin/ui/useAdminAction";
+import { CORNER_ADMIN_PATH } from "@/lib/customersCorner/path";
 
 export function GoogleShoppingTick({ id, name, enabled }: { id: string; name: string; enabled: boolean }) {
   const router = useRouter();
@@ -50,6 +52,34 @@ export function ListingStatusButton({ id, live }: { id: string; live: boolean })
         }
         confirmLabel={live ? "Take down" : "Restore"}
         tone={live ? "danger" : "primary"}
+        pending={pending}
+        onConfirm={() => run({ id })}
+        onCancel={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+export function RejectFeeButton({ id }: { id: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const { run, pending } = useAdminAction(rejectFeeAction, {
+    onSuccess: () => {
+      setOpen(false);
+      router.push(CORNER_ADMIN_PATH);
+    },
+  });
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={buttonClass.danger}>
+        Turn down
+      </button>
+      <ConfirmDialog
+        open={open}
+        title="Turn this design down"
+        description="It won't be listed. You'll get an email with the fee to refund. The customer isn't told, so write to them yourself."
+        confirmLabel="Turn down"
+        tone="danger"
         pending={pending}
         onConfirm={() => run({ id })}
         onCancel={() => setOpen(false)}

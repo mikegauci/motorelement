@@ -20,6 +20,7 @@ import { SavedCodeNote } from "@/components/shop/SavedCodeNote";
 import { CartGiftCards, GiftCardTotals } from "@/components/shop/giftCards/CartGiftCards";
 import { useCartGiftCards } from "@/hooks/useCartGiftCards";
 import { toCheckoutItem } from "@/lib/checkout/cartItem";
+import { ListingFeeRows } from "@/components/shop/corner/ListingFeeRows";
 import {
   DOWNLOAD_ARTWORK_LABEL,
   DOWNLOAD_ARTWORK_PRICE_CENTS,
@@ -270,6 +271,7 @@ export function CheckoutForm({ detectedCountry }: { detectedCountry: ShippingCou
                   </p>
                 </div>
               )}
+              <ListingFeeRows className="py-4 font-body text-sm" />
             </div>
 
             <fieldset className="mt-6 border-t border-border pt-6">

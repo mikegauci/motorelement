@@ -38,6 +38,7 @@ export function CartOfferPreview({ catalog, offers }: { catalog: UpsellCatalog; 
       replaceItem: () => false,
       removeItem: noop,
       updateQuantity: noop,
+      removeCornerListing: noop,
       unitPrice: (item: CartItem) => effectiveUnitPrice(item, items, offers),
       clear: noop,
       totalItems: 1,

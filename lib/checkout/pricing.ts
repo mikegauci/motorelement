@@ -1,4 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { buyableListing, listedLine, ListingUnavailableError, type BuyableListing } from "@/lib/customersCorner/buying";
+import { listingDetailsSchema, type ListingDetails } from "@/lib/customersCorner/details";
+import { combineListingFees } from "@/lib/customersCorner/fees";
+import { cornerAccess } from "@/lib/customersCorner/settings";
 import { artworkObject } from "@/lib/downloads/artwork";
 import { darkHeatherVariants } from "@/lib/printify/brandTee";
 import { getOfferSettings } from "@/lib/offers/settingsServer";
@@ -68,6 +72,7 @@ interface CheckoutItemInput {
   thumbnailUrl?: string;
   customersCornerOptIn?: boolean;
   generatedCarImageId?: string;
+  cornerListing?: unknown;
   corner?: { photoRef?: string; mockupUrl?: string };
   designer?: {
     artworkSide?: "front" | "back";
@@ -89,9 +94,11 @@ export interface PricedLine {
   product: Product;
   order: PendingOrderItemInput;
   drop?: ProductDrop;
+  cornerListing?: ListingDetails;
 }
 
 interface DraftLine extends PricedLine {
+  designKey?: string;
   bundleSourceRef?: string;
 }
 
@@ -214,6 +221,45 @@ function compact<T extends object>(value: T): T {
   return Object.fromEntries(
     Object.entries(value).filter(([, v]) => v !== undefined)
   ) as T;
+}
+
+async function wantedListing(item: CheckoutItemInput, isDesigner: boolean) {
+  if (!item.cornerListing || item.kind === "bundle") return {};
+  if ((await cornerAccess()) === "closed") {
+    fail("Customer's Corner isn't taking new designs right now. Remove the listing from your cart to check out.");
+  }
+  const input = record(item.cornerListing);
+  if (input.agreed !== true) fail("Confirm that the photo is yours before listing your design.");
+  const details = listingDetailsSchema.safeParse(input);
+  if (!details.success) {
+    fail(`Your Customer's Corner details need a change: ${details.error.issues[0].message}.`);
+  }
+  const { front, back } = item.artwork ?? {};
+  const artwork = item.artworkSide === "back" ? back ?? front : front ?? back;
+  const designKey = isDesigner ? item.designer?.customerPhotoUrl : item.generatedCarImageId || artwork;
+  return { cornerListing: details.data, designKey };
+}
+
+function applyListingFees(lines: DraftLine[]): DraftLine[] {
+  const fees = combineListingFees(lines, ({ cornerListing, designKey }) =>
+    cornerListing && designKey ? { design: designKey, types: cornerListing.product_types } : null
+  );
+  return lines.map((priced) => {
+    const { cornerListing, ...line } = priced;
+    delete line.designKey;
+    const fee = fees.get(priced);
+    if (!fee || !cornerListing) return line;
+    return {
+      ...line,
+      cornerListing: { ...cornerListing, product_types: fee.types },
+      order: {
+        ...line.order,
+        id: randomUUID(),
+        addonsTotal: line.order.addonsTotal + fee.amount,
+        customization: { ...line.order.customization, listingFee: fee },
+      },
+    };
+  });
 }
 
 async function loadPurchasableProduct(
@@ -482,6 +528,7 @@ export async function priceCheckoutItems(
         ...(lineKind === "bundle" && !drop && typeof item.bundleSourceRef === "string"
           ? { bundleSourceRef: item.bundleSourceRef }
           : {}),
+        ...(await wantedListing(item, isDesigner)),
       } satisfies DraftLine;
     })
   );
@@ -492,7 +539,7 @@ export async function priceCheckoutItems(
 
   if (!allowNonPublic) await assertDropStock(drafts);
 
-  return drafts.map((line) => applyBundlePricing(line, drafts, offers));
+  return applyListingFees(drafts).map((line, _index, lines) => applyBundlePricing(line, lines, offers));
 }
 
 export function dropStockMessage(name: string, left: number): string {

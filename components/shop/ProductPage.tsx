@@ -30,6 +30,12 @@ import { directUpload } from "@/lib/uploads/directUpload";
 import { useDesignActivity } from "@/hooks/useDesignActivity";
 import { useSavedDesignRestore } from "@/hooks/useSavedDesignRestore";
 import EmailMyDesign from "./customizer/EmailMyDesign";
+import { EMPTY_LISTING, ListingFields, type ListingDraft } from "./corner/ListingFields";
+import { useCarTags } from "@/hooks/useCarTags";
+import { useListingOffer } from "@/hooks/useListingOffer";
+import { isCornerBrand } from "@/lib/customersCorner/brands";
+import type { ListingProblems } from "@/lib/customersCorner/details";
+import { listingFeeCents, sortedTypes } from "@/lib/customersCorner/fees";
 import { ShareArtwork } from "./share/ShareArtwork";
 import { DOWNLOAD_ARTWORK_PRICE_CENTS } from "@/lib/shop/downloadArtwork";
 import {
@@ -94,6 +100,8 @@ function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+const LISTING_SECTION_ID = "list-design";
+
 export default function ProductPage({
   product,
   options,
@@ -155,11 +163,23 @@ export default function ProductPage({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [downloadExportError, setDownloadExportError] = useState<string | null>(null);
+  const [listing, setListing] = useState<ListingDraft>(EMPTY_LISTING);
+  const [listingErrors, setListingErrors] = useState<ListingProblems | null>(null);
+  const listingOffer = useListingOffer(!isStudio);
+  const carMake = useCarTags(listingOffer ? carGenerationId : null)?.make;
+  const suggestedBrand = useRef("");
   const ctaRef = useRef<HTMLDivElement>(null);
   const galleryImageCount = galleryImages.length;
   const [galleryIndex, setGalleryIndex] = useState<number | null>(
     () => (!isStudio && galleryImageCount > 0 ? 0 : null)
   );
+
+  useEffect(() => {
+    if (!carMake || !isCornerBrand(carMake)) return;
+    const previous = suggestedBrand.current;
+    suggestedBrand.current = carMake;
+    setListing((draft) => (draft.brand === previous ? { ...draft, brand: carMake } : draft));
+  }, [carMake]);
 
   const isFrontOnly = isFrontOnlyProduct(product.type);
   const dropStatus = useDropStatus(drop);
@@ -270,6 +290,7 @@ export default function ProductPage({
     editRestored.current = editLine.lineId ?? null;
     setDownloadArtworkEnabled(!!editLine.downloadArtwork);
     setCustomersCornerOptIn(!!editLine.customersCornerOptIn);
+    if (editLine.cornerListing) setListing(editLine.cornerListing);
   }, [editLine, setDownloadArtworkEnabled, setCustomersCornerOptIn]);
   const finishEdit = useCallback(() => {
     endDesignHandoff();
@@ -328,7 +349,17 @@ export default function ProductPage({
   const itemPrice = bundleApplies
     ? bundleUnitPrice(displayPrice + oppositeSideCents, offers)
     : displayPrice + oppositeSideCents;
-  const ctaPrice = formatPrice(itemPrice + addonCents);
+  const canList = !!listingOffer && illustrationMode !== null && !bundleSourceRef;
+  const wantsListing = canList && listing.product_types.length > 0;
+  const listedInCart = cartItems.flatMap((item) =>
+    item.cornerListing && carGenerationId && item.generatedCarImageId === carGenerationId && item !== editLine
+      ? item.cornerListing.product_types
+      : []
+  );
+  const listingCents = wantsListing
+    ? listingFeeCents(sortedTypes([...listedInCart, ...listing.product_types])) - listingFeeCents(sortedTypes(listedInCart))
+    : 0;
+  const ctaPrice = formatPrice(itemPrice + addonCents + listingCents);
   const steps = productStepStatus({
     hasVariant: !!selectedVariant,
     hasPhoto: !!customerPhotoDataUrl,
@@ -601,8 +632,27 @@ export default function ProductPage({
     setTimeout(() => setAdded(null), 2000);
   }
 
+  async function checkListing() {
+    if (!wantsListing) return true;
+    setUploading(true);
+    try {
+      const { listingProblems } = await import("@/lib/customersCorner/details");
+      const problems = listingProblems(listing);
+      setListingErrors(problems);
+      if (problems) scrollToStep(LISTING_SECTION_ID);
+      return !problems;
+    } catch {
+      setDownloadExportError("We couldn't check your listing details. Please try again.");
+      return false;
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function handleAddToCart(mode: CartCommitMode = "add") {
     if (!selectedVariant || !selectedSizeObj) return;
+    if (!(await checkListing())) return;
+    const cornerListing = wantsListing ? { cornerListing: { ...listing, agreed: true as const } } : {};
     void loadCatalog();
     const designId = crypto.randomUUID();
 
@@ -681,6 +731,7 @@ export default function ProductPage({
             : {}),
           ...(designerPriority ? { designerPriority: true } : {}),
           ...(customersCornerOptIn ? { customersCornerOptIn: true } : {}),
+          ...cornerListing,
           ...(persistedThumbnailUrl
             ? { thumbnailUrl: persistedThumbnailUrl }
             : {}),
@@ -818,6 +869,7 @@ export default function ProductPage({
         ? { downloadSecondCarUrl: persistedDownloadSecondCarUrl }
         : {}),
       ...(customersCornerOptIn ? { customersCornerOptIn: true, ...cornerAssets } : {}),
+      ...cornerListing,
       ...(carGenerationId ? { generatedCarImageId: carGenerationId } : {}),
       ...(bundleSourceRef ? { lineKind: "bundle" as const, bundleSourceRef } : {}),
     }, mode);
@@ -1276,6 +1328,30 @@ export default function ProductPage({
                 {children}
               </div>
             </>
+          )}
+
+          {canList && !dropClosed && savedDesignPhase !== "applying" && (
+            <section
+              id={LISTING_SECTION_ID}
+              aria-labelledby="list-design-title"
+              className="scroll-mt-24 border-t border-border py-6 transition-shadow"
+            >
+              <h2 id="list-design-title" className="font-heading text-3xl uppercase leading-none text-white">
+                Let others wear your build
+              </h2>
+              <p className="mt-2 mb-4 font-body text-sm text-neutral-300">
+                List this design in Customer&apos;s Corner and earn 10% each time someone buys it. It&apos;s optional.
+              </p>
+              <ListingFields
+                draft={listing}
+                onChange={(draft) => {
+                  setListing(draft);
+                  setListingErrors(null);
+                }}
+                problems={listingErrors}
+                teePrice={listingOffer.teePrice}
+              />
+            </section>
           )}
 
           {renderActions ? (

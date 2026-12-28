@@ -1,5 +1,5 @@
 import { finishOffer, settleCard } from "@/lib/offers/paid";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getStripe, Stripe } from "@/lib/stripe/client";
 import { promotionCodeForSession } from "@/lib/stripe/discounts";
 import {
@@ -39,6 +39,14 @@ import {
 } from "@/lib/giftCards/orderPayments";
 import { isCarSlug } from "@/lib/cars/path";
 import { attributeOrderToCode } from "@/lib/creators/creators";
+import { settleOrderFees } from "@/lib/customersCorner/listingFees";
+import {
+  completeListingFee,
+  deleteUnpaidFee,
+  listingFeeId,
+  publishPaidFee,
+  refundListingFee,
+} from "@/lib/customersCorner/ownerDesigns";
 import { settleOrderRewards } from "@/lib/orders/settleRewards";
 import type { Order, OrderShippingAddress } from "@/types/order";
 import {
@@ -131,6 +139,12 @@ async function handleSessionPaid(
   const session = await getStripe().checkout.sessions.retrieve(eventSession.id);
   const giftCardPurchase = giftCardPurchaseId(session);
   if (giftCardPurchase) return completeGiftCardPurchase(session, giftCardPurchase);
+  const listingFee = listingFeeId(session);
+  if (listingFee) {
+    const paidFee = await completeListingFee(session, listingFee);
+    if (paidFee) after(() => publishPaidFee(paidFee));
+    return;
+  }
 
   const orderId = session.metadata?.orderId ?? (await recoveredOrderId(session));
   if (!orderId) {
@@ -211,6 +225,7 @@ async function handleSessionPaid(
 
   if (usesGiftCard) await finishGiftCardOrder(order);
   await settleOrderRewards(order.id);
+  after(() => settleOrderFees(order.id));
 
   if (order.marketingOptIn && customerId) {
     await recordCheckoutConsent(customerId, order.id, email);
@@ -342,6 +357,8 @@ async function handleSessionExpired(
 ): Promise<void> {
   const giftCardPurchase = giftCardPurchaseId(session);
   if (giftCardPurchase) return deleteUnpaidPurchase(giftCardPurchase);
+  const listingFee = listingFeeId(session);
+  if (listingFee) return deleteUnpaidFee(listingFee);
 
   const orderId = session.metadata?.orderId;
   if (!orderId) return;
@@ -377,6 +394,8 @@ async function handleSessionPaymentFailed(
 ): Promise<void> {
   const giftCardPurchase = giftCardPurchaseId(session);
   if (giftCardPurchase) return deleteUnpaidPurchase(giftCardPurchase);
+  const listingFee = listingFeeId(session);
+  if (listingFee) return deleteUnpaidFee(listingFee);
 
   const orderId = session.metadata?.orderId;
   if (!orderId) return;
@@ -399,6 +418,8 @@ async function handleChargeRefunded(
 ): Promise<void> {
   const giftCardPurchase = giftCardPurchaseId(charge);
   if (giftCardPurchase) return refundGiftCardPurchase(charge, giftCardPurchase);
+  const listingFee = listingFeeId(charge);
+  if (listingFee) return refundListingFee(charge, listingFee);
 
   const paymentIntent =
     typeof charge.payment_intent === "string"
@@ -437,6 +458,7 @@ async function handleChargeRefunded(
     if (statusError) throw new Error(`Refund status update failed: ${statusError}`);
   }
   await settleOrderRewards(order.id);
+  after(() => settleOrderFees(order.id));
 
   await addOrderEvent({
     orderId: order.id,

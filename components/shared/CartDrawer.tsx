@@ -11,6 +11,7 @@ import { bundleLabel, brandTeeLabel, cartLineKey, isBundleApplied } from "@/lib/
 import { useCartOffers } from "@/components/providers/OfferSettingsProvider";
 import { effectivePercent } from "@/lib/offers/settings";
 import { cartItemOppositeSide, oppositeSideLabel } from "@/lib/shop/oppositeSide";
+import { ListingFeeRows } from "@/components/shop/corner/ListingFeeRows";
 import { Button } from "@/components/ui/Button";
 import {
   DOWNLOAD_ARTWORK_LABEL,
@@ -257,6 +258,7 @@ export function CartDrawer() {
                 </span>
               </div>
             )}
+            <ListingFeeRows />
             <div className="flex items-center justify-between font-body text-sm">
               <span className="text-muted">Subtotal</span>
               <span className="font-mono text-emerald-400">

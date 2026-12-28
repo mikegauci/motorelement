@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { adminAction, adminFormAction, fail, ok, type ActionResult, type FormState } from "@/lib/admin/action";
+import { approveFee, rejectFee } from "@/lib/customersCorner/listingFees";
 import { ListingArtworkError } from "@/lib/customersCorner/artwork";
 import { listingDetailsSchema } from "@/lib/customersCorner/details";
 import {
@@ -63,6 +64,18 @@ const updateAction = adminAction("updateCornerListing", listingDetailsSchema.ext
   attempt(() => updateListing(id, details), "Listing saved")
 );
 
+const approveAction = adminAction(
+  "approveCornerListingFee",
+  listingDetailsSchema.omit({ product_types: true }).extend({ id: z.uuid() }),
+  async ({ id, ...details }) => {
+    let listing = "";
+    const result = await attempt(async () => {
+      listing = await approveFee(id, details);
+    }, "Design listed");
+    return result.ok ? ok({ id: listing }, "Design listed") : result;
+  }
+);
+
 function readForm(form: FormData) {
   return { ...Object.fromEntries(form), product_types: form.getAll("product_types") } as never;
 }
@@ -75,6 +88,12 @@ export async function createListingAction(_previous: FormState, form: FormData):
 
 export async function updateListingAction(_previous: FormState, form: FormData): Promise<FormState> {
   return updateAction(readForm(form));
+}
+
+export async function approveFeeAction(_previous: FormState, form: FormData): Promise<FormState> {
+  const result = await approveAction(readForm(form));
+  if (result.ok) redirect(`${CORNER_ADMIN_PATH}/${result.data.id}`);
+  return result;
 }
 
 const listingId = z.object({ id: z.uuid() });
@@ -94,4 +113,8 @@ export const setGoogleShoppingAction = adminAction(
   listingId.extend({ enabled: z.boolean() }),
   ({ id, enabled }) =>
     attempt(() => setGoogleShopping(id, enabled), enabled ? "Ticked for Google Shopping" : "Removed from Google Shopping")
+);
+
+export const rejectFeeAction = adminAction("rejectCornerListingFee", listingId, ({ id }) =>
+  attempt(() => rejectFee(id), "Turned down. Refund the fee next.")
 );

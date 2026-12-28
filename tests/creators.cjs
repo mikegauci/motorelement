@@ -4,6 +4,7 @@ const path = require("node:path");
 const { createHmac, randomUUID } = require("node:crypto");
 const { createDatabase } = require("./support/postgres.cjs");
 const { startRestServer } = require("./support/postgrest.cjs");
+require("./support/nextServerStub.cjs");
 const { jar } = require("./support/nextStubs.cjs");
 const { session } = require("./support/authStub.cjs");
 const { SHOP_SCHEMA } = require("./support/shopSchema.cjs");
