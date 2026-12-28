@@ -3,7 +3,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const load = require("jiti")(__filename, {
-  alias: { "@": path.resolve(__dirname, "..") },
+  alias: {
+    "@/lib/shop/productSlugs": path.resolve(
+      __dirname,
+      "../lib/shop/productSlugs.ts",
+    ),
+    "@": path.resolve(__dirname, ".."),
+  },
 });
 const {
   article,
@@ -326,4 +332,432 @@ test("a retired model, refused key and spent limit are named to staff", () => {
   assert.match(providerProblem("Research provider returned 401"), /API key/);
   assert.match(providerProblem("Image model returned 429"), /credit/);
   assert.equal(providerProblem("Out of time"), null);
+});
+
+const version = (n, extra = {}) => ({
+  ...cover(n),
+  width: 1600,
+  height: 1067,
+  ...extra,
+});
+const figure = (n, section) => ({
+  id: "00000000-0000-4000-8000-00000000000" + n,
+  section,
+  file: file(n),
+  versions: [version(n)],
+});
+const commonsPage = (meta = {}, info = {}) => ({
+  title: "File:1991 Honda NSX (NA1) Coupe.jpg",
+  index: 1,
+  imageinfo: [
+    {
+      url: "https://upload.wikimedia.org/wikipedia/commons/e/eb/NSX.jpg",
+      thumburl:
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/NSX.jpg/960px-NSX.jpg",
+      descriptionurl:
+        "https://commons.wikimedia.org/wiki/File:1991_Honda_NSX_(NA1)_Coupe.jpg",
+      width: 6016,
+      height: 4016,
+      mime: "image/jpeg",
+      ...info,
+      extmetadata: {
+        License: { value: "cc-by-4.0" },
+        LicenseShortName: { value: "CC BY 4.0" },
+        LicenseUrl: { value: "http://creativecommons.org/licenses/by/4.0" },
+        Artist: { value: '<a href="//x">Tom &amp; Ann</a>' },
+        Restrictions: { value: "" },
+        ...meta,
+      },
+    },
+  ],
+});
+
+test("only freely licensed photos with a full credit are used", () => {
+  const { readPhoto, searchTerms } = load("../lib/blog/commons");
+  assert.equal(
+    searchTerms('McLaren MP4/4 -insource:"x"'),
+    'McLaren "MP4/4" insource x',
+  );
+  const good = readPhoto(commonsPage());
+  assert.deepEqual(good.credit, {
+    title: "1991 Honda NSX (NA1) Coupe",
+    author: "Tom & Ann",
+    license: "CC BY 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0",
+    sourceUrl:
+      "https://commons.wikimedia.org/wiki/File:1991_Honda_NSX_(NA1)_Coupe.jpg",
+  });
+  assert.match(good.full, /\/1920px-NSX\.jpg$/);
+  assert.match(
+    readPhoto(commonsPage({}, { width: 1600, height: 1000 })).full,
+    /^https:\/\/upload/,
+  );
+  for (const [meta, info] of [
+    [{ License: { value: "cc-by-nc-4.0" } }],
+    [{ License: { value: "cc-by-nd-4.0" } }],
+    [{ License: { value: "gfdl" } }],
+    [{ License: undefined }],
+    [{ LicenseUrl: undefined }],
+    [{ Artist: undefined }],
+    [{ NonFree: { value: "true" } }],
+    [{ Restrictions: { value: "personality" } }],
+    [{}, { width: 800, height: 500 }],
+    [{}, { width: 2000, height: 3000 }],
+    [{}, { mime: "image/svg+xml" }],
+    [{}, { url: "https://example.com/x.jpg" }],
+  ])
+    assert.equal(readPhoto(commonsPage(meta, info)), null);
+});
+
+test("article images sit in their section and stay visible when headings go", () => {
+  const { placeFigures, sectionNames, figuresWanted, addVersion } =
+    load("../lib/blog/model");
+  const body = "Intro\n\n## One\n\nA\n\nB\n\n## Two\n\nC";
+  assert.deepEqual(sectionNames(body), ["Introduction", "One", "Two"]);
+  const at = (text, ...sections) =>
+    [
+      ...placeFigures(
+        text,
+        sections.map((s, i) => figure(i + 1, s)),
+      ),
+    ].map(([block, items]) => [block, items.length]);
+  assert.deepEqual(at(body, 0, 1, 2), [
+    [0, 1],
+    [2, 1],
+    [5, 1],
+  ]);
+  assert.deepEqual(at(body, 1, 1, 1), [
+    [2, 1],
+    [3, 2],
+  ]);
+  assert.deepEqual(at("## One\n\nA", 0), [[-1, 1]]);
+  assert.deepEqual(at("Only text", 7), [[0, 1]]);
+  assert.equal(figuresWanted("word ".repeat(599)), 2);
+  assert.equal(figuresWanted("word ".repeat(600)), 3);
+  let item = figure(1, 0);
+  for (let i = 0; i < 9; i++) item = addVersion(item, version(2));
+  article.parse({ ...seeded[0].content, figures: [item] });
+  assert.throws(() =>
+    article.parse({
+      ...seeded[0].content,
+      figures: [{ ...figure(1, 0), file: file(9) }],
+    }),
+  );
+});
+
+test("weekly article images run once per draft and leave removed images alone", async () => {
+  const { fillFigures } = load("../lib/blog/weekly");
+  const row = (n, content = {}, extra = {}) => ({
+    slug: "post-" + n,
+    weekly_slot: "2026-12-28/" + n,
+    publish_at: null,
+    updated_at: "x",
+    content: { ...seeded[0].content, body: "Short text", ...content },
+    ...extra,
+  });
+  const saved = [];
+  const failed = await fillFigures(
+    [
+      row(1),
+      row(2, { figures: [] }),
+      row(3, {}, { publish_at: "2027-01-01T00:00:00Z" }),
+      row(4, { body: "word ".repeat(700) }),
+    ],
+    new Date("2026-12-28T08:10:00Z"),
+    {
+      claim: async () => true,
+      create: async (_, count) => [figure(1, 0), figure(2, 0)].slice(0, count),
+      save: async (r, content) => saved.push([r.slug, content.figures.length]),
+    },
+  );
+  assert.deepEqual(saved, [
+    ["post-1", 2],
+    ["post-4", 2],
+  ]);
+  assert.deepEqual(failed, ["2026-12-28/4"]);
+});
+
+test("a real photo is tried first and an AI image is drawn when none fits", async (t) => {
+  const storage = load("../lib/supabase/storage");
+  const { createFigures } = load("../lib/blog/figures");
+  const sharp = require("sharp");
+  const picture = await sharp({
+    create: { width: 1920, height: 1280, channels: 3, background: "#844" },
+  })
+    .jpeg()
+    .toBuffer();
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= "https://db.example.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||= "test-key";
+  assert.ok(storage.requireServiceClient);
+  const plan = {
+    images: [
+      {
+        section: 1,
+        search: "Honda NSX NA1",
+        widerSearch: "Honda NSX",
+        prompt: "A red car",
+        alt: "A red Honda NSX",
+      },
+    ],
+  };
+  const answer = (value) =>
+    Response.json({
+      output: [{ type: "message", content: [{ text: JSON.stringify(value) }] }],
+    });
+  let choice = 0;
+  let calls = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = String(input.url ?? input);
+    calls.push(url);
+    if (url.includes("commons.wikimedia.org/w/api.php"))
+      return Response.json({ query: { pages: [commonsPage()] } });
+    if (url.includes("wikimedia.org")) return new Response(picture);
+    if (url.endsWith("/responses"))
+      return answer(
+        JSON.parse(init.body).input.includes?.("sections")
+          ? plan
+          : { choice, alt: "A red Honda NSX in a museum" },
+      );
+    if (url.endsWith("/images/generations"))
+      return Response.json({
+        data: [{ b64_json: picture.toString("base64") }],
+      });
+    if (url.includes("/storage/v1/object/blog-studio/"))
+      return Response.json({ Key: "ok", Id: "1" });
+    throw new Error("Unexpected request " + url);
+  });
+  const ask = (mode, usedSources = []) =>
+    createFigures({
+      story: { ...seeded[0].content, body: "Intro\n\n## One\n\nText" },
+      count: 1,
+      mode,
+      usedSources,
+      deadline: Date.now() + 280000,
+    });
+
+  const [real] = await ask("auto");
+  assert.equal(real.section, 1);
+  assert.equal(real.versions[0].credit.author, "Tom & Ann");
+  assert.deepEqual(
+    [real.versions[0].width, real.versions[0].height],
+    [1600, 1067],
+  );
+  assert.ok(!calls.some((u) => u.includes("/images/")));
+
+  choice = -1;
+  const [drawn] = await ask("auto");
+  assert.equal(drawn.versions[0].credit, undefined);
+  await assert.rejects(ask("photo"), /no_photo/);
+
+  choice = 0;
+  await assert.rejects(
+    ask("photo", [real.versions[0].credit.sourceUrl]),
+    /no_photo/,
+  );
+  calls = [];
+  await ask("ai");
+  assert.ok(!calls.some((u) => u.includes("wikimedia")));
+});
+
+const design = (extra = {}) => ({
+  product: "classic-tee",
+  layout: "back-badge",
+  color: "black",
+  background: "racetrack",
+  title: "Honda NSX",
+  subtitle: "1991",
+  font: "molot",
+  ...extra,
+});
+const printed = (extra = {}) => ({
+  source: cover(1),
+  car: { name: "Honda NSX", make: "honda" },
+  cutout: file(2),
+  design: design(),
+  artwork: cover(3),
+  mockup: cover(4),
+  ...extra,
+});
+
+test("the print section is optional and only its public pictures are served", () => {
+  const { publicFiles, showcaseSources, article: schema } = load(
+    "../lib/blog/model",
+  );
+  const old = seeded[0].content;
+  assert.equal(schema.parse(old).showcase, undefined);
+  schema.parse({ ...old, showcase: null });
+  const full = schema.parse({ ...old, showcase: printed() });
+  assert.deepEqual(publicFiles(full), [file(1), file(3), file(4)]);
+  assert.throws(() =>
+    schema.parse({
+      ...old,
+      showcase: printed({ design: design({ title: "<b>NSX</b>" }) }),
+    }),
+  );
+  const credit = (license) => ({
+    title: "NSX",
+    author: "Ann",
+    license,
+    licenseUrl: null,
+    sourceUrl: "https://commons.wikimedia.org/wiki/File:NSX.jpg",
+  });
+  const shared = figure(5, 0);
+  shared.versions[0].credit = credit("CC BY-SA 4.0");
+  const open = figure(6, 0);
+  open.versions[0].credit = credit("CC BY 4.0");
+  assert.deepEqual(
+    showcaseSources({
+      ...old,
+      image: file(1),
+      figures: [shared, open],
+    }).map((s) => s.file),
+    [file(1), open.file],
+  );
+});
+
+test("weekly prints mix products, layouts and text", () => {
+  const { slotTurn } = load("../lib/blog/weekly");
+  const { designMix, firstDesign, showcaseAlts } = load("../lib/blog/showcase");
+  const { usableDesign } = load("../lib/blog/artwork");
+  assert.equal(slotTurn("2026-12-28/1"), 0);
+  assert.equal(slotTurn("2027-01-04/2"), 5);
+  const combos = new Set();
+  const phrases = new Set();
+  for (let turn = 0; turn < 60; turn++) {
+    const mix = designMix(turn);
+    if (turn % 5 < 2) combos.add((turn % 5) + mix.layout);
+    phrases.add((turn % 5) + String(mix.phrase));
+  }
+  assert.equal(combos.size, 6);
+  assert.equal(phrases.size, 10);
+  const answer = {
+    choice: 0,
+    carName: "Honda NSX",
+    make: "honda",
+    year: "1991",
+    background: "made-up",
+    phrase: "Night run!",
+    font: "made-up",
+  };
+  const named = firstDesign(answer, "classic-tee", 0);
+  assert.deepEqual([named.title, named.subtitle], ["Honda NSX", "1991"]);
+  assert.equal(named.background, "retrowave");
+  assert.equal(firstDesign(answer, "classic-tee", 1).title, "Night run");
+  assert.equal(usableDesign(design(), "mclaren").layout, "back-car");
+  assert.equal(
+    usableDesign(design({ product: "ceramic-mug", color: "navy" }), null).color,
+    "black",
+  );
+  const alts = showcaseAlts(printed());
+  assert.equal(
+    alts.mockup,
+    "Custom Honda NSX T-shirt in black with the car artwork on the back and a Honda badge on the chest",
+  );
+  assert.match(alts.artwork, /^Honda NSX illustration with a .+ background/);
+});
+
+test("weekly prints draw first, add the mockup next and respect removals", async () => {
+  const { fillShowcases } = load("../lib/blog/weekly");
+  const row = (n, content = {}, extra = {}) => ({
+    slug: "post-" + n,
+    weekly_slot: "2026-12-28/" + n,
+    publish_at: null,
+    updated_at: "x",
+    content: { ...seeded[0].content, image: file(1), ...content },
+    ...extra,
+  });
+  const steps = [];
+  const failed = await fillShowcases(
+    [
+      row(1),
+      row(2, { showcase: printed({ mockup: null }) }),
+      row(3, { showcase: null }),
+      row(4, { showcase: printed() }),
+      row(5, { image: undefined }),
+      row(6, {}, { publish_at: "2027-01-01T00:00:00Z" }),
+    ],
+    new Date("2026-12-28T08:20:00Z"),
+    {
+      claim: async (key) => steps.push(key),
+      draw: async () => {
+        throw new Error("busy");
+      },
+      finish: async (current) => ({ ...current, mockup: cover(4) }),
+      save: async (r, content) =>
+        steps.push(r.slug + ":" + content.showcase.mockup.file),
+    },
+  );
+  assert.deepEqual(failed, ["2026-12-28/1"]);
+  assert.deepEqual(steps, [
+    "2026-12-28/1/artwork",
+    "2026-12-28/2/mockup",
+    "post-2:" + file(4),
+  ]);
+});
+
+test("every product gets artwork and a flat mockup, and two-sided apparel gets two", async () => {
+  const sharp = require("sharp");
+  const { artworkPicture, composeArtwork, flatMockups } = load(
+    "../lib/blog/artwork",
+  );
+  const { showcaseFonts, showcaseProducts } = load("../lib/blog/model");
+  const cutout = await sharp({
+    create: { width: 900, height: 500, channels: 4, background: "#c22" },
+  })
+    .png()
+    .toBuffer();
+  for (const [, name] of Object.values(showcaseFonts))
+    assert.ok(
+      fs.existsSync(path.resolve(__dirname, "../public/fonts", name)),
+    );
+  for (const [product, { colors }] of Object.entries(showcaseProducts)) {
+    const chosen = design({ product, color: colors.at(-1) });
+    const artwork = await composeArtwork(cutout, chosen);
+    const flat = await flatMockups(artwork, cutout, {
+      design: chosen,
+      car: { name: "Honda NSX", make: "honda" },
+    });
+    assert.equal(flat.length, /tee|hoodie/.test(product) ? 2 : 1);
+    const { width, height } = await sharp(
+      await artworkPicture(artwork, chosen.color),
+    ).metadata();
+    assert.deepEqual([width, height], [1200, 1200]);
+  }
+});
+
+test("a mockup request sends the flat pictures and saves the photo", async (t) => {
+  const sharp = require("sharp");
+  const { finishShowcase } = load("../lib/blog/showcase");
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||= "https://db.example.test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||= "test-key";
+  process.env.OPENAI_API_KEY ||= "test-key";
+  const cutout = await sharp({
+    create: { width: 900, height: 500, channels: 4, background: "#c22" },
+  })
+    .webp({ lossless: true })
+    .toBuffer();
+  let sent;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = String(input.url ?? input);
+    if (url.endsWith("/images/edits")) {
+      sent = JSON.parse(init.body);
+      return Response.json({ data: [{ b64_json: cutout.toString("base64") }] });
+    }
+    if (url.includes("/storage/v1/object/blog-studio"))
+      return init?.method === "POST"
+        ? Response.json({ Key: "ok", Id: "1" })
+        : new Response(cutout);
+    throw new Error("Unexpected request " + url);
+  });
+  const done = await finishShowcase({
+    current: printed({ mockup: null }),
+    note: "at sunset",
+    deadline: Date.now() + 280000,
+  });
+  assert.equal(sent.images.length, 2);
+  assert.equal(sent.store, false);
+  assert.match(sent.prompt, /at sunset/);
+  assert.ok(done.mockup.file);
+  assert.notEqual(done.artwork.file, file(3));
+  assert.equal(done.cutout, file(2));
 });

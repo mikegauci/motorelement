@@ -9,13 +9,28 @@ import {
   slugSchema,
   publicationTime,
   studioFile,
+  photoCredit,
+  publicFiles,
+  showcase,
+  showcaseDesign,
+  canIllustrate,
+  FIGURES_MAX,
+  type Article,
 } from "@/lib/blog/model";
 import { providerProblem, research } from "@/lib/blog/generate";
 import { CoverError, createCovers } from "@/lib/blog/cover";
+import { drawShowcase, finishShowcase } from "@/lib/blog/showcase";
+import { changeFigure, createFigures, figureModes } from "@/lib/blog/figures";
 export const maxDuration = 300;
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
 const key = z.object({ slug: slugSchema, version: z.string().nullable() });
+const story = {
+  title: z.string().trim().min(3).max(110),
+  description: z.string().max(260),
+  category: article.shape.category,
+  body: z.string().max(30000),
+};
 const input = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("generate"),
@@ -23,14 +38,39 @@ const input = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("image"),
-    title: z.string().trim().min(3).max(110),
-    description: z.string().max(260),
-    category: article.shape.category,
-    body: z.string().max(30000),
+    ...story,
     note: z.string().trim().max(500),
     current: z
       .object({ file: studioFile, alt: z.string().max(200) })
       .nullable(),
+  }),
+  z.object({
+    action: z.literal("figures"),
+    ...story,
+    count: z.number().int().min(1).max(FIGURES_MAX),
+    mode: z.enum(figureModes),
+    note: z.string().trim().max(500),
+    section: z.number().int().min(0).max(100).optional(),
+    shown: z.array(z.string().max(200)).max(40),
+    usedSources: z.array(photoCredit.shape.sourceUrl).max(40),
+  }),
+  z.object({
+    action: z.literal("figure-change"),
+    ...story,
+    note: z.string().trim().min(1).max(500),
+    current: z.object({ file: studioFile, alt: z.string().max(200) }),
+  }),
+  z.object({
+    action: z.literal("showcase-draw"),
+    ...story,
+    sources: z.array(showcase.shape.source).min(1).max(FIGURES_MAX + 1),
+    product: article.shape.product,
+    design: showcaseDesign.optional(),
+  }),
+  z.object({
+    action: z.literal("showcase-mockup"),
+    current: showcase,
+    note: z.string().trim().max(500),
   }),
   key.extend({ action: z.literal("delete") }),
   key.extend({
@@ -44,6 +84,31 @@ const input = z.discriminatedUnion("action", [
     scheduled: z.string(),
   }),
 ]);
+
+function imageError(e: unknown) {
+  const reason = e instanceof CoverError ? e.message : "Unexpected response";
+  console.error("[blog] image", e instanceof Error ? e.message : reason);
+  if (reason === "moderation_blocked")
+    return error(
+      "OpenAI refused this image. Change the prompt and try again.",
+      422,
+    );
+  if (reason === "no_photo")
+    return error(
+      "No suitable free photo was found. Try another prompt or create an AI image.",
+      404,
+    );
+  if (reason === "photo_search_busy")
+    return error(
+      "Wikimedia's photo search is busy. Try again in a minute, or create an AI image.",
+      503,
+    );
+  return error(
+    providerProblem(reason) ??
+      "The image could not be created. Please try again.",
+    502,
+  );
+}
 
 export async function GET(request: Request) {
   const auth = await requireAdminApi();
@@ -153,19 +218,73 @@ export async function POST(request: Request) {
       await audit(auth.user.id, "blog.image");
       return Response.json({ cover });
     } catch (e) {
-      const reason =
-        e instanceof CoverError ? e.message : "Unexpected response";
-      console.error("[blog] image", reason);
-      return reason === "moderation_blocked"
-        ? error(
-            "OpenAI refused this image. Change the prompt and try again.",
-            422,
-          )
-        : error(
-            providerProblem(reason) ??
-              "The image could not be created. Please try again.",
-            502,
-          );
+      return imageError(e);
+    }
+  }
+  if (task.action === "figures" || task.action === "figure-change") {
+    if (!process.env.OPENAI_API_KEY)
+      return error("Set OPENAI_API_KEY on the server to create images.", 503);
+    const limited = await enforceRateLimits([
+      { key: "blog-figures:" + auth.user.id, limit: 30, windowSec: 3600 },
+    ]);
+    if (limited) return limited;
+    const deadline = Date.now() + 280000;
+    try {
+      if (task.action === "figures") {
+        const figures = await createFigures({ ...task, story: task, deadline });
+        await audit(auth.user.id, "blog.figures");
+        return Response.json({ figures });
+      }
+      const { data } = await db.storage
+        .from("blog-studio")
+        .download(task.current.file);
+      if (!data) return error("Image missing", 404);
+      const version = await changeFigure({
+        story: task,
+        note: task.note,
+        current: {
+          image: Buffer.from(await data.arrayBuffer()),
+          alt: task.current.alt,
+        },
+        deadline,
+      });
+      await audit(auth.user.id, "blog.figures");
+      return Response.json({ version });
+    } catch (e) {
+      return imageError(e);
+    }
+  }
+  if (task.action === "showcase-draw" || task.action === "showcase-mockup") {
+    if (!process.env.OPENAI_API_KEY || !process.env.FAL_API_KEY)
+      return error(
+        "Set OPENAI_API_KEY and FAL_API_KEY on the server to create artwork.",
+        503,
+      );
+    const limited = await enforceRateLimits([
+      { key: "blog-showcase:" + auth.user.id, limit: 30, windowSec: 3600 },
+    ]);
+    if (limited) return limited;
+    const deadline = Date.now() + 280000;
+    try {
+      const result =
+        task.action === "showcase-draw"
+          ? await drawShowcase({
+              ...task,
+              story: task,
+              sources: task.sources.filter((s) => canIllustrate(s.credit)),
+              turn: Math.floor(Math.random() * 30),
+              deadline,
+            })
+          : await finishShowcase({ ...task, deadline });
+      if (!result)
+        return error(
+          "None of these pictures shows a whole car clearly. Choose or create another image first.",
+          422,
+        );
+      await audit(auth.user.id, "blog.showcase");
+      return Response.json({ showcase: result });
+    } catch (e) {
+      return imageError(e);
     }
   }
   const { slug, version } = task;
@@ -209,6 +328,13 @@ export async function POST(request: Request) {
   for (const [file, message] of [
     [task.content.studio, "Please upload the Studio export again."],
     [task.content.image, "Please generate the featured image again."],
+    ...publicFiles(task.content as Article).map(
+      (file) =>
+        [
+          file,
+          "An image in the article is missing. Please create it again.",
+        ] as const,
+    ),
   ] as const) {
     if (!file) continue;
     const { data } = await db.storage.from("blog-studio").exists(file);

@@ -1,6 +1,4 @@
 import { fal } from '@fal-ai/client'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { getSessionUser } from '@/lib/auth/admin'
 import { isAdminUser } from '@/lib/auth/roles'
 import { enforceRateLimits, ipRule } from '@/lib/api/rateLimit'
@@ -12,6 +10,7 @@ import {
   readJsonBody,
 } from '@/lib/api/imageInput'
 import { uploadImageBuffer } from '@/lib/api/fal'
+import { CAR_MODEL, buildFullPrompt, uploadStyleReference } from '@/lib/generation/carArtwork'
 import { findOriginalPhotoPath, saveOriginalPhoto } from '@/lib/customizer/originalPhoto'
 import {
   persistFalImageToSupabase,
@@ -24,91 +23,20 @@ import {
 } from '@/lib/generation/jobs'
 import { captureServerError, withErrorCapture } from '@/lib/observability/server'
 
-type VehiclePayload = {
-  customerNotes?: string
-}
-
 function getFalQueueId(queued: unknown): string | undefined {
   const q = queued as { request_id?: string; requestId?: string }
   return q?.request_id ?? q?.requestId
 }
 
-const FAL_MODEL = 'openai/gpt-image-2/edit'
 const IMAGE_BACKGROUNDS = 'fal-ai/nano-banana-2/edit'
 const TEXT_BACKGROUNDS = 'fal-ai/nano-banana-2'
 const MODEL_TWEAK = 'fal-ai/gemini-3-pro-image-preview/edit'
 
-const ALLOWED_ENDPOINTS = new Set([FAL_MODEL, IMAGE_BACKGROUNDS, TEXT_BACKGROUNDS, MODEL_TWEAK])
-
-const STYLE_REFERENCE_ROOT = path.join(process.cwd(), 'public', 'style-reference')
-const STYLE_REFERENCE_PATH = path.join(STYLE_REFERENCE_ROOT, 'style-reference.png')
+const ALLOWED_ENDPOINTS = new Set([CAR_MODEL, IMAGE_BACKGROUNDS, TEXT_BACKGROUNDS, MODEL_TWEAK])
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_TEXT_LENGTH = 2000
-
-
-async function uploadStyleReference() {
-  const buffer = await readFile(STYLE_REFERENCE_PATH)
-  return uploadImageBuffer(buffer, getMimeTypeForFile(STYLE_REFERENCE_PATH))
-}
-
-function getCustomerNotesValue({ customerNotes }: VehiclePayload) {
-  return typeof customerNotes === 'string' ? customerNotes.trim() : ''
-}
-
-function buildFullPrompt(vehicle: VehiclePayload) {
-  const notes = getCustomerNotesValue(vehicle)
-  return `Transform the car in Image 1 into a cartoon vector 
-illustration that matches the EXACT style of the 
-vehicle in Image 2.
-
-Image 2 is a STYLE REFERENCE ONLY — do not copy 
-any shapes, wheels, proportions, or details from it.
-
-CRITICAL — ANGLE & COMPOSITION:
-- Maintain the EXACT angle from Image 1
-- Keep the exact same camera height and perspective
-- Do not rotate, mirror, or recompose the car
-
-CRITICAL — WHEELS:
-- If the wheels are clearly visible in Image 1, copy the exact wheel design from Image 1 precisely
-- Do not substitute or simplify them
-- If no wheels are visible in Image 1, 
-  do not add or invent one under any circumstances
-
-CRITICAL — NUMBER PLATE:
-- If a number plate is clearly visible in Image 1, 
-  reproduce it exactly — same text, format, colors, if you cannot tell where it is from, leave it empty and do not hallucinate
-- If no number plate is visible in Image 1, 
-  do not add or invent one under any circumstances
-
-CRITICAL — NO HALLUCINATIONS:
-- Only render details explicitly visible in Image 1
-- If unsure whether a detail exists, leave it out
-
-GLASS — preserve exactly:
-- All side windows: very dark tinted, near black
-- One white highlight streak per window only
-
-CRITICAL — CUSTOMER NOTES:
-- If Customer Notes are provided in the next line, apply them
-- Customer Notes: - ${notes}
-- If Customer Notes are blank, ignore this section
-
-The output must match Image 2 in style only:
-- Bold thick black outlines around all panels
-- Body panels: use zoned flat colour —  3 to 4 distinct tones of the same base colour.
-- For black body panels make sure to keep very dark black tones.
-- Preserve ALL colour accent details on body panels and trim pieces
-  (coloured mirror caps, accent strips, contrasting trim — match exactly)
-- Preserve ALL rear-mounted appendages exactly as visible
-  (spoilers, wings, diffusers, lip extensions — do not omit or flatten)
-
-ALL other details from Image 1 only.
-White background, flat black shadow beneath.
-No photorealism, no background, no road`
-}
 
 function buildBackgroundPrompt(backgroundValue: string) {
   const value = typeof backgroundValue === 'string' ? backgroundValue.trim() : ''
@@ -263,13 +191,6 @@ async function tryPersistGeneratedImage({
     await captureServerError(err, 'generate', { step: 'persist', kind })
     return null
   }
-}
-
-function getMimeTypeForFile(filePath: string) {
-  const ext = path.extname(filePath).toLowerCase()
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
-  if (ext === '.webp') return 'image/webp'
-  return 'image/png'
 }
 
 type ImageReference =
@@ -512,7 +433,7 @@ async function handleGenerate(request: Request) {
         : null
       const imageUrls = originalPhotoUrl ? [tweakImageUrlForFal, originalPhotoUrl] : [tweakImageUrlForFal]
       const prompt = buildCarTweakPrompt(tweakNotes, Boolean(originalPhotoUrl))
-      const queued = await fal.queue.submit(FAL_MODEL, {
+      const queued = await fal.queue.submit(CAR_MODEL, {
         input: {
           prompt,
           image_urls: imageUrls,
@@ -522,7 +443,7 @@ async function handleGenerate(request: Request) {
           num_images: 1,
         },
       })
-      return queuedResponse(queued, FAL_MODEL, 'car_tweak', originalCheck?.ok ? originalCheck : null)
+      return queuedResponse(queued, CAR_MODEL, 'car_tweak', originalCheck?.ok ? originalCheck : null)
     }
 
     if (typeof carImageDataUrl !== 'string' || !carImageDataUrl) {
@@ -540,7 +461,7 @@ async function handleGenerate(request: Request) {
       customerNotes: typeof customerNotes === 'string' ? customerNotes : undefined,
     })
     const imageUrlsForFal = [carImageUrl, styleRefUrl]
-    const queued = await fal.queue.submit(FAL_MODEL, {
+    const queued = await fal.queue.submit(CAR_MODEL, {
       input: {
         prompt,
         image_urls: imageUrlsForFal,
@@ -550,7 +471,7 @@ async function handleGenerate(request: Request) {
         num_images: 1,
       },
     })
-    return queuedResponse(queued, FAL_MODEL, 'car', carCheck)
+    return queuedResponse(queued, CAR_MODEL, 'car', carCheck)
   } catch (err: unknown) {
     await captureServerError(err, 'generate', {
       step: action === 'submit' ? 'fal_submit' : `fal_${String(action)}`,

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import type { GalleryBuild } from "@/lib/shop/galleryBuilds";
 import Image from "next/image";
 import { Story } from "@/components/blog/Story";
+import { Figures } from "./Figures";
+import { Showcase } from "./Showcase";
 import {
   addCovers,
   article,
@@ -500,6 +502,15 @@ export function Editor({
                 >
                   Add source
                 </button>
+                <Figures
+                  key={active?.slug ?? "new"}
+                  content={content}
+                  enabled={enabled}
+                  request={request}
+                  run={run}
+                  notify={setMessage}
+                  onChange={(figures) => edit({ figures })}
+                />
                 <h3 className="mb-3 mt-8 font-semibold">Thumbnail</h3>
                 <Image
                   unoptimized
@@ -647,6 +658,16 @@ export function Editor({
                     onChange={(e) => edit({ alt: e.target.value })}
                   />
                 </label>
+                <Showcase
+                  key={(active?.slug ?? "new") + "-print"}
+                  content={content}
+                  enabled={enabled}
+                  request={request}
+                  run={run}
+                  notify={setMessage}
+                  onChange={(showcase) => edit({ showcase })}
+                />
+                <h3 className="mb-3 mt-8 font-semibold">Product link</h3>
                 <label>
                   Featured product
                   <select

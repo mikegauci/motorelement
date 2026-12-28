@@ -22,6 +22,16 @@
       "path": "/api/cron/blog-drafts",
       "requestMethod": "GET"
     },
+    "blog-images": {
+      "schedule": "10 8 * * 1,2",
+      "path": "/api/cron/blog-images",
+      "requestMethod": "GET"
+    },
+    "blog-showcase": {
+      "schedule": "20,30 8 * * 1,2",
+      "path": "/api/cron/blog-showcase",
+      "requestMethod": "GET"
+    },
     "weekly-summary": {
       "schedule": "0 7 * * 1",
       "path": "/api/cron/weekly-summary",
