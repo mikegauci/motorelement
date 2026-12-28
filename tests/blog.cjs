@@ -319,3 +319,11 @@ test("image requests use the top model, keep edits private and retry only when b
     "body",
   ]);
 });
+
+test("a retired model, refused key and spent limit are named to staff", () => {
+  const { providerProblem } = load("../lib/blog/generate");
+  assert.match(providerProblem("Image brief returned 404"), /model/);
+  assert.match(providerProblem("Research provider returned 401"), /API key/);
+  assert.match(providerProblem("Image model returned 429"), /credit/);
+  assert.equal(providerProblem("Out of time"), null);
+});
