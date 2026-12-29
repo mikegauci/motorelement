@@ -58,6 +58,11 @@ export const metadata: Metadata = {
   title: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
   applicationName: SITE_NAME,
+  verification: {
+    other: {
+      "business-profile-verification": "z1l_EoTzT_tCUqWaBFag2ffIIoWeqR6ZlD0YVsc0J80",
+    },
+  },
   openGraph: {
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
