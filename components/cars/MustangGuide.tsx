@@ -1,0 +1,73 @@
+import Image from "next/image";
+import { Camera } from "lucide-react";
+import type { CarPage } from "@/lib/cars/model";
+
+// Match by model, so reordering or adding a row in the editor cannot swap cars.
+const examples = new Map([
+  ["Classic", ["classic", "Light blue Mustang California Special at sunset"]],
+  ["Fox Body", ["fox", "Red Fox Body drawn from the rear corner under palm trees"]],
+  ["SN95", ["sn95", "Maroon SN95 Mustang on Ocean Drive"]],
+  ["S197", ["s197", "White and green S197 Mustang on a forest road"]],
+  ["S550", ["s550", "White S550 Mustang against the Las Vegas skyline"]],
+  ["S650", ["s650", "Blue S650 Mustang with a mountain backdrop"]],
+]);
+
+export function MustangGuide({ generations }: Pick<CarPage, "generations">) {
+  return (
+    <section
+      aria-labelledby="car-generations"
+      className="mt-16 scroll-mt-24 grid gap-6 border-t border-border pt-12 lg:mt-24 lg:grid-cols-[1fr_2fr] lg:gap-16"
+    >
+      <div className="self-start lg:sticky lg:top-28">
+        <h2 id="car-generations" className="font-heading text-[38px] uppercase leading-none text-white md:text-5xl">
+          Mustang photo tips by generation
+        </h2>
+        <p className="mt-4 leading-relaxed text-neutral-300">
+          Find your model year for a suggested angle. Any generation works, even if you’ve changed the wheels, paint or
+          bodywork.
+        </p>
+        <a
+          href="#car-products"
+          className="mt-4 inline-flex min-h-11 items-center font-semibold text-white underline underline-offset-4 hover:text-neutral-300"
+        >
+          Choose a product ↑
+        </a>
+      </div>
+      <dl>
+        {generations.map(({ name, tip }, index) => {
+          const [model, years] = name.split(" · ");
+          const example = examples.get(model);
+          return (
+            <div
+              key={name + index}
+              className="grid grid-cols-[28%_1fr] items-center gap-x-4 border-b border-border py-5 first:pt-0 sm:grid-cols-[144px_1fr] sm:gap-x-7"
+            >
+              <dt className="col-start-2 self-end">
+                <span className="block font-heading text-2xl uppercase leading-tight text-white sm:text-3xl">
+                  {model}
+                </span>
+                {years && <span className="text-sm font-semibold tabular-nums text-neutral-400">{years}</span>}
+              </dt>
+              <dd className="col-start-2 mt-1 self-start text-[15px] leading-relaxed text-neutral-300 sm:text-base">
+                {tip}
+              </dd>
+              <dd className="col-start-1 row-start-1 row-span-2 grid aspect-square place-items-center overflow-hidden bg-carbon">
+                {example ? (
+                  <Image
+                    src={`/images/cars/mustang-${example[0]}.webp`}
+                    width={144}
+                    height={144}
+                    alt={example[1]}
+                    className="w-full"
+                  />
+                ) : (
+                  <Camera aria-hidden size={38} strokeWidth={1.3} className="text-neutral-400" />
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
