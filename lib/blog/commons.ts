@@ -1,3 +1,4 @@
+import { readBodyWithLimit } from "@/lib/api/imageInput";
 import { z } from "zod";
 import { siteUrl } from "@/lib/email/layout";
 import { photoCredit, type PhotoCredit } from "./model";
@@ -58,7 +59,7 @@ const entities: Record<string, string> = {
   nbsp: " ",
 };
 
-export function plainText(html: string) {
+function plainText(html: string) {
   return html
     .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<[^>]*>/g, " ")
@@ -77,7 +78,7 @@ export function plainText(html: string) {
 let active = 0;
 const queue: (() => void)[] = [];
 
-async function wikimedia(url: string): Promise<Response> {
+async function wikimedia(url: string): Promise<{ ok: boolean; status: number; data: Buffer }> {
   if (active >= MAX_PARALLEL)
     await new Promise<void>((resolve) => queue.push(resolve));
   else active++;
@@ -85,11 +86,11 @@ async function wikimedia(url: string): Promise<Response> {
     const response = await fetch(url, {
       headers: { "User-Agent": `MotorElement/1.0 (${siteUrl()}/contact)` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
+      redirect: "error",
     });
-    return new Response(await response.arrayBuffer(), {
-      status: response.status,
-      headers: response.headers,
-    });
+    const data = await readBodyWithLimit(response, MAX_BYTES);
+    if (!data) throw new Error("Photo is too large");
+    return { ok: response.ok, status: response.status, data };
   } finally {
     const next = queue.shift();
     if (next) next();
@@ -169,7 +170,13 @@ export async function searchCommons(
   });
   for (let attempt = 1; ; attempt++) {
     const response = await wikimedia(API + "?" + params);
-    const data = await response.json().catch(() => null);
+    let data;
+    try {
+      data = JSON.parse(response.data.toString("utf8"));
+    } catch {
+      // Retry malformed upstream responses just like failed searches.
+      data = null;
+    }
     if (response.ok && data && !data.error) {
       const pages: { index?: number }[] = data.query?.pages ?? [];
       return pages
@@ -186,7 +193,5 @@ export async function downloadPhoto(url: string): Promise<Buffer> {
   const response = await wikimedia(url);
   if (!response.ok)
     throw new Error("Photo download returned " + response.status);
-  const data = Buffer.from(await response.arrayBuffer());
-  if (data.byteLength > MAX_BYTES) throw new Error("Photo is too large");
-  return data;
+  return response.data;
 }

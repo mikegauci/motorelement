@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { z } from "zod";
 import { isCronRequest } from "@/lib/api/cron";
-import { claimTurn, runTurn } from "@/lib/blog/jobs";
+import { claimTurn, recoverStalledJobs, runTurn } from "@/lib/blog/jobs";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -21,4 +21,11 @@ export async function POST(request: Request) {
   const { origin } = new URL(request.url);
   after(() => runTurn(job, origin, deadline));
   return Response.json({ ok: true }, { status: 202 });
+}
+
+export async function GET(request: Request) {
+  if (!isCronRequest(request) || process.env.VERCEL_ENV !== "production")
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const recovered = await recoverStalledJobs(new URL(request.url).origin);
+  return Response.json({ recovered });
 }

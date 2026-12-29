@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -67,7 +68,7 @@ export default async function RemindersPage({
     );
   }
 
-  const today = utcDay(Date.now());
+  const today = utcDay(renderTime());
   const items = subscriber.dates
     .map((date) => ({ item: toItem(date, today), next: nextOccurrence(date, today) }))
     .sort((a, b) => a.next.localeCompare(b.next) || a.item.id.localeCompare(b.item.id))

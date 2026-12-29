@@ -15,7 +15,7 @@ const MAX_INPUT_PIXELS = 40_000_000
 const FOREGROUND_GUIDE_TIMEOUT_MS = 15000
 
 
-export type GuideSource = { imageUrl: string } | { buffer: Buffer; mime: string }
+type GuideSource = { imageUrl: string } | { buffer: Buffer; mime: string }
 
 /** True if RGB reads as flat background white (before alpha is cleared). */
 function isNearWhite(out: Buffer, i: number): boolean {
@@ -357,7 +357,7 @@ async function maskToGuide(mask: Buffer, w: number, h: number): Promise<Uint8Arr
   }
 }
 
-export type CutoutMode = 'default' | 'circle-outside-only' | string
+type CutoutMode = 'default' | 'circle-outside-only' | string
 
 export async function makeCutout(
   buffer: Buffer,

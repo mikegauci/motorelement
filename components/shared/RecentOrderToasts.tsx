@@ -55,7 +55,6 @@ export function RecentOrderToasts({ toasts }: { toasts: RecentOrderToast[] }) {
 
   useEffect(() => {
     pathnameRef.current = pathname;
-    if (!showsOn(pathname)) setCurrent(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -88,7 +87,7 @@ export function RecentOrderToasts({ toasts }: { toasts: RecentOrderToast[] }) {
     };
   }, [toasts]);
 
-  if (!current) return null;
+  if (!current || !showsOn(pathname)) return null;
 
   function dismiss() {
     setCurrent(null);

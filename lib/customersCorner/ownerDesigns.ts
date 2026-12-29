@@ -265,7 +265,7 @@ export async function refundListingFee(charge: Stripe.Charge, id: string) {
   const fee = await getFee(id);
   if (!fee) return;
   const refunded = Math.min(fee.amount, Math.max(fee.amount_refunded, charge.amount_refunded));
-  const { error } = await requireServiceClient().from(TABLE).update({ amount_refunded: refunded }).eq("id", id);
+  const { error } = await requireServiceClient().from(TABLE).update({ amount_refunded: refunded }).eq("id", id).lt("amount_refunded", refunded);
   if (error) throw new Error(`Listing fee refund: ${error.message}`);
   if (refunded >= fee.amount && (fee.status === "paid" || fee.status === "review")) {
     await stopFee({ ...fee, amount_refunded: refunded }, await feeOrder(fee), "The fee was refunded first", { covered: true });

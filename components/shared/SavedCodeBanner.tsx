@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { useSavedCode } from "@/hooks/useSavedCode";
@@ -15,17 +16,13 @@ function isExcluded(pathname: string) {
 export function SavedCodeBanner() {
   const pathname = usePathname();
   const saved = useSavedCode();
-  const [dismissed, setDismissed] = useState<string | null>("pending");
+  const hydrated = useHydrated();
+  const [dismissed, setDismissed] = useState<string | null>(() => {
+    try { return typeof window === "undefined" ? null : sessionStorage.getItem(DISMISS_KEY); }
+    catch { return null; }
+  });
 
-  useEffect(() => {
-    try {
-      setDismissed(sessionStorage.getItem(DISMISS_KEY));
-    } catch {
-      setDismissed(null);
-    }
-  }, []);
-
-  if (!saved || dismissed === "pending" || dismissed === saved.code || isExcluded(pathname)) {
+  if (!hydrated || !saved || dismissed === saved.code || isExcluded(pathname)) {
     return null;
   }
 

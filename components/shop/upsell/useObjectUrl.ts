@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useLayoutEffect, useState, useEffect, useRef } from "react";
 import { cachedPreview } from "./previewCache";
 
 export function useObjectUrl(factory: (() => Promise<Blob>) | null, key: string) {
@@ -9,7 +9,7 @@ export function useObjectUrl(factory: (() => Promise<Blob>) | null, key: string)
     failed: boolean;
   }>();
   const factoryRef = useRef(factory);
-  factoryRef.current = factory;
+  useLayoutEffect(() => { factoryRef.current = factory })
   useEffect(() => {
     const render = factoryRef.current;
     if (!render) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { loadCatalog, warmOffers } from "./upsell/previewCache";
 import { useCart, type CartItem } from "@/hooks/useCart";
@@ -127,7 +128,7 @@ export default function ProductPage({
   const offers = useCartOffers();
   const bundlePercent = offers.bundle.percent;
   const {
-    setTshirtBaseImage, tshirtBaseImage, artworkUrl, compositeDataUrl,
+    setTshirtBaseImage, artworkUrl, compositeDataUrl,
     textOnlyDataUrl, cornersOnlyDataUrl,
     otherCornersDataUrl, logosReady,
     mockupPlacement, setProductType, setSelectedColorHex, setSelectedColorTitle, generationStatus,
@@ -197,17 +198,6 @@ export default function ProductPage({
   }, [product.type, setProductType]);
 
   useEffect(() => {
-    if (!options) return;
-    const params = new URLSearchParams(window.location.search);
-    const color = variantParamKey(params.get(VARIANT_COLOR_PARAM));
-    const size = variantParamKey(params.get(VARIANT_SIZE_PARAM));
-    const colorMatch = color ? options.colors.find((option) => variantParamKey(option.title) === color) : undefined;
-    const sizeMatch = size ? options.sizes.find((option) => variantParamKey(option.title) === size) : undefined;
-    if (colorMatch) setSelectedColor(colorMatch.id);
-    if (sizeMatch) setSelectedSize(sizeMatch.id);
-  }, [options]);
-
-  useEffect(() => {
     if (!isFrontOnly) return;
     setArtworkSide("front");
   }, [isFrontOnly, setArtworkSide]);
@@ -269,13 +259,21 @@ export default function ProductPage({
           ? "We couldn't find that saved design. Start a new design below."
           : null;
   const [designHandoff, setDesignHandoff] = useState<DesignHandoff | null>(null);
-  useEffect(() => {
-    if (isStudio) return;
-    const handoff = readDesignHandoff(product.slug);
-    if (!handoff) return;
+  const hydrated = useHydrated();
+  const [initialized, setInitialized] = useState<ProductOptions | null | undefined>(undefined);
+  if (hydrated && initialized !== options) {
+    setInitialized(options);
+    const params = new URLSearchParams(window.location.search);
+    const color = variantParamKey(params.get(VARIANT_COLOR_PARAM));
+    const size = variantParamKey(params.get(VARIANT_SIZE_PARAM));
+    const colorMatch = color && options?.colors.find((option) => variantParamKey(option.title) === color);
+    const sizeMatch = size && options?.sizes.find((option) => variantParamKey(option.title) === size);
+    if (colorMatch) setSelectedColor(colorMatch.id);
+    if (sizeMatch) setSelectedSize(sizeMatch.id);
+    const handoff = isStudio ? null : readDesignHandoff(product.slug);
     setDesignHandoff(handoff);
-    selectOptionsByTitle([handoff.color, handoff.size]);
-  }, [isStudio, product.slug, selectOptionsByTitle]);
+    if (handoff) selectOptionsByTitle([handoff.color, handoff.size]);
+  }
   const bundleHandoff = designHandoff?.mode === "bundle" ? designHandoff : null;
   const editLine =
     designHandoff?.mode === "edit" && cartHydrated
@@ -284,13 +282,17 @@ export default function ProductPage({
         ) ?? null)
       : null;
   const editLineId = editLine?.lineId ?? null;
+  const [listingLine, setListingLine] = useState<string | null>(null);
+  if (listingLine !== editLineId) {
+    setListingLine(editLineId);
+    if (editLine?.cornerListing) setListing(editLine.cornerListing);
+  }
   const editRestored = useRef<string | null>(null);
   useEffect(() => {
     if (!editLine || editRestored.current === editLine.lineId) return;
     editRestored.current = editLine.lineId ?? null;
     setDownloadArtworkEnabled(!!editLine.downloadArtwork);
     setCustomersCornerOptIn(!!editLine.customersCornerOptIn);
-    if (editLine.cornerListing) setListing(editLine.cornerListing);
   }, [editLine, setDownloadArtworkEnabled, setCustomersCornerOptIn]);
   const finishEdit = useCallback(() => {
     endDesignHandoff();
@@ -370,13 +372,14 @@ export default function ProductPage({
   });
   const copy = productCopy(product.type);
 
-  useEffect(() => {
-    if (artworkUrl) setGalleryIndex(null);
-  }, [artworkUrl]);
+  const [galleryArtwork, setGalleryArtwork] = useState({ artworkUrl, carGenerating });
+  if (galleryArtwork.artworkUrl !== artworkUrl || galleryArtwork.carGenerating !== carGenerating) {
+    if ((artworkUrl && galleryArtwork.artworkUrl !== artworkUrl) || carGenerating) setGalleryIndex(null);
+    setGalleryArtwork({ artworkUrl, carGenerating });
+  }
 
   useEffect(() => {
     if (!carGenerating) return;
-    setGalleryIndex(null);
     if (!window.matchMedia("(max-width: 767px)").matches) return;
     const timer = window.setTimeout(() => {
       document

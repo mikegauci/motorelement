@@ -13,7 +13,6 @@ export function AnalyticsEvent({
   onceKey?: string;
 }) {
   const latest = useRef({ name, params, onceKey });
-  latest.current = { name, params, onceKey };
 
   useEffect(() => {
     const { name, params, onceKey } = latest.current;

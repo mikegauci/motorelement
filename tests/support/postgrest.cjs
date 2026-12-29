@@ -200,4 +200,4 @@ function startRestServer(sql) {
   });
 }
 
-module.exports = { handleRest, readBody, startRestServer };
+module.exports = { handleRest, startRestServer };

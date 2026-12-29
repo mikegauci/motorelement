@@ -4,9 +4,9 @@ import posthog from "posthog-js";
 import { REDACTED, scrubPath, scrubUrl, scrubValue } from "./scrub";
 
 const DEFAULT_HOST = "https://us.i.posthog.com";
-export const POSTHOG_RELAY_PATH = "/m-relay";
+const POSTHOG_RELAY_PATH = "/m-relay";
 
-export type ConsentState = "accepted" | "rejected" | null;
+type ConsentState = "accepted" | "rejected" | null;
 const INTERNAL_BROWSER_KEY = "me_internal";
 
 let started = false;

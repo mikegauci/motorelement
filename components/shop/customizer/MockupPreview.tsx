@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
+import { useLayoutEffect, useRef, useEffect, useCallback, useState } from 'react'
 import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
 import { clampDpr, letterbox, printZoneRect, drawArtworkClipped, sourceAspect } from './canvas'
@@ -45,7 +45,6 @@ export default function MockupPreview() {
   const tintCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const thumbCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  const [loaded, setLoaded] = useState(false)
   const artRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
   const textDragRef = useRef<{
     pointerId: number
@@ -64,7 +63,7 @@ export default function MockupPreview() {
     available: !carGenerating && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
-  refreshOutlineRef.current = gestures.refreshOutline
+  useLayoutEffect(() => { refreshOutlineRef.current = gestures.refreshOutline })
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current
@@ -204,7 +203,7 @@ export default function MockupPreview() {
   }, [mockupPlacement, pz, cornersPz, selectedColorHex, tshirtBaseImage, setMockupThumbnailUrl, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
-  paintRef.current = paint
+  useLayoutEffect(() => { paintRef.current = paint })
 
   useEffect(() => {
     paint()
@@ -232,7 +231,6 @@ export default function MockupPreview() {
     if (!tshirtBaseImage) {
       baseImgRef.current = null
       setMockupBaseNaturalSize(null)
-      setLoaded(false)
       paintRef.current()
       return
     }
@@ -241,13 +239,11 @@ export default function MockupPreview() {
       if (cancelled) return
       baseImgRef.current = img
       setMockupBaseNaturalSize({ width: img.naturalWidth, height: img.naturalHeight })
-      setLoaded(true)
       paintRef.current()
     }).catch(() => {
       if (cancelled) return
       baseImgRef.current = null
       setMockupBaseNaturalSize(null)
-      setLoaded(false)
       paintRef.current()
     })
     return () => { cancelled = true }
@@ -435,7 +431,7 @@ export default function MockupPreview() {
           </div>
         )}
       </div>
-      {!loaded && !tshirtBaseImage && (
+      {!tshirtBaseImage && (
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-xs text-muted">Mockup preview will appear here</span>
         </div>

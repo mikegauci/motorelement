@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { AnalyticsResult, LiveVisitors as LiveData } from "@/lib/analytics/visitors";
 import { labelClass } from "@/components/admin/ui/classes";
@@ -29,29 +29,35 @@ export function LiveVisitors({ variant }: { variant: "card" | "full" }) {
   const [result, setResult] = useState<AnalyticsResult<LiveData> | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/analytics/live", { cache: "no-store" });
-      const body = (await response.json()) as AnalyticsResult<LiveData>;
-      setResult(response.ok ? body : { status: "error", message: `Request failed (${response.status})` });
-    } catch {
-      setResult({ status: "error", message: "Network error." });
-    }
-    setUpdatedAt(Date.now());
-  }, []);
-
   useEffect(() => {
-    load();
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/admin/analytics/live", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = (await response.json()) as AnalyticsResult<LiveData>;
+        if (controller.signal.aborted) return;
+        setResult(response.ok ? body : { status: "error", message: `Request failed (${response.status})` });
+      } catch {
+        if (controller.signal.aborted) return;
+        setResult({ status: "error", message: "Network error." });
+      }
+      setUpdatedAt(Date.now());
+    }
+    void load();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") load();
     }, REFRESH_MS);
     const onVisible = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      controller.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [load]);
+  }, []);
 
   if (!result) return <p className="font-body text-sm text-muted">Loading live visitors…</p>;
   if (result.status !== "ok") return <AnalyticsNotice result={result} />;

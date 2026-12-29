@@ -163,6 +163,41 @@ test("unsafe details wait for staff, who can correct them or turn them down", as
   assert.deepEqual([(await fees())[1].status, mailTo("owner@example.com", /Refund a listing fee of \$5\.00/).length], ["not_listed", 1]);
 });
 
+test("only one staff decision wins, and failed publication returns to review", async () => {
+  const { approveFee, rejectFee } = load("../lib/customersCorner/listingFees");
+  const { listingDetailsSchema } = load("../lib/customersCorner/details");
+  const details = listingDetailsSchema.omit({ product_types: true }).parse(DETAILS);
+  await sell([cartItem({ artworkUrl: await printFile(), cornerListing: { ...CHOICE, model: "Fuck Supra" } })]);
+  const [{ id }] = await fees();
+  faults.storage = true;
+  await assert.rejects(approveFee(id, details));
+  assert.equal((await fees())[0].status, "review");
+  faults.storage = false;
+  const results = await Promise.allSettled([approveFee(id, details), rejectFee(id)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const approved = results[0].status === "fulfilled";
+  assert.equal((await fees())[0].status, approved ? "live" : "not_listed");
+  assert.equal((await liveListings()).length, approved ? 1 : 0);
+});
+
+test("a full fee refund while preparing previews blocks publication", async (t) => {
+  const { approveFee } = load("../lib/customersCorner/listingFees");
+  const { listingDetailsSchema } = load("../lib/customersCorner/details");
+  const artwork = load("../lib/customersCorner/artwork");
+  const prepare = artwork.createListingArtwork;
+  const details = listingDetailsSchema.omit({ product_types: true }).parse(DETAILS);
+  await sell([cartItem({ artworkUrl: await printFile(), cornerListing: { ...CHOICE, model: "Fuck Supra" } })]);
+  const [{ id }] = await fees();
+  t.mock.method(artwork, "createListingArtwork", async (...args) => {
+    const preview = await prepare(...args);
+    await sql(`update public.customers_corner_fees set amount_refunded=amount, status='not_listed' where id='${id}'`);
+    return preview;
+  });
+  await assert.rejects(approveFee(id, details), /changed/);
+  assert.equal((await fees())[0].status, "not_listed");
+  assert.equal((await liveListings()).length, 0);
+});
+
 test("a test payment never puts a design in the open shop", async () => {
   await switchShop(true);
   signOut();
@@ -310,6 +345,7 @@ test("only the service role can touch fees", async () => {
   await sell([designerItem({ cornerListing: CHOICE })]);
   for (const role of ["anon", "authenticated"]) {
     await assert.rejects(sql("select id from public.customers_corner_fees", role), /42501/);
+    await assert.rejects(sql("select public.publish_corner_fee(gen_random_uuid(), 1, '{}')", role), /42501/);
     await assert.rejects(sql("select public.due_corner_fees()", role), /42501/);
     await assert.rejects(sql("select * from public.corner_fee_totals()", role), /42501/);
   }

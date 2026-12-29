@@ -141,7 +141,10 @@ export function isTrustedImageUrl(value: unknown): value is string {
 
 export async function readBodyWithLimit(res: Request | Response, maxBytes: number): Promise<Buffer | null> {
   const declared = Number(res.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > maxBytes) return null
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => {})
+    return null
+  }
   if (!res.body) return Buffer.alloc(0)
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []

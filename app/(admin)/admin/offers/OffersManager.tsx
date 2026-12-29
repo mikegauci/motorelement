@@ -229,12 +229,11 @@ function ArtworkEmailPreview({ artwork }: { artwork: OfferSettings["artwork"] })
   const [html, setHtml] = useState("");
   const [error, setError] = useState("");
   const key = JSON.stringify(artwork);
+  const valid = offerSettingsSchema.shape.artwork.safeParse(artwork).success;
+  const message = valid ? error : "Fix the highlighted fields to refresh the email preview.";
   useEffect(() => {
     const parsed = offerSettingsSchema.shape.artwork.safeParse(JSON.parse(key));
-    if (!parsed.success) {
-      setError("Fix the highlighted fields to refresh the email preview.");
-      return;
-    }
+    if (!parsed.success) return;
     let active = true;
     const timer = setTimeout(async () => {
       const result = await previewArtworkEmailAction({ artwork: parsed.data }).catch(() => null);
@@ -254,7 +253,7 @@ function ArtworkEmailPreview({ artwork }: { artwork: OfferSettings["artwork"] })
   return (
     <details className="mx-auto mt-6 max-w-2xl border border-border" open>
       <summary className="cursor-pointer p-4 text-white">Artwork-ready email</summary>
-      {error && <p className="px-4 pb-3 text-sm text-muted">{error}</p>}
+      {message && <p className="px-4 pb-3 text-sm text-muted">{message}</p>}
       {html && (
         <iframe sandbox="" srcDoc={html} title="Artwork-ready email" className="h-[850px] w-full border-none" />
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { IDLE_MS } from "@/lib/auth/staff";
@@ -42,9 +43,10 @@ export function SessionClock() {
 }
 
 export function RevokeOthers() {
+  const router = useRouter();
   return <button className="rounded border border-white/30 px-3 py-2" onClick={async () => {
     const res = await fetch("/api/admin/session", { method: "POST", body: "revoke" });
     if (res.ok) window.location.reload();
-    else window.location.assign("/auth/staff?next=/admin/security");
+    else router.replace("/auth/staff?next=/admin/security");
   }}>Revoke other sessions</button>;
 }

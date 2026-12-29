@@ -1,5 +1,6 @@
 import { CopyButton } from "@/components/admin/ui/ListControls";
 import { RecordActions } from "@/components/admin/ui/RecordNavigation";
+import { renderTime } from "@/lib/renderTime";
 import type { ReactNode } from "react";
 import { orderRef } from "@/lib/orders/orderRef";
 import Image from "next/image";
@@ -383,7 +384,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams, sear
         )
       : []
   );
-  const staleBefore = Date.now() - STALE_SENDING_MS;
+  const staleBefore = renderTime() - STALE_SENDING_MS;
 
   return (
     <AdminPage

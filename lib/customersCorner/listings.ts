@@ -12,7 +12,7 @@ import type { Order, OrderItem } from "@/types/order";
 import { createListingArtwork, deleteListingArtwork, type ListingArtwork } from "./artwork";
 import { carName, isCornerBrand } from "./brands";
 import type { ListingDetails } from "./details";
-import { sortedTypes } from "./fees";
+import type { Json } from "@/types/supabase";
 import type { ListingType } from "./path";
 import type { CornerAccess } from "./settings";
 
@@ -210,26 +210,42 @@ function newSlug(details: Pick<ListingDetails, "brand" | "model" | "year">) {
   return [name, suffix].filter(Boolean).join("-");
 }
 
+type FeeClaim = { id: string; attempts: number };
+
+export async function publishFeeListing(fee: FeeClaim, listing: Json) {
+  const { data, error } = await requireServiceClient().rpc("publish_corner_fee", {
+    p_fee_id: fee.id,
+    p_attempt: fee.attempts,
+    p_listing: listing,
+  });
+  if (error?.code === "P0001") throw new ListingError("The fee or listing changed. Refresh and check it.");
+  if (error) throw saveError(error);
+  return data;
+}
+
 export async function createListing(
   itemId: string,
   details: ListingDetails,
-  { listedBy, agreedAt }: { listedBy: AdminListing["listed_by"]; agreedAt?: string }
+  options: { listedBy: "staff" } | { listedBy: "owner"; fee: FeeClaim }
 ): Promise<{ id: string; slug: string }> {
   const { order, item, product } = await listableItem(itemId);
   if ((await listingIdsForItems([itemId])).size > 0) throw new ListingError("This design is already listed.");
   const { artwork, ...sides } = await createListingArtwork(item, product.type);
+  const preview = { ...sides, artwork: { ...artwork }, slug: newSlug(details), color: item.color };
+  if (options.listedBy === "owner") {
+    // The orphan sweep handles uncommitted previews, including ambiguous network failures.
+    const id = await publishFeeListing(options.fee, preview);
+    return { id, slug: preview.slug };
+  }
   const { data, error } = await requireServiceClient()
     .from(TABLE)
     .insert({
       ...details,
-      ...sides,
-      artwork: { ...artwork },
-      slug: newSlug(details),
+      ...preview,
       order_item_id: itemId,
       customer_id: order.customerId,
-      color: item.color,
-      listed_by: listedBy,
-      owner_agreed_at: agreedAt ?? new Date().toISOString(),
+      listed_by: "staff",
+      owner_agreed_at: new Date().toISOString(),
     })
     .select("id,slug")
     .single();
@@ -245,17 +261,6 @@ export async function listingsForItems(itemIds: string[]): Promise<AdminListing[
   const { data, error } = await requireServiceClient().from(TABLE).select(ADMIN_COLUMNS).in("order_item_id", itemIds);
   if (error) throw new Error(`Corner listings: ${error.message}`);
   return data as unknown as AdminListing[];
-}
-
-export async function addListingTypes(listing: Pick<AdminListing, "id" | "product_types">, types: ListingType[]) {
-  const { data, error } = await requireServiceClient()
-    .from(TABLE)
-    .update({ product_types: sortedTypes([...listing.product_types, ...types]), updated_at: new Date().toISOString() })
-    .eq("id", listing.id)
-    .eq("status", "live")
-    .select("id");
-  if (error) throw saveError(error);
-  if (data.length === 0) throw new ListingError("This design was taken down.");
 }
 
 export async function updateListing(id: string, details: ListingDetails) {

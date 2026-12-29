@@ -34,8 +34,9 @@ function fromLocalInput(local: string) {
 
 export function AnnouncementEditor({ initial }: { initial: ContentData<"announcement"> }) {
   const { value, update, dirty, pending, save } = useContentEditor("announcement", initial);
-  const live = isAnnouncementLive(value, new Date());
-  const scheduled = value.enabled && value.text && !live && value.startsAt && Date.parse(value.startsAt) > Date.now();
+  const now = new Date();
+  const live = isAnnouncementLive(value, now);
+  const scheduled = value.enabled && value.text && !live && value.startsAt && Date.parse(value.startsAt) > now.getTime();
 
   return (
     <div className="flex flex-col gap-6">

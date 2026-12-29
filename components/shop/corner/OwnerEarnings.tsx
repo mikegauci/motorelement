@@ -124,6 +124,7 @@ function PayoutChoice({ earnings }: { earnings: Earnings }) {
 }
 
 function Credit({ credit }: { credit: NonNullable<Earnings["credit"]> }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,7 +133,8 @@ function Credit({ credit }: { credit: NonNullable<Earnings["credit"]> }) {
     setError(null);
     try {
       await post("/api/customers-corner/credit");
-      window.location.assign("/cart");
+      router.push("/cart");
+      router.refresh();
     } catch (failure) {
       setError((failure as Error).message);
       setBusy(false);

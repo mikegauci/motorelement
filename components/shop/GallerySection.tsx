@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -79,7 +80,14 @@ function GalleryCard({ item }: { item: GalleryItem }) {
 }
 
 export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
-  const [items, setItems] = useState<GalleryItem[]>(builds);
+  const hydrated = useHydrated();
+  const [shuffled, setShuffled] = useState(() => shuffleItems(builds));
+  const [source, setSource] = useState(builds);
+  if (source !== builds) {
+    setSource(builds);
+    setShuffled(shuffleItems(builds));
+  }
+  const items = hydrated ? shuffled : builds;
   const [activeIndex, setActiveIndex] = useState(0);
   const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(() => new Set());
   const [dragOffset, setDragOffset] = useState(0);
@@ -90,36 +98,24 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
   const dragOffsetRef = useRef(0);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const axisLock = useRef<"x" | "y" | null>(null);
-  const trackWidthRef = useRef(0);
+  const [trackWidth, setTrackWidth] = useState(1);
   const viewportRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setItems(shuffleItems(builds));
-  }, [builds]);
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
   }, [activeIndex]);
 
-  useEffect(() => {
-    if (items.length === 0 || items === builds) return;
-    const nearby = [
-      items[activeIndex % items.length].id,
-      items[(activeIndex + 1) % items.length].id,
-    ];
-    setSeenIds((prev) =>
-      nearby.every((id) => prev.has(id)) ? prev : new Set([...Array.from(prev), ...nearby])
-    );
-  }, [items, builds, activeIndex]);
-
   const goTo = useCallback((index: number) => {
     const current = activeIndexRef.current;
     const next = items.length ? ((index % items.length) + items.length) % items.length : 0;
     setSlideDistance(Math.max(1, Math.abs(next - current)));
+    if (items.length) {
+      setSeenIds((prev) => new Set([...prev, items[current % items.length].id, items[(current + 1) % items.length].id]));
+    }
     setActiveIndex(next);
     dragOffsetRef.current = 0;
     setDragOffset(0);
-  }, [items.length]);
+  }, [items]);
 
   useEffect(() => {
     if (items.length < 2 || isDragging || isHovered) return;
@@ -133,7 +129,7 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
     if (items.length < 2 || e.button !== 0) return;
     pointerStart.current = { x: e.clientX, y: e.clientY };
     axisLock.current = null;
-    trackWidthRef.current = viewportRef.current?.clientWidth ?? 0;
+    setTrackWidth(viewportRef.current?.clientWidth || 1);
     dragOffsetRef.current = 0;
     setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -184,8 +180,7 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
     }
   }
 
-  const width = trackWidthRef.current || 1;
-  const dragPercent = isDragging ? (dragOffset / width) * 100 : 0;
+  const dragPercent = isDragging ? (dragOffset / trackWidth) * 100 : 0;
   const transitionMs = 300 + (slideDistance - 1) * 180;
 
   return (
@@ -221,7 +216,7 @@ export function GallerySection({ builds }: { builds: GalleryBuild[] }) {
             >
               {items.map((item) => (
                 <div key={item.id} className="w-full shrink-0">
-                  {seenIds.has(item.id) ? (
+                  {hydrated && (seenIds.has(item.id) || item === items[activeIndex % items.length] || item === items[(activeIndex + 1) % items.length]) ? (
                     <GalleryCard item={item} />
                   ) : (
                     <div className="aspect-[2/3] rounded-xl border border-border bg-carbon md:aspect-[8/3]" />

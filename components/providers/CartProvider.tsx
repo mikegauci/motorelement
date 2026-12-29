@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useLayoutEffect, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { CartContext, type CartItem } from "@/hooks/useCart";
 import { downloadArtworkFeeCents } from "@/lib/shop/downloadArtwork";
 import { designerAddonsFeeCents } from "@/lib/shop/designerAddons";
@@ -10,6 +11,7 @@ import { useCartOffers } from "./OfferSettingsProvider";
 import { dollars, trackEvent } from "@/lib/analytics/ga";
 import { editableRef, forgetDesignsExcept } from "@/components/shop/customizer/designHandoff";
 
+const EMPTY_CART: CartItem[] = [];
 const STORAGE_KEY = "motorelement-cart";
 
 function newLineId() {
@@ -39,17 +41,13 @@ function saveCart(items: CartItem[]) {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const loaded = useHydrated();
+  const [storedItems, setItems] = useState(loadCart);
+  const items = loaded ? storedItems : EMPTY_CART;
   const offers = useCartOffers();
-  const [loaded, setLoaded] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const itemsRef = useRef(items);
-  itemsRef.current = items;
-
-  useEffect(() => {
-    setItems(loadCart());
-    setLoaded(true);
-  }, []);
+  useLayoutEffect(() => { itemsRef.current = items })
 
   useEffect(() => {
     if (!loaded) return;

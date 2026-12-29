@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2 } from "lucide-react";
@@ -74,12 +75,8 @@ export function DropForm(
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [timeZone, setTimeZone] = useState("");
+  const timeZone = useHydrated() ? Intl.DateTimeFormat().resolvedOptions().timeZone : "";
   const fileInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  }, []);
 
   const onDone = useCallback(
     (data: unknown) => {

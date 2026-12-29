@@ -33,16 +33,32 @@ export async function claimDraft(job: string, key: string) {
   return ok;
 }
 
-export async function saveDraft(row: CoverRow, content: Article) {
+export class DraftSaveError extends Error {}
+
+export async function saveDraft(
+  row: Pick<CoverRow, "slug" | "updated_at">,
+  content: Article,
+  figuresPending?: number,
+) {
   const { data, error } = await requireServiceClient()
     .from("blog_posts")
-    .update({ content, updated_at: new Date().toISOString() })
+    .update({
+      content,
+      ...(figuresPending !== undefined && { figures_pending: figuresPending }),
+      updated_at: new Date(
+        Math.max(Date.now(), Date.parse(row.updated_at) + 1),
+      ).toISOString(),
+    })
     .eq("slug", row.slug)
     .eq("updated_at", row.updated_at)
     .is("publish_at", null)
     .select("slug")
     .maybeSingle();
-  if (error || !data) throw new Error("Draft changed meanwhile");
+  if (error) throw new DraftSaveError("The draft could not be saved.");
+  if (!data)
+    throw new DraftSaveError(
+      "The draft changed during generation. Review it before continuing.",
+    );
 }
 
 export async function logged<T>(job: string, work: Promise<T>): Promise<T> {

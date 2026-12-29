@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useCallback, useState } from 'react'
+import { useLayoutEffect, useRef, useEffect, useCallback, useState } from 'react'
 import { X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useCustomizer } from './CustomizerContext'
 import { loadImageElement } from './helpers'
@@ -50,7 +50,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
     available: open && !carGenerating && (!!overlayUrl || !!cornersUrl),
   })
   const refreshOutlineRef = useRef(gestures.refreshOutline)
-  refreshOutlineRef.current = gestures.refreshOutline
+  useLayoutEffect(() => { refreshOutlineRef.current = gestures.refreshOutline })
 
   useEffect(() => {
     if (!open) return
@@ -182,7 +182,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
   }, [mockupPlacement, pz, cornersPz, zoomedIn, mockupViewSide, artworkSide, liveComposite, overlayLayerKey, cornersUrl, cornersLayerKey])
 
   const paintRef = useRef(paint)
-  paintRef.current = paint
+  useLayoutEffect(() => { paintRef.current = paint })
 
   useEffect(() => {
     if (open) paint()

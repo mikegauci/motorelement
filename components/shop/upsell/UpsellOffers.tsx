@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { largeCarDesign } from "@/lib/shop/designerLayout";
 import { CartPreview } from "@/components/shared/CartPreview";
@@ -219,10 +220,12 @@ function BundleOffer({
     () => bundlePreview(product.type, color, activeSize, artworkSource),
     [product.type, color, activeSize, artworkSource].join("|")
   );
-  const [canCustomize, setCanCustomize] = useState(false);
-  useEffect(() => {
-    setCanCustomize(!isDesigner && hasDesign(sourceRef));
-  }, [isDesigner, sourceRef]);
+  const hydrated = useHydrated();
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const canCustomize = useMemo(
+    () => hydrated && !isDesigner && sourceRef !== unavailable && hasDesign(sourceRef),
+    [hydrated, isDesigner, sourceRef, unavailable]
+  );
 
   function customize() {
     if (!sourceRef) return;
@@ -233,7 +236,7 @@ function BundleOffer({
       size: activeSize,
     });
     if (!id) {
-      setCanCustomize(false);
+      setUnavailable(sourceRef);
       setError("This design can no longer be edited here. Add it as it is.");
       return;
     }
@@ -467,14 +470,13 @@ export function UpsellOffers({
   const offers = useOffers(preview?.offers);
   const [loaded, setCatalog] = useState<UpsellCatalog | null>(null);
   const catalog = preview?.catalog ?? loaded;
-  const [dismissed, setDismissed] = useState(true);
+  const [dismissed, setDismissed] = useState(() => {
+    try { return typeof window !== "undefined" && sessionStorage.getItem(UPSELL_DISMISS_KEY) === "1"; }
+    catch { return false; }
+  });
 
   useEffect(() => {
-    if (preview) {
-      setDismissed(false);
-      return;
-    }
-    setDismissed(sessionStorage.getItem(UPSELL_DISMISS_KEY) === "1");
+    if (preview) return;
     let active = true;
     loadCatalog().then((data) => {
       if (active) setCatalog(data);
@@ -507,7 +509,7 @@ export function UpsellOffers({
   const showBrandTee =
     !!catalog?.brandTee && !hasBrandTee(items) && items.some((item) => item.lineKind !== "brand");
 
-  if (dismissed || !catalog || (bundleProducts.length === 0 && !showBrandTee)) return null;
+  if ((!preview && dismissed) || !catalog || (bundleProducts.length === 0 && !showBrandTee)) return null;
 
   function dismiss() {
     if (preview) {

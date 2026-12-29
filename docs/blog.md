@@ -107,3 +107,14 @@ For four researched articles, use the batch importer from the repository root wi
 Prepare a temporary JSON array of four objects with `slug` and `content`. Use the fields and allowed values in [the article schema](../lib/blog/model.ts). Use distinct titles and slugs, include verified HTTPS sources, set `studio` to null and choose relevant existing images. Use Motor Element Studio in the editor for any new car illustration.
 
 Run `node scripts/blog-drafts.cjs /path/to/batch.json` to validate and add `--insert` to save. This makes one insert with four private drafts, never an update. A week-and-slot uniqueness constraint prevents duplicate concurrent writes. The script does not use a paid model or schedule publication. Review drafts at [Blog admin](https://motorelement.com/admin/blog).
+
+## Background recovery and image retention
+
+Apply `20261229091634_blog_maintenance.sql` after the blog jobs migration and before deploying this version. The production schedules use the existing server-side CRON_SECRET.
+
+- Every ten minutes, GET `/api/cron/blog-post` checks up to three jobs that have been running without an update for more than 330 seconds. Each step gets one automatic recovery. Explicit failures and a second timeout on the same step require Continue in Blog admin. An interrupted provider call may have incurred a charge before its result was saved.
+- Continue requests only missing covers or article images. Saving a draft manually accepts the current set of article images. If an editor saves during generation the job stops before overwriting that edit.
+- At 03:40 UTC, GET `/api/cron/blog-cleanup` records unused UUID-named WebP files in the private blog-studio bucket. An image must remain unused for 30 days after discovery before it is eligible. A reference anywhere in saved post content, including a draft, an old image version or a cutout, protects it. A browser tab with unsaved edits cannot protect an image indefinitely.
+- The daily run retires up to 50 files and deletes them through the Storage API. A failed removal retries the next day. A late save cannot reattach a retired name. Re-upload the file to get a new name. Pause the blog-cleanup schedule to suspend retirement.
+
+Run `npm run test:blog` and `node --test tests/blog-maintenance-db.cjs` with local disposable PostgreSQL for the maintenance checks.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 
 const COPIES = 3;
 const DRAG_SLOP_PX = 6;
@@ -34,14 +34,10 @@ export function SwipeableMarquee({
   const positionRef = useRef(0);
   const suppressClickRef = useRef(false);
 
-  function loopWidth() {
-    return (trackRef.current?.offsetWidth ?? 0) / COPIES;
-  }
-
-  function centred(position: number) {
-    const loop = loopWidth();
+  const centred = useCallback((position: number) => {
+    const loop = (trackRef.current?.offsetWidth ?? 0) / COPIES;
     return loop > 0 ? loop + (((position % loop) + loop) % loop) : position;
-  }
+  }, []);
 
   function setHeld(held: boolean) {
     if (trackRef.current) trackRef.current.style.animationPlayState = held ? "paused" : "";
@@ -92,7 +88,7 @@ export function SwipeableMarquee({
       scroller.removeEventListener("touchend", onTouchEnd);
       scroller.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, []);
+  }, [centred]);
 
   function shift(dx: number) {
     positionRef.current = centred(positionRef.current - dx);

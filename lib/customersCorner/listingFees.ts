@@ -8,7 +8,7 @@ import type { Tables, TablesUpdate } from "@/types/supabase";
 import { ListingArtworkError } from "./artwork";
 import type { ListingDetails } from "./details";
 import { alertRefundDue, alertReview, sendListedEmails } from "./feeEmails";
-import { addListingTypes, createListing, ListingBusyError, ListingError, listingsForItems } from "./listings";
+import { publishFeeListing, createListing, ListingBusyError, ListingError, listingsForItems } from "./listings";
 import type { ListingType } from "./path";
 import { getCornerSwitch } from "./settings";
 import { unsafeListingText } from "./unsafeText";
@@ -66,11 +66,14 @@ export async function feeOrder(fee: Pick<FeeRow, "order_item_id">): Promise<Orde
 }
 
 async function moveFee(fee: FeeRow, from: string[], update: TablesUpdate<"customers_corner_fees">) {
-  const { data, error } = await fees()
+  const query = fees()
     .update({ ...update, updated_at: now() })
     .eq("id", fee.id)
-    .in("status", from)
-    .select("id");
+    .in("status", from);
+  // A stale publisher cannot return a newer attempt to review. Refunds
+  // must still stop whichever attempt is currently running.
+  if (update.status === "review") query.eq("attempts", fee.attempts);
+  const { data, error } = await query.select("id");
   if (error) throw new Error(`Listing fee: ${error.message}`);
   return data.length > 0;
 }
@@ -107,11 +110,11 @@ async function publish(fee: FeeRow) {
   const details = feeDetails(fee);
   const [listing] = await listingsForItems([fee.order_item_id]);
   if (!listing) {
-    const created = await createListing(fee.order_item_id, details, { listedBy: "owner", agreedAt: fee.owner_agreed_at });
+    const created = await createListing(fee.order_item_id, details, { listedBy: "owner", fee });
     return { ...created, brand: details.brand };
   }
   if (listing.status !== "live") throw new ListingError("This design was taken down before the payment arrived.");
-  await addListingTypes(listing, details.product_types);
+  await publishFeeListing(fee, { id: listing.id });
   return listing;
 }
 
@@ -176,7 +179,7 @@ export async function settleFee(id: string): Promise<void> {
     const reason = await holdReason(fee, order);
     if (reason) return await sendToReview(fee, order, reason);
     const listing = await publish(fee);
-    if (await moveFee(fee, ["paid"], { status: "live", reason: null })) await sendListedEmails(fee, order, listing);
+    await sendListedEmails(fee, order, listing);
   } catch (error) {
     const badPicture = error instanceof ListingArtworkError;
     if (error instanceof ListingError && !(error instanceof ListingBusyError)) return await sendToReview(fee, order, error.message);
@@ -268,22 +271,41 @@ export async function feeTotals(): Promise<{ paid_with: string; fees: number; am
 export async function approveFee(id: string, details: Omit<ListingDetails, "product_types">) {
   const fee = await getFee(id);
   if (fee?.status !== "review") throw new ListingError("This design was already dealt with.");
+  if (fee.amount_refunded >= fee.amount) throw new ListingError("This fee was refunded.");
   if (fee.test_mode && (await getCornerSwitch()).enabled) {
     throw new ListingError("This was paid with a Stripe test card, so it can't go in the live shop.");
   }
   const order = await feeOrder(fee);
-  const corrected = { ...fee, ...details };
-  const listing = await publish(corrected);
-  if (await moveFee(fee, ["review"], { ...details, status: "live", reason: null })) {
-    await sendListedEmails(corrected, order, listing);
+  // Claim the review before publishing. The normal paid-fee sweep can recover
+  // the corrected details if this process stops before publication completes.
+  const { data: corrected, error } = await fees()
+    .update({ ...details, status: "paid", attempts: fee.attempts + 1, updated_at: now() })
+    .eq("id", id)
+    .eq("status", "review")
+    .eq("attempts", fee.attempts)
+    .eq("amount_refunded", fee.amount_refunded)
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(`Listing fee approval: ${error.message}`);
+  if (!corrected) throw new ListingError("This design was already dealt with.");
+  let listing;
+  try {
+    listing = await publish(corrected);
+  } catch (error) {
+    await moveFee(corrected, ["paid"], { status: "review" });
+    throw error;
   }
+  await sendListedEmails(corrected, order, listing);
   return listing.id;
 }
 
 export async function rejectFee(id: string) {
   const fee = await getFee(id);
   if (fee?.status !== "review") throw new ListingError("This design was already dealt with.");
-  if (!(await stopFee(fee, await feeOrder(fee), "Turned down by staff", { covered: false }))) {
+  const order = await feeOrder(fee);
+  const reason = "Turned down by staff";
+  if (!(await moveFee(fee, ["review"], { status: "not_listed", reason }))) {
     throw new ListingError("This design was already dealt with.");
   }
+  if (fee.amount_refunded < fee.amount) await alertRefundDue(fee, order, reason);
 }

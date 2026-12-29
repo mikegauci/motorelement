@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useCustomizer } from '@/components/shop/customizer/CustomizerContext'
 import {
   hitTestShapes,
@@ -108,7 +108,7 @@ export function useMockupGestures({
   })
 
   const latest = useRef({ mockupGestures, gestureTargetId, side, enabled, selectedTarget })
-  latest.current = { mockupGestures, gestureTargetId, side, enabled, selectedTarget }
+  useLayoutEffect(() => { latest.current = { mockupGestures, gestureTargetId, side, enabled, selectedTarget } })
 
   const toCanvasPoint = useCallback((clientX: number, clientY: number): Point | null => {
     const canvas = canvasRef.current

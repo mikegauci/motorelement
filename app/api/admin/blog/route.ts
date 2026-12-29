@@ -1,3 +1,4 @@
+import { readBodyWithLimit } from "@/lib/api/imageInput";
 import { z } from "zod";
 import sharp from "sharp";
 import { audit, requireAdminApi } from "@/lib/auth/admin";
@@ -148,12 +149,12 @@ export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return error("Invalid origin", 403);
   const auth = await requireAdminApi();
   if (auth.response) return auth.response;
-  const db = requireServiceClient();
   if (request.headers.get("content-type")?.startsWith("image/")) {
-    const bytes = await request.arrayBuffer();
-    if (bytes.byteLength > 4_000_000)
+    const db = requireServiceClient();
+    const bytes = await readBodyWithLimit(request, 4_000_000);
+    if (!bytes)
       return error("Export a Studio image smaller than 4 MB.");
-    const image = await sharp(Buffer.from(bytes), {
+    const image = await sharp(bytes, {
       limitInputPixels: 40000000,
     })
       .rotate()
@@ -180,6 +181,21 @@ export async function POST(request: Request) {
         parsed.error.issues[0].path.join("."),
     );
   const task = parsed.data;
+  if ("slug" in task) return savePost(task, auth.user.id, costRef);
+  if (
+    task.action === "start-post" ||
+    task.action === "resume-post" ||
+    task.action === "dismiss-post"
+  )
+    return manageJob(task, auth.user.id, new URL(request.url).origin);
+  return generateContent(task, auth.user.id, costRef);
+}
+
+type Task = z.infer<typeof input>;
+type PostTask = Extract<Task, { slug: string }>;
+type JobTask = Extract<Task, { action: "start-post" | "resume-post" | "dismiss-post" }>;
+
+async function manageJob(task: JobTask, userId: string, origin: string) {
   if (task.action === "start-post") {
     if (
       !process.env.OPENAI_API_KEY ||
@@ -191,12 +207,12 @@ export async function POST(request: Request) {
         503,
       );
     const limited = await enforceRateLimits([
-      { key: "blog-post:" + auth.user.id, limit: 6, windowSec: 3600 },
+      { key: "blog-post:" + userId, limit: 6, windowSec: 3600 },
     ]);
     if (limited) return limited;
     try {
-      await startJob(task.topic, new URL(request.url).origin);
-      await audit(auth.user.id, "blog.generate_post");
+      await startJob(task.topic, origin);
+      await audit(userId, "blog.generate_post");
       return Response.json({ jobs: await listJobs() });
     } catch (e) {
       console.error("[blog-post]", e instanceof Error ? e.message : "Unknown");
@@ -207,7 +223,7 @@ export async function POST(request: Request) {
     try {
       const done =
         task.action === "resume-post"
-          ? await resumeJob(task.id, new URL(request.url).origin)
+          ? await resumeJob(task.id, origin)
           : await dismissJob(task.id);
       if (!done) return error("This post is still being created.", 409);
       return Response.json({ jobs: await listJobs() });
@@ -216,18 +232,26 @@ export async function POST(request: Request) {
       return error("The progress could not be changed. Please try again.", 500);
     }
   }
+}
+
+async function generateContent(
+  task: Exclude<Task, PostTask | JobTask>,
+  userId: string,
+  costRef: string | null,
+) {
+  const db = requireServiceClient();
   if (task.action === "generate") {
     if (!process.env.OPENAI_API_KEY)
       return error("Set OPENAI_API_KEY on the server to enable research.", 503);
     const limited = await enforceRateLimits([
-      { key: "blog:" + auth.user.id, limit: 12, windowSec: 3600 },
+      { key: "blog:" + userId, limit: 12, windowSec: 3600 },
     ]);
     if (limited) return limited;
     try {
       const content = await withBlogCosts(costRef, () =>
         research(task.topic),
       );
-      await audit(auth.user.id, "blog.generate");
+      await audit(userId, "blog.generate");
       return Response.json({ content });
     } catch (e) {
       console.error(
@@ -249,7 +273,7 @@ export async function POST(request: Request) {
     if (task.current && !task.note)
       return error("Describe what to change in the image.");
     const limited = await enforceRateLimits([
-      { key: "blog-image:" + auth.user.id, limit: 30, windowSec: 3600 },
+      { key: "blog-image:" + userId, limit: 30, windowSec: 3600 },
     ]);
     if (limited) return limited;
     const file = task.current
@@ -273,7 +297,7 @@ export async function POST(request: Request) {
           deadline: Date.now() + 280000,
         }),
       );
-      await audit(auth.user.id, "blog.image");
+      await audit(userId, "blog.image");
       return Response.json({ cover });
     } catch (e) {
       return imageError(e);
@@ -283,7 +307,7 @@ export async function POST(request: Request) {
     if (!process.env.OPENAI_API_KEY)
       return error("Set OPENAI_API_KEY on the server to create images.", 503);
     const limited = await enforceRateLimits([
-      { key: "blog-figures:" + auth.user.id, limit: 30, windowSec: 3600 },
+      { key: "blog-figures:" + userId, limit: 30, windowSec: 3600 },
     ]);
     if (limited) return limited;
     const deadline = Date.now() + 280000;
@@ -292,7 +316,7 @@ export async function POST(request: Request) {
         const figures = await withBlogCosts(costRef, () =>
           createFigures({ ...task, story: task, deadline }),
         );
-        await audit(auth.user.id, "blog.figures");
+        await audit(userId, "blog.figures");
         return Response.json({ figures });
       }
       const { data } = await db.storage
@@ -308,7 +332,7 @@ export async function POST(request: Request) {
           deadline,
         }),
       );
-      await audit(auth.user.id, "blog.figures");
+      await audit(userId, "blog.figures");
       return Response.json({ version });
     } catch (e) {
       return imageError(e);
@@ -321,7 +345,7 @@ export async function POST(request: Request) {
         503,
       );
     const limited = await enforceRateLimits([
-      { key: "blog-showcase:" + auth.user.id, limit: 30, windowSec: 3600 },
+      { key: "blog-showcase:" + userId, limit: 30, windowSec: 3600 },
     ]);
     if (limited) return limited;
     const deadline = Date.now() + 280000;
@@ -342,12 +366,16 @@ export async function POST(request: Request) {
           "None of these pictures shows a whole car clearly. Choose or create another image first.",
           422,
         );
-      await audit(auth.user.id, "blog.showcase");
+      await audit(userId, "blog.showcase");
       return Response.json({ showcase: result });
     } catch (e) {
       return imageError(e);
     }
   }
+}
+
+async function savePost(task: PostTask, userId: string, costRef: string | null) {
+  const db = requireServiceClient();
   const { slug, version } = task;
   const { data: existing, error: readError } = await db
     .from("blog_posts")
@@ -373,7 +401,7 @@ export async function POST(request: Request) {
       .select("slug")
       .maybeSingle();
     if (failed || !data) return conflict();
-    await audit(auth.user.id, "blog.delete", slug);
+    await audit(userId, "blog.delete", slug);
     return Response.json({ ok: true });
   }
   let publish_at;
@@ -404,6 +432,8 @@ export async function POST(request: Request) {
   const row = {
     slug,
     content: task.content,
+    // An editor saving the draft takes ownership of the chosen image set.
+    figures_pending: 0,
     publish_at,
     updated_at: new Date().toISOString(),
   };
@@ -420,6 +450,6 @@ export async function POST(request: Request) {
   if (failed && failed.code !== "23505")
     return error("Could not save this post.", 500);
   if (!data) return conflict();
-  await audit(auth.user.id, "blog." + task.action, slug);
+  await audit(userId, "blog." + task.action, slug);
   return Response.json({ post: data });
 }

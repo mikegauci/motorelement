@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
@@ -96,7 +97,7 @@ export default async function AdminProductEditorPage({
   const phase = drop
     ? dropPhase(
         drop,
-        Date.now(),
+        renderTime(),
         drop.stockCap === null ? null : Math.max(0, drop.stockCap - reservedUnits)
       )
     : null;

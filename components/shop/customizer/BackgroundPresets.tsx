@@ -1,7 +1,7 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useState, useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
+import { useState, useSyncExternalStore, useMemo, useRef, type KeyboardEvent } from 'react'
 import Image from 'next/image'
 import type { SavedCustomBackground } from './types'
 import {
@@ -24,6 +24,13 @@ const PRESET_TABS = [
   { id: 'flags', label: 'Flags', intro: 'Put a flag behind your car.' },
   { id: 'badges', label: 'Badges', intro: 'Put a badge behind your car. For a small one, add a logo or badge below.' },
 ] as const
+
+const mobileSnapshot = () => window.matchMedia('(max-width: 768px)').matches
+function subscribeMobile(notify: () => void) {
+  const media = window.matchMedia('(max-width: 768px)')
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
+}
 
 type PresetTab = (typeof PRESET_TABS)[number]['id']
 
@@ -101,22 +108,16 @@ export default function BackgroundPresets({
 }: BackgroundPresetsProps) {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [showAllPresets, setShowAllPresets] = useState(false)
-  const [isMobile, setIsMobile] = useState(false)
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 768px)')
-    setIsMobile(mq.matches)
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches)
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
-  }, [])
+  const isMobile = useSyncExternalStore(subscribeMobile, mobileSnapshot, () => false)
 
   const [tab, setTab] = useState<PresetTab>(selectedPresetId ? tabForPreset(selectedPresetId) : 'backgrounds')
   const tabRefs = useRef<Partial<Record<PresetTab, HTMLButtonElement | null>>>({})
 
-  useEffect(() => {
+  const [lastPreset, setLastPreset] = useState(selectedPresetId)
+  if (lastPreset !== selectedPresetId) {
+    setLastPreset(selectedPresetId)
     if (selectedPresetId) setTab(tabForPreset(selectedPresetId))
-  }, [selectedPresetId])
+  }
 
   function openTab(next: PresetTab) {
     setTab(next)
@@ -212,7 +213,6 @@ export default function BackgroundPresets({
           disabled={backgroundControlsLocked}
         >
           <span className={styles.presetThumbWrap}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={NO_BACKGROUND_PRESET_URL}
               alt=""
