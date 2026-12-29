@@ -761,3 +761,202 @@ test("a mockup request sends the flat pictures and saves the photo", async (t) =
   assert.notEqual(done.artwork.file, file(3));
   assert.equal(done.cutout, file(2));
 });
+
+test("AI costs follow the usage OpenAI reports", () => {
+  const { textCost, imageCost } = load("../lib/blog/costs");
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " vs " + b);
+  near(
+    textCost({
+      usage: {
+        input_tokens: 100000,
+        input_tokens_details: { cached_tokens: 20000 },
+        output_tokens: 10000,
+      },
+      output: [{ type: "web_search_call" }, { type: "message" }],
+    }),
+    0.08 + 0.001 + 0.05 + 0.01,
+  );
+  near(
+    textCost({ usage: { input_tokens: 300000, output_tokens: 1000 } }),
+    0.6 + 0.0075,
+  );
+  near(
+    imageCost({
+      usage: {
+        input_tokens: 1100,
+        input_tokens_details: { image_tokens: 1000, text_tokens: 100 },
+        output_tokens: 5000,
+      },
+    }),
+    0.008 + 0.0005 + 0.15,
+  );
+  assert.throws(() => imageCost({ data: [] }));
+});
+
+test("costs are split by use, provider, month and post", () => {
+  const { summarizeCosts } = load("../lib/supabase/queries/aiCosts");
+  const row = (kind, cost, extra = {}) => ({
+    kind,
+    provider: "fal",
+    admin: true,
+    est_cost_usd: cost,
+    blog_ref: null,
+    created_at: "2026-12-30T10:00:00Z",
+    ...extra,
+  });
+  const { months, posts } = summarizeCosts([
+    row("car", "0.0610", { blog_ref: "a" }),
+    row("blog_image", 0.2, { provider: "openai", blog_ref: "a" }),
+    row("blog_text", 0.1, { provider: "openai" }),
+    row("car", 0.061),
+    row("car", 0.061, { admin: false, created_at: "2026-11-30T10:00:00Z" }),
+  ]);
+  assert.deepEqual(months.map(([m]) => m), ["2026-12", "2026-11"]);
+  const [, december] = months[0];
+  assert.equal(december.blog.toFixed(3), "0.361");
+  assert.equal(december.studio.toFixed(3), "0.061");
+  assert.equal(december.openai.toFixed(3), "0.300");
+  assert.equal(december.total.toFixed(3), "0.422");
+  assert.equal(months[1][1].customers, 0.061);
+  assert.equal(posts.a.total.toFixed(3), "0.261");
+  assert.equal(posts.a.kinds[0].kind, "blog_image");
+});
+
+test("progress only moves forward and reaches 100 when the post is ready", () => {
+  const { blogSteps, jobProgress, nextStep } = load("../lib/blog/progress");
+  let last = -1;
+  let step = "article";
+  while (step !== "done") {
+    for (const elapsed of [0, 30000, 120000, 600000]) {
+      const { percent } = jobProgress({ step, status: "running", elapsed });
+      assert.ok(percent >= last && percent < 100, step + " " + percent);
+      last = percent;
+    }
+    assert.ok(last < blogSteps[step].end);
+    step = nextStep(step);
+  }
+  assert.equal(
+    jobProgress({ step: "done", status: "done", elapsed: 0 }).percent,
+    100,
+  );
+});
+
+test("a post job hands over each step once, stops on a problem and continues", async (t) => {
+  const http = require("node:http");
+  const tables = { blog_jobs: [], blog_posts: [], generation_jobs: [] };
+  const server = http.createServer((request, response) => {
+    let body = "";
+    request.on("data", (c) => (body += c));
+    request.on("end", () => {
+      const url = new URL(request.url, "http://x");
+      const name = url.pathname.split("/").pop();
+      const matches = (row) =>
+        [...url.searchParams].every(([key, value]) => {
+          if (["select", "order", "limit", "offset", "columns"].includes(key))
+            return true;
+          if (value === "is.null") return row[key] == null;
+          return value.startsWith("eq.") && String(row[key]) === value.slice(3);
+        });
+      let rows = tables[name].filter(matches);
+      if (request.method === "POST") {
+        const row = {
+          id: crypto.randomUUID(),
+          cost_ref: crypto.randomUUID(),
+          slug: null,
+          step: "article",
+          status: "running",
+          problem: null,
+          updated_at: new Date().toISOString(),
+          ...JSON.parse(body),
+        };
+        tables[name].push(row);
+        rows = [row];
+      }
+      if (request.method === "PATCH")
+        rows.forEach((row) => Object.assign(row, JSON.parse(body)));
+      if (request.method === "DELETE")
+        tables[name] = tables[name].filter((row) => !rows.includes(row));
+      const single = /pgrst\.object/.test(request.headers.accept ?? "");
+      response.setHeader("Content-Type", "application/json");
+      response.statusCode = single && rows.length !== 1 ? 406 : 200;
+      response.end(
+        JSON.stringify(
+          single
+            ? (rows[0] ?? { code: "PGRST116", details: "0 rows", message: "" })
+            : rows,
+        ),
+      );
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const saved = { ...process.env };
+  t.after(() => {
+    server.close();
+    process.env = saved;
+  });
+  process.env.NEXT_PUBLIC_SUPABASE_URL =
+    "http://127.0.0.1:" + server.address().port;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+  process.env.CRON_SECRET = "secret";
+  delete process.env.VERCEL_ENV;
+  const real = globalThis.fetch;
+  const handed = [];
+  let online = true;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).startsWith("http://127.0.0.1")) return real(url, init);
+    if (String(url).endsWith("/api/cron/blog-post")) {
+      assert.equal(init.headers.Authorization, "Bearer secret");
+      handed.push(JSON.parse(init.body));
+      return new Response(null, { status: online ? 202 : 401 });
+    }
+    return Response.json({ error: {} }, { status: 429 });
+  });
+  const later = Date.now() + 200000;
+  const jobs = load("../lib/blog/jobs");
+  const origin = "https://preview.example";
+  const job = () => tables.blog_jobs[0];
+
+  await jobs.startJob("What made the AE86 famous?", origin);
+  assert.equal(handed.length, 1);
+  const first = await jobs.claimTurn(handed[0]);
+  assert.equal(first.step, "article");
+  assert.equal(await jobs.claimTurn(handed[0]), null);
+
+  await jobs.runTurn(first, origin, later);
+  assert.equal(job().status, "failed");
+  assert.match(job().problem, /limit was reached/);
+  assert.equal(tables.blog_posts.length, 0);
+
+  tables.blog_posts.push({
+    slug: "ae86",
+    cost_ref: job().cost_ref,
+    publish_at: null,
+    updated_at: "2026-12-29T10:00:00.000Z",
+    content: {
+      ...seeded[0].content,
+      image: file(1),
+      options: [cover(1), cover(2)],
+      figures: [],
+      showcase: null,
+    },
+  });
+  assert.equal(await jobs.resumeJob(job().id, origin), true);
+  assert.equal(await jobs.resumeJob(job().id, origin), false);
+  assert.equal(await jobs.dismissJob(job().id), false);
+  const steps = [];
+  while (job().status === "running") {
+    const turn = await jobs.claimTurn(handed.at(-1));
+    steps.push(turn.step);
+    await jobs.runTurn(turn, origin, later);
+  }
+  assert.deepEqual(steps, ["article", "cover", "figures", "artwork", "mockup"]);
+  assert.equal(job().status, "done");
+  assert.equal(job().slug, "ae86");
+  assert.equal(tables.blog_posts.length, 1);
+  assert.equal(await jobs.dismissJob(job().id), true);
+
+  online = false;
+  await jobs.startJob("Another topic", origin);
+  assert.equal(job().status, "failed");
+  assert.match(job().problem, /could not start/);
+});

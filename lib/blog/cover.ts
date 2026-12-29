@@ -1,7 +1,8 @@
 import { z } from "zod";
 import sharp from "sharp";
 import { requireServiceClient } from "@/lib/supabase/storage";
-import { blogModel } from "./generate";
+import { recordOpenAiCost } from "./costs";
+import { blogModel, providerProblem } from "./generate";
 import { coverOption, type Article, type CoverOption } from "./model";
 
 export const IMAGE_MODEL = "gpt-image-2.6-sunburst";
@@ -120,6 +121,7 @@ export async function askModel<T extends z.ZodType>({
     Math.min(BRIEF_TIMEOUT_MS, deadline - Date.now()),
   );
   if (!result.ok) throw new CoverError("Image brief returned " + result.status);
+  await recordOpenAiCost("blog_plan", blogModel(), result.data);
   return schema.parse(readJson(result.data));
 }
 
@@ -160,6 +162,7 @@ export async function planScenes({
     Math.min(BRIEF_TIMEOUT_MS, deadline - Date.now()),
   );
   if (!result.ok) throw new CoverError("Image brief returned " + result.status);
+  await recordOpenAiCost("blog_plan", blogModel(), result.data);
   return readScenes(result.data, count);
 }
 
@@ -189,7 +192,14 @@ export async function requestImage(
     images,
     size,
     deadline,
-  }: { prompt: string; images: Buffer[]; size: string; deadline: number },
+    kind = "blog_image",
+  }: {
+    prompt: string;
+    images: Buffer[];
+    size: string;
+    deadline: number;
+    kind?: "blog_image" | "blog_mockup";
+  },
   wait = pause,
 ): Promise<Buffer> {
   const editing = images.length > 0;
@@ -216,11 +226,13 @@ export async function requestImage(
       body,
       Math.min(IMAGE_TIMEOUT_MS, left),
     );
-    if (result.ok)
+    if (result.ok) {
+      await recordOpenAiCost(kind, IMAGE_MODEL, result.data);
       return Buffer.from(
         imageResult.parse(result.data).data[0].b64_json,
         "base64",
       );
+    }
     if (result.code === "moderation_blocked")
       throw new CoverError("moderation_blocked");
     const busy =
@@ -271,4 +283,31 @@ export async function createCovers(
     throw failed?.reason ?? new CoverError("No image created");
   }
   return covers;
+}
+
+export function imageProblem(e: unknown): { message: string; status: number } {
+  const reason = e instanceof CoverError ? e.message : "Unexpected response";
+  if (reason === "moderation_blocked")
+    return {
+      message: "OpenAI refused this image. Change the prompt and try again.",
+      status: 422,
+    };
+  if (reason === "no_photo")
+    return {
+      message:
+        "No suitable free photo was found. Try another prompt or create an AI image.",
+      status: 404,
+    };
+  if (reason === "photo_search_busy")
+    return {
+      message:
+        "Wikimedia's photo search is busy. Try again in a minute, or create an AI image.",
+      status: 503,
+    };
+  return {
+    message:
+      providerProblem(reason) ??
+      "The image could not be created. Please try again.",
+    status: 502,
+  };
 }

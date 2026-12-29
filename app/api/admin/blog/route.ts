@@ -18,9 +18,12 @@ import {
   type Article,
 } from "@/lib/blog/model";
 import { providerProblem, research } from "@/lib/blog/generate";
-import { CoverError, createCovers } from "@/lib/blog/cover";
+import { createCovers, imageProblem } from "@/lib/blog/cover";
+import { dismissJob, listJobs, resumeJob, startJob } from "@/lib/blog/jobs";
 import { drawShowcase, finishShowcase } from "@/lib/blog/showcase";
 import { changeFigure, createFigures, figureModes } from "@/lib/blog/figures";
+import { withBlogCosts } from "@/lib/generation/jobs";
+import { postCosts } from "@/lib/supabase/queries/aiCosts";
 export const maxDuration = 300;
 const error = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
@@ -36,6 +39,12 @@ const input = z.discriminatedUnion("action", [
     action: z.literal("generate"),
     topic: z.string().trim().min(3).max(500),
   }),
+  z.object({
+    action: z.literal("start-post"),
+    topic: z.string().trim().min(3).max(500),
+  }),
+  z.object({ action: z.literal("resume-post"), id: z.uuid() }),
+  z.object({ action: z.literal("dismiss-post"), id: z.uuid() }),
   z.object({
     action: z.literal("image"),
     ...story,
@@ -86,36 +95,41 @@ const input = z.discriminatedUnion("action", [
 ]);
 
 function imageError(e: unknown) {
-  const reason = e instanceof CoverError ? e.message : "Unexpected response";
-  console.error("[blog] image", e instanceof Error ? e.message : reason);
-  if (reason === "moderation_blocked")
-    return error(
-      "OpenAI refused this image. Change the prompt and try again.",
-      422,
-    );
-  if (reason === "no_photo")
-    return error(
-      "No suitable free photo was found. Try another prompt or create an AI image.",
-      404,
-    );
-  if (reason === "photo_search_busy")
-    return error(
-      "Wikimedia's photo search is busy. Try again in a minute, or create an AI image.",
-      503,
-    );
-  return error(
-    providerProblem(reason) ??
-      "The image could not be created. Please try again.",
-    502,
+  console.error("[blog] image", e instanceof Error ? e.message : "Unknown");
+  const { message, status } = imageProblem(e);
+  return error(message, status);
+}
+
+async function progress() {
+  const jobs = await listJobs();
+  const slugs = jobs.flatMap((job) => job.slug ?? []);
+  const { data } = slugs.length
+    ? await requireServiceClient()
+        .from("blog_posts")
+        .select("*")
+        .in("slug", slugs)
+    : { data: [] };
+  return Response.json(
+    { jobs, posts: data ?? [] },
+    { headers: { "Cache-Control": "private, no-store" } },
   );
 }
 
 export async function GET(request: Request) {
   const auth = await requireAdminApi();
   if (auth.response) return auth.response;
-  const file = studioFile.safeParse(
-    new URL(request.url).searchParams.get("file"),
-  );
+  const { searchParams } = new URL(request.url);
+  if (searchParams.has("jobs"))
+    return progress().catch(() => error("Unable to read progress.", 500));
+  if (searchParams.has("costs")) {
+    const ref = z.uuid().safeParse(searchParams.get("costs"));
+    if (!ref.success) return error("Invalid post");
+    return postCosts(ref.data).then(
+      (costs) => Response.json({ costs }),
+      () => error("Unable to read costs.", 500),
+    );
+  }
+  const file = studioFile.safeParse(searchParams.get("file"));
   if (!file.success) return error("Invalid file");
   const { data } = await requireServiceClient()
     .storage.from("blog-studio")
@@ -156,13 +170,52 @@ export async function POST(request: Request) {
       ? error("Studio upload failed.", 500)
       : Response.json({ file });
   }
-  const parsed = input.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const costRef =
+    z.object({ costRef: z.uuid() }).safeParse(body).data?.costRef ?? null;
+  const parsed = input.safeParse(body);
   if (!parsed.success)
     return error(
       "Check the article fields, slug and HTTPS source links. " +
         parsed.error.issues[0].path.join("."),
     );
   const task = parsed.data;
+  if (task.action === "start-post") {
+    if (
+      !process.env.OPENAI_API_KEY ||
+      !process.env.FAL_API_KEY ||
+      !process.env.CRON_SECRET
+    )
+      return error(
+        "Set OPENAI_API_KEY, FAL_API_KEY and CRON_SECRET on the server to create posts.",
+        503,
+      );
+    const limited = await enforceRateLimits([
+      { key: "blog-post:" + auth.user.id, limit: 6, windowSec: 3600 },
+    ]);
+    if (limited) return limited;
+    try {
+      await startJob(task.topic, new URL(request.url).origin);
+      await audit(auth.user.id, "blog.generate_post");
+      return Response.json({ jobs: await listJobs() });
+    } catch (e) {
+      console.error("[blog-post]", e instanceof Error ? e.message : "Unknown");
+      return error("The post could not be started. Please try again.", 500);
+    }
+  }
+  if (task.action === "resume-post" || task.action === "dismiss-post") {
+    try {
+      const done =
+        task.action === "resume-post"
+          ? await resumeJob(task.id, new URL(request.url).origin)
+          : await dismissJob(task.id);
+      if (!done) return error("This post is still being created.", 409);
+      return Response.json({ jobs: await listJobs() });
+    } catch (e) {
+      console.error("[blog-post]", e instanceof Error ? e.message : "Unknown");
+      return error("The progress could not be changed. Please try again.", 500);
+    }
+  }
   if (task.action === "generate") {
     if (!process.env.OPENAI_API_KEY)
       return error("Set OPENAI_API_KEY on the server to enable research.", 503);
@@ -171,7 +224,9 @@ export async function POST(request: Request) {
     ]);
     if (limited) return limited;
     try {
-      const content = await research(task.topic);
+      const content = await withBlogCosts(costRef, () =>
+        research(task.topic),
+      );
       await audit(auth.user.id, "blog.generate");
       return Response.json({ content });
     } catch (e) {
@@ -202,19 +257,22 @@ export async function POST(request: Request) {
       : null;
     if (file && !file.data) return error("Image missing", 404);
     try {
-      const [cover] = await createCovers({
-        story: task,
-        count: 1,
-        note: task.note,
-        current:
-          file?.data && task.current
-            ? {
-                image: Buffer.from(await file.data.arrayBuffer()),
-                alt: task.current.alt,
-              }
-            : undefined,
-        deadline: Date.now() + 280000,
-      });
+      const current =
+        file?.data && task.current
+          ? {
+              image: Buffer.from(await file.data.arrayBuffer()),
+              alt: task.current.alt,
+            }
+          : undefined;
+      const [cover] = await withBlogCosts(costRef, () =>
+        createCovers({
+          story: task,
+          count: 1,
+          note: task.note,
+          current,
+          deadline: Date.now() + 280000,
+        }),
+      );
       await audit(auth.user.id, "blog.image");
       return Response.json({ cover });
     } catch (e) {
@@ -231,7 +289,9 @@ export async function POST(request: Request) {
     const deadline = Date.now() + 280000;
     try {
       if (task.action === "figures") {
-        const figures = await createFigures({ ...task, story: task, deadline });
+        const figures = await withBlogCosts(costRef, () =>
+          createFigures({ ...task, story: task, deadline }),
+        );
         await audit(auth.user.id, "blog.figures");
         return Response.json({ figures });
       }
@@ -239,15 +299,15 @@ export async function POST(request: Request) {
         .from("blog-studio")
         .download(task.current.file);
       if (!data) return error("Image missing", 404);
-      const version = await changeFigure({
-        story: task,
-        note: task.note,
-        current: {
-          image: Buffer.from(await data.arrayBuffer()),
-          alt: task.current.alt,
-        },
-        deadline,
-      });
+      const image = Buffer.from(await data.arrayBuffer());
+      const version = await withBlogCosts(costRef, () =>
+        changeFigure({
+          story: task,
+          note: task.note,
+          current: { image, alt: task.current.alt },
+          deadline,
+        }),
+      );
       await audit(auth.user.id, "blog.figures");
       return Response.json({ version });
     } catch (e) {
@@ -266,16 +326,17 @@ export async function POST(request: Request) {
     if (limited) return limited;
     const deadline = Date.now() + 280000;
     try {
-      const result =
+      const result = await withBlogCosts(costRef, () =>
         task.action === "showcase-draw"
-          ? await drawShowcase({
+          ? drawShowcase({
               ...task,
               story: task,
               sources: task.sources.filter((s) => canIllustrate(s.credit)),
               turn: Math.floor(Math.random() * 30),
               deadline,
             })
-          : await finishShowcase({ ...task, deadline });
+          : finishShowcase({ ...task, deadline }),
+      );
       if (!result)
         return error(
           "None of these pictures shows a whole car clearly. Choose or create another image first.",
@@ -352,7 +413,9 @@ export async function POST(request: Request) {
         .update(row)
         .eq("slug", slug)
         .eq("updated_at", version)
-    : db.from("blog_posts").insert(row);
+    : db
+        .from("blog_posts")
+        .insert({ ...row, ...(costRef ? { cost_ref: costRef } : {}) });
   const { data, error: failed } = await query.select().maybeSingle();
   if (failed && failed.code !== "23505")
     return error("Could not save this post.", 500);

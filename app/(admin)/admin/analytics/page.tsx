@@ -4,7 +4,7 @@ import type { SearchParams } from "@/lib/admin/list";
 import { parseMetricsRange } from "@/lib/supabase/queries/metrics";
 import { getConversionAnalytics, getVisitorAnalytics, siteHost } from "@/lib/analytics/visitors";
 import { getAudienceMetrics } from "@/lib/supabase/queries/audience";
-import { GENERATION_KIND_LABELS } from "@/lib/generation/jobs";
+import { GENERATION_KIND_LABELS } from "@/lib/generation/labels";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { Section } from "@/components/admin/ui/Detail";
 import { labelClass } from "@/components/admin/ui/classes";

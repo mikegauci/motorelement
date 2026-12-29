@@ -88,7 +88,7 @@ const baseConfig = {
     ];
   },
   poweredByHeader: false,
-  outputFileTracingIncludes: { ...Object.fromEntries(["/api/admin/blog", "/api/cron/blog-showcase"].map((route) => [route, ["./public/presets/**/*.png", "./public/fonts/*", "./public/style-reference/*", "./public/images/mockups/**/*"]])), "/api/generate": ["./public/style-reference/*"], "/blog/*/cover": ["./public/images/hero-img2.jpg", "./public/images/catalog/*.webp", "./public/images/gallery/builds/*.jpg"], "/api/shared-designs": ["./public/images/share/*.png"], "/s/*/preview.jpg": ["./public/images/share/*.png"], "/customers-corner/images/*/*": ["./public/images/mockups/{t-shirt,hoodie,poster,canvas}/*"] },
+  outputFileTracingIncludes: { ...Object.fromEntries(["/api/admin/blog", "/api/cron/blog-showcase", "/api/cron/blog-post"].map((route) => [route, ["./public/presets/**/*.png", "./public/fonts/*", "./public/style-reference/*", "./public/images/mockups/**/*"]])), "/api/generate": ["./public/style-reference/*"], "/blog/*/cover": ["./public/images/hero-img2.jpg", "./public/images/catalog/*.webp", "./public/images/gallery/builds/*.jpg"], "/api/shared-designs": ["./public/images/share/*.png"], "/s/*/preview.jpg": ["./public/images/share/*.png"], "/customers-corner/images/*/*": ["./public/images/mockups/{t-shirt,hoodie,poster,canvas}/*"] },
   outputFileTracingExcludes: { "/*": [".next/server/**/*.map"] },
   async headers() {
     return [{

@@ -1,5 +1,5 @@
 import type { CountRow } from "@/lib/analytics/visitors";
-import type { GenerationKind } from "@/lib/generation/jobs";
+import type { GenerationKind } from "@/lib/generation/labels";
 import {
   CAR_BODY_LABELS,
   CAR_ERA_LABELS,

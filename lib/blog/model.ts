@@ -188,6 +188,7 @@ export type Post = {
   content: Article;
   publish_at: string | null;
   updated_at: string;
+  cost_ref?: string;
 };
 export function productUrl(key: Article["product"]) {
   return "/product/" + slugs[key];

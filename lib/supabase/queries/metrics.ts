@@ -3,7 +3,7 @@ import { orderProfit } from "@/lib/orders/profit";
 import { storefrontName } from "@/lib/shop/productNames";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus } from "@/types/order";
-import type { GenerationKind } from "@/lib/generation/jobs";
+import type { GenerationKind } from "@/lib/generation/labels";
 
 const RANGE_PRESETS = ["7d", "30d", "90d", "all"] as const;
 type RangePreset = (typeof RANGE_PRESETS)[number];

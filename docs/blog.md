@@ -36,6 +36,20 @@ The mockup is an AI photo and can alter the car, lettering or print, so compare 
 
 Alt text names the exact car, the background and the product in a natural sentence. Edit it when the make, model or year is wrong.
 
+## Creating your own full post
+
+Under New post, type a topic and choose Create full post. It writes the article, then adds two featured images to choose from, the article images, the car artwork and one product mockup. The post is saved as a draft and is never published by itself. Write article only keeps the older way, where nothing is saved until you press Save.
+
+The code is in `lib/blog/jobs.ts`. Each step is a separate request to `/api/cron/blog-post`, signed with CRON_SECRET, so the work continues when the page is closed. `blog_jobs` holds the step, and a step can only be claimed once. The percentage (`lib/blog/progress.ts`) is an estimate within each step, from typical times. If a step fails, or stops for 5.5 minutes, the bar stops and shows Continue, which repeats only that step and can be billed again. A draft is locked in the editor while it is being created.
+
+It needs OPENAI_API_KEY, FAL_API_KEY and CRON_SECRET. On a protected Vercel preview the next step can't start, so use it on the live site. The limit is six posts an hour for each staff member.
+
+## AI costs
+
+`/admin/costs` shows AI costs by month, use, provider, type and blog post. The editor shows the total for each post. Every request is one row in `generation_jobs`, with `provider` and, for the blog, `blog_ref`, which matches `blog_posts.cost_ref`. The dashboard profit subtracts them.
+
+OpenAI costs are calculated in `lib/blog/costs.ts` from the tokens and searches in each response. fal.ai costs use the list prices in `lib/generation/jobs.ts`. Update both when prices change, and `lib/blog/costs.ts` when BLOG_MODEL or the image model changes. They are estimates: a request that times out isn't counted, although the provider may bill it. OpenAI costs before 29 December 2026 weren't recorded.
+
 ## Editorial strategy
 
 Review four drafts each week and publish the strongest pieces at your own pace. Alternate a shopping or photo decision with a story people will share in a car community. A [car gift discussion](https://www.reddit.com/r/askcarguys/comments/1rn1xu9/what_is_a_good_gift_for_a_car_guy/) shows the problem with buying technical parts for someone else and includes an owner-photo canvas example. A [competing photo guide](https://motosequel.com/pages/photo-guide) covers framing and file quality. Motor Element can show what changes when the same owner chooses a different view. These are qualitative leads. No search volume or ranking estimates were used.

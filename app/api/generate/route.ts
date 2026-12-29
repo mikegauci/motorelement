@@ -19,8 +19,8 @@ import {
 import {
   finishGenerationJob,
   recordGenerationJob,
-  type GenerationKind,
 } from '@/lib/generation/jobs'
+import type { GenerationKind } from '@/lib/generation/labels'
 import { captureServerError, withErrorCapture } from '@/lib/observability/server'
 
 function getFalQueueId(queued: unknown): string | undefined {
