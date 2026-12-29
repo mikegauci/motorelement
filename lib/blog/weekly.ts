@@ -2,9 +2,14 @@ import { z } from "zod";
 import {
   addCovers,
   article,
+  figuresWanted,
+  products,
+  showcaseSources,
   slugSchema,
   type Article,
   type CoverOption,
+  type Figure,
+  type Showcase,
 } from "./model";
 
 // Anchor each batch to Monday in Malta, including around DST and year boundaries.
@@ -79,11 +84,19 @@ export type PriorStory = {
 };
 export type GeneratedRow = ReturnType<typeof weeklyDrafts>[number];
 
+const productKeys = Object.keys(products) as Article["product"][];
+
+const weekIndex = (week: string) =>
+  Math.floor((Date.parse(week) - Date.parse("2026-12-28")) / 604800000);
+
+export function slotTurn(slot: string) {
+  const [week, position] = slot.split("/");
+  return Math.max(0, weekIndex(week) * 4 + Number(position) - 1);
+}
+
 export function planWeek(existing: PriorStory[], date = new Date()) {
   const week = weekOf(date);
-  const index = Math.floor(
-    (Date.parse(week) - Date.parse("2026-12-28")) / 604800000,
-  );
+  const index = weekIndex(week);
   const recent = existing
     .slice(0, 40)
     .map((p) => p.slug)
@@ -93,7 +106,7 @@ export function planWeek(existing: PriorStory[], date = new Date()) {
     if (existing.some((p) => p.weekly_slot === slot)) return [];
     const subject =
       track[((index % track.length) + track.length) % track.length];
-    const topic = `Editorial week beginning ${week}. Choose one specific fresh reader question about ${subject}. Research a real example with reliable primary sources. Consider events or gift occasions 4 to 8 weeks ahead when relevant. Avoid these previous topics (URL slugs only): ${recent}. Never reuse their titles or questions. Match the article to a relevant Motor Element product and image.`;
+    const topic = `Editorial week beginning ${week}. Choose one specific fresh reader question about ${subject}. Research a real example with reliable primary sources. Consider events or gift occasions 4 to 8 weeks ahead when relevant. Avoid these previous topics (URL slugs only): ${recent}. Never reuse their titles or questions. Feature the product with the key ${productKeys[slotTurn(slot) % productKeys.length]} and choose a relevant Motor Element image.`;
     return [{ slot, topic }];
   });
 }
@@ -190,6 +203,81 @@ export async function fillCovers(
       const covers = await actions.create(row.content, missing);
       await actions.save(row, addCovers(row.content, covers, existing === 0));
       if (covers.length < missing) throw new Error("Some images are missing");
+    }),
+  );
+  return due
+    .filter((_, i) => outcomes[i].status === "rejected")
+    .map((row) => row.weekly_slot!);
+}
+
+export function needsFigures(row: CoverRow, date = new Date()) {
+  return Boolean(
+    row.weekly_slot?.startsWith(weekOf(date) + "/") &&
+    !row.publish_at &&
+    !row.content.figures,
+  );
+}
+
+export async function fillFigures(
+  rows: CoverRow[],
+  date: Date,
+  actions: {
+    claim: (slot: string) => Promise<boolean>;
+    create: (content: Article, count: number) => Promise<Figure[]>;
+    save: (row: CoverRow, content: Article) => Promise<void>;
+  },
+) {
+  const due = rows.filter((row) => needsFigures(row, date));
+  const outcomes = await Promise.allSettled(
+    due.map(async (row) => {
+      if (!(await actions.claim(row.weekly_slot!)))
+        throw new Error("Images are already in progress");
+      const wanted = figuresWanted(row.content.body);
+      const figures = await actions.create(row.content, wanted);
+      await actions.save(row, { ...row.content, figures });
+      if (figures.length < wanted) throw new Error("Some images are missing");
+    }),
+  );
+  return due
+    .filter((_, i) => outcomes[i].status === "rejected")
+    .map((row) => row.weekly_slot!);
+}
+
+export function needsShowcase(row: CoverRow, date = new Date()) {
+  const { showcase, image, figures } = row.content;
+  return Boolean(
+    row.weekly_slot?.startsWith(weekOf(date) + "/") &&
+    !row.publish_at &&
+    (showcase === undefined
+      ? image || figures?.length
+      : showcase && !showcase.mockup),
+  );
+}
+
+export async function fillShowcases(
+  rows: CoverRow[],
+  date: Date,
+  actions: {
+    claim: (key: string) => Promise<boolean>;
+    draw: (content: Article, turn: number) => Promise<Showcase | null>;
+    finish: (current: Showcase) => Promise<Showcase>;
+    save: (row: CoverRow, content: Article) => Promise<void>;
+  },
+) {
+  const due = rows.filter((row) => needsShowcase(row, date));
+  const outcomes = await Promise.allSettled(
+    due.map(async (row) => {
+      const { content } = row;
+      const slot = row.weekly_slot!;
+      const stage = content.showcase ? "mockup" : "artwork";
+      if (!(await actions.claim(slot + "/" + stage)))
+        throw new Error("Images are already in progress");
+      const showcase = content.showcase
+        ? await actions.finish(content.showcase)
+        : showcaseSources(content).length
+          ? await actions.draw(content, slotTurn(slot))
+          : null;
+      await actions.save(row, { ...content, showcase });
     }),
   );
   return due

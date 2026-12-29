@@ -13,7 +13,7 @@ import {
 } from "@/lib/seo/structuredData";
 import { siteUrl } from "@/lib/email/layout";
 import { published } from "@/lib/blog/queries";
-import { coverUrl, modified } from "@/lib/blog/model";
+import { coverUrl, modified, publicFiles } from "@/lib/blog/model";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
@@ -66,7 +66,14 @@ export default async function ArticlePage(props: Props) {
         headline: content.title,
         description: content.description,
         articleSection: content.category,
-        image: siteUrl() + coverUrl(post),
+        image: [
+          siteUrl() + coverUrl(post),
+          ...new Set(
+            publicFiles(content).map(
+              (file) => `${siteUrl()}/blog/${post.slug}/images/${file}`,
+            ),
+          ),
+        ],
         mainEntityOfPage: siteUrl() + "/blog/" + post.slug,
         datePublished: post.publish_at,
         dateModified: modified(post).toISOString(),
