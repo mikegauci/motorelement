@@ -4,10 +4,12 @@ export function AdminPage({
   title,
   description,
   actions,
+  stickyActions,
   children,
 }: {
   title: string;
   description?: ReactNode;
+  stickyActions?: boolean;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -22,8 +24,9 @@ export function AdminPage({
             <p className="mt-2 font-body text-sm text-muted">{description}</p>
           )}
         </div>
-        {actions && <div className="me-page-actions flex flex-wrap gap-2">{actions}</div>}
+        {actions && !stickyActions && <div className="me-page-actions flex flex-wrap gap-2">{actions}</div>}
       </div>
+      {stickyActions && <div className="me-sticky-actions me-page-actions mt-3 flex flex-wrap gap-2">{actions}</div>}
       <div className="mt-6">{children}</div>
     </div>
   );

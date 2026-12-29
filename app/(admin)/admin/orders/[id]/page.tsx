@@ -1,11 +1,13 @@
+import { CopyButton } from "@/components/admin/ui/ListControls";
+import { RecordActions } from "@/components/admin/ui/RecordNavigation";
 import type { ReactNode } from "react";
 import { orderRef } from "@/lib/orders/orderRef";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/admin";
-import { isUuid } from "@/lib/admin/list";
+import { buildListHref, isUuid, type SearchParams } from "@/lib/admin/list";
 import {
   canCancelOrder,
   canMarkDelivered,
@@ -318,8 +320,9 @@ function ItemCard({
   );
 }
 
-export default async function AdminOrderDetailPage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+export default async function AdminOrderDetailPage({ params: pendingParams, searchParams }: { searchParams: Promise<SearchParams>; params: Promise<{ id: string }> }) {
   const params = await pendingParams;
+  const query = buildListHref("", await searchParams, {});
   await requireAdmin();
   if (!isUuid(params.id)) notFound();
   const { data: order, error } = await getOrderForAdmin(params.id);
@@ -402,15 +405,13 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
             <StatusBadge tone="attention">Express shipping</StatusBadge>
           )}
           <span>{formatDateTime(order.createdAt)}</span>
-          <span className="font-mono text-xs">{order.id}</span>
+          <span className="font-mono text-xs">{order.id}<CopyButton value={order.id} label="order ID" /></span>
         </span>
       }
+      stickyActions
       actions={
         <>
-          <Link href="/admin/orders" className={buttonClass.secondary}>
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            Orders
-          </Link>
+          <RecordActions path="/admin/orders" label="Orders" id={order.id} query={query} />
           <OrderActions
             orderId={order.id}
             canRetry={canRetryFulfillment(order)}
@@ -432,7 +433,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
           <Panel title="Customer">
             <span>{address?.name ?? "No name"}</span>
             {order.customerEmail ? (
-              <Link
+              <span><Link
                 href={
                   order.customerId
                     ? `/admin/customers/${order.customerId}`
@@ -441,7 +442,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                 className="break-all font-mono text-xs text-muted underline hover:text-white"
               >
                 {order.customerEmail}
-              </Link>
+              </Link><CopyButton value={order.customerEmail} label="email" /></span>
             ) : (
               <span className="text-muted">No email</span>
             )}
@@ -563,6 +564,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                     ) : (
                       shipment.trackingNumber
                     )}
+                    <CopyButton value={shipment.trackingNumber} label="tracking number" />
                     {shipment.deliveredAt && " · delivered"}
                   </Row>
                 ))
@@ -573,6 +575,7 @@ export default async function AdminOrderDetailPage({ params: pendingParams }: { 
                     ) : (
                       order.trackingNumber
                     )}
+                    <CopyButton value={order.trackingNumber} label="tracking number" />
                   </Row>
                 )}
             {order.shippedAt && <Row label="Shipped">{formatDateTime(order.shippedAt)}</Row>}

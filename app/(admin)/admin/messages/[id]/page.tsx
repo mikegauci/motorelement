@@ -1,8 +1,9 @@
+import { RecordActions } from "@/components/admin/ui/RecordNavigation";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, User } from "lucide-react";
+import { User } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/admin";
-import { isUuid } from "@/lib/admin/list";
+import { buildListHref, isUuid, type SearchParams } from "@/lib/admin/list";
 import { getContactMessage } from "@/lib/supabase/queries/contactMessages";
 import { getCustomerIdByEmail } from "@/lib/supabase/queries/customers";
 import { listContactReplies, listSavedReplies } from "@/lib/supabase/queries/contactReplies";
@@ -18,8 +19,9 @@ import { formatDateTime } from "@/components/admin/orders/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminMessagePage({ params: pendingParams }: { params: Promise<{ id: string }> }) {
+export default async function AdminMessagePage({ params: pendingParams, searchParams }: { searchParams: Promise<SearchParams>; params: Promise<{ id: string }> }) {
   const params = await pendingParams;
+  const query = buildListHref("", await searchParams, {});
   await requireAdmin();
   if (!isUuid(params.id)) notFound();
   const { data: loaded, error } = await getContactMessage(params.id);
@@ -50,10 +52,7 @@ export default async function AdminMessagePage({ params: pendingParams }: { para
       }
       actions={
         <>
-          <Link href="/admin/messages" className={buttonClass.secondary}>
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            Messages
-          </Link>
+          <RecordActions path="/admin/messages" label="Messages" id={message.id} query={query} />
           <MessageStatusActions id={message.id} status={message.status} />
         </>
       }

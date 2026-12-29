@@ -76,6 +76,16 @@ test("staff sign in with a pasted code, edit an order and reply to a message", a
     await page.getByLabel("Six-digit code").fill(first.code);
     await page.waitForURL("**/admin/orders", { timeout: 30_000 });
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/admin/orders?q=${orderId}&status=fulfillment_failed`);
+    await page.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Total · Ascending" });
+    await page.waitForURL(url => url.searchParams.get("sort") === "total.asc");
+    const filteredOrders = page.url();
+    await page.locator(`a[href^="/admin/orders/${orderId}?"]`).click();
+    await page.getByRole("link", { name: "Orders", exact: true }).click();
+    await expect(page).toHaveURL(filteredOrders);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
     await context.clearCookies();
     await signIn(page, admin, `/admin/orders/${orderId}`);
     const code = page.getByLabel("Six-digit code");

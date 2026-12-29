@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -18,7 +19,6 @@ type Item = Destination & { icon: LucideIcon; links?: Destination[] };
 const groups: { title: string; items: Item[] }[] = [
   { title: "Overview", items: [
     { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-    { label: "Security", href: "/admin/security", icon: Shield },
     { label: "Analytics", href: "/admin/analytics", icon: LineChart },
     { label: "AI costs", href: "/admin/costs", icon: Coins },
   ] },
@@ -29,11 +29,12 @@ const groups: { title: string; items: Item[] }[] = [
     ] },
     { label: "Products", href: "/admin/products", icon: Package },
     { label: "Customers", href: "/admin/customers", icon: Users },
+  ] },
+  { title: "Marketing", items: [
     { label: "Discounts", href: "/admin/discounts", icon: Tags },
     { label: "Offers", href: "/admin/offers", icon: BadgePercent },
     { label: "Gift cards", href: "/admin/gift-cards", icon: Gift },
     { label: "Referrals", href: "/admin/referrals", icon: HeartHandshake },
-    { label: "Creators", href: "/admin/creators", icon: Megaphone },
     { label: "Gift reminders", href: "/admin/gift-reminders", icon: CalendarHeart },
   ] },
   { title: "Creative", items: [
@@ -41,9 +42,12 @@ const groups: { title: string; items: Item[] }[] = [
     { label: "Generations", href: "/admin/generations", icon: Sparkles },
     { label: "Car library", href: "/admin/car-library", icon: CarFront },
   ] },
-  { title: "Engagement", items: [
+  { title: "Communications", items: [
     { label: "Messages", href: "/admin/messages", icon: MessagesSquare },
     { label: "Emails", href: "/admin/emails", icon: Mail },
+  ] },
+  { title: "Community", items: [
+    { label: "Creators", href: "/admin/creators", icon: Megaphone },
     { label: "Customer’s Corner", href: "/admin/customers-corner", icon: GalleryHorizontalEnd, links: [
       { label: "Gallery", href: "/admin/customers-corner" },
       { label: "Listed designs", href: "/admin/customers-corner/listings" },
@@ -56,19 +60,29 @@ const groups: { title: string; items: Item[] }[] = [
     { label: "Cars", href: "/admin/cars", icon: Car },
     { label: "Content", href: "/admin/content", icon: Files, links: contentLinks },
   ] },
+  { title: "Settings", items: [
+    { label: "Security", href: "/admin/security", icon: Shield },
+  ] },
 ];
 const pages = groups.flatMap(g => g.items.flatMap(item =>
   [item, ...(item.links ?? []).filter(l => l.href !== item.href)]
 ));
 const endpoint = "/api/admin/navigation";
 
-function Sidebar({ compact, close }: { compact: boolean; close?: () => void }) {
+function Sidebar({ compact, close, alerts, expand }: {
+  compact: boolean; close?: () => void; alerts?: Alerts | null; expand?: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const path = usePathname();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  useEffect(() => {
+  const [previousPath, setPreviousPath] = useState(path);
+  if (previousPath !== path) {
+    setPreviousPath(path);
     const parent = pages.find(p => path.startsWith(p.href + "/") || path === p.href);
+    const group = groups.find(g => g.items.some(i => i.href === parent?.href));
+    if (group) setCollapsed(prev => ({ ...prev, [group.title]: false }));
     if (parent) setExpanded(prev => ({ ...prev, [parent.href]: true }));
-  }, [path]);
+  }
 
   return (
     <nav aria-label="Admin navigation" className="me-nav">
@@ -82,16 +96,28 @@ function Sidebar({ compact, close }: { compact: boolean; close?: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto pb-5">
         {groups.map(group => (
           <div key={group.title} className="me-group">
-            {!compact && <p>{group.title}</p>}
-            {group.items.map(({ label, href, icon: Icon, links }) => {
+            {!compact && <button aria-expanded={!collapsed[group.title]}
+              onClick={() => setCollapsed(prev => ({ ...prev, [group.title]: !prev[group.title] }))}>
+              {group.title}<ChevronDown size={13} className={collapsed[group.title] ? "-rotate-90" : ""}/>
+            </button>}
+            {(compact || !collapsed[group.title]) && group.items.map(({ label, href, icon: Icon, links }) => {
               const active = path === href || path.startsWith(href + "/");
-              const open = expanded[href] && !compact;
+              const count = href === "/admin/orders" ? alerts?.orders : href === "/admin/messages" ? alerts?.messages : 0;
+              const open = (expanded[href] ?? active) && !compact;
               return (
                 <div key={href}>
                   <div className="me-row" data-active={active}>
-                    <Link href={href} onClick={close} title={label} aria-label={label}
+                    <Link href={href} onClick={compact && links ? event => {
+                      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                      event.preventDefault();
+                      expand?.();
+                      setCollapsed(prev => ({ ...prev, [group.title]: false }));
+                      setExpanded(prev => ({ ...prev, [href]: true }));
+                    } : close} title={compact && links ? "Expand " + label : label}
+                      aria-label={count ? label + " · " + count + " needing attention" : label}
                       aria-current={active && (!links || !open) ? "page" : undefined}>
                       <Icon size={17}/>{!compact && label}
+                      {!!count && !compact && <span className="ml-auto rounded-full bg-redline/15 px-2 text-xs leading-5 text-red-300">{count}</span>}
                     </Link>
                     {links && !compact && (
                       <button aria-expanded={!!open} aria-label={`Toggle ${label}`}
@@ -119,16 +145,24 @@ function Sidebar({ compact, close }: { compact: boolean; close?: () => void }) {
   );
 }
 
-function SearchBox({ close }: { close: () => void }) {
+const shortcuts = [
+  { href: "/admin/products/new", label: "Add product" },
+  { href: "/admin/orders?status=attention", label: "Orders needing attention" },
+  { href: "/admin/messages?status=new", label: "New messages" },
+];
+
+function SearchBox({ close, recent, remember }: {
+  close: () => void; recent: Destination[]; remember: (record: Destination) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<Destination[]>([]);
   const [status, setStatus] = useState("");
   const q = term.trim();
   useEffect(() => {
-    setResults([]);
-    if (q.length < 2) { setStatus(""); return; }
+    if (q.length < 2) return;
     const controller = new AbortController();
-    setStatus("Searching…");
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(endpoint + "?q=" + encodeURIComponent(q), { signal: controller.signal });
@@ -144,14 +178,44 @@ function SearchBox({ close }: { close: () => void }) {
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [q]);
-  const matches = pages.filter(p => p.label.toLowerCase().includes(q.toLowerCase()));
+  const matches = [...shortcuts, ...pages].filter(p => p.label.toLowerCase().includes(q.toLowerCase()));
+  const history = q ? [] : recent;
+  const rows = [...history, ...matches.filter(m => !history.some(r => r.href === m.href)), ...results];
+  const active = Math.min(index, rows.length - 1);
   return <>
-    <input data-initial-focus type="search" aria-label="Search admin" placeholder="Search pages, orders, customers, products, messages"
+    <input data-initial-focus type="search" role="combobox" aria-controls="admin-results"
+      aria-expanded="true" aria-autocomplete="list" aria-activedescendant={active >= 0 ? "result-" + active : undefined}
+      aria-label="Search admin" placeholder="Search pages, orders, customers, products, messages"
       className="w-full border border-border bg-carbon p-3 text-sm" maxLength={100}
-      value={term} onChange={e => setTerm(e.target.value)}/>
-    <div className="mt-3 max-h-[50dvh] overflow-y-auto">
-      {[...matches, ...results].map(r => <Link className="block break-words rounded-md p-2 text-sm hover:bg-carbon"
-        key={r.href} href={r.href} onClick={close}>{r.label}</Link>)}
+      value={term} onChange={e => {
+        const next = e.target.value;
+        setTerm(next);
+        setIndex(0);
+        list.current?.scrollTo(0, 0);
+        if (next.trim() === q) return;
+        setResults([]);
+        setStatus(next.trim().length < 2 ? "": "Searching…");
+      }}
+      onKeyDown={e => {
+        if (!rows.length || e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          list.current?.querySelector<HTMLAnchorElement>("#result-" + active)?.click();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const next = (active + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+          setIndex(next);
+          list.current?.querySelector("#result-" + next)?.scrollIntoView({ block: "nearest" });
+        }
+      }}/>
+    <div ref={list} className="mt-3 max-h-[50dvh] overflow-y-auto">
+      <div role="listbox" id="admin-results" aria-label="Admin results">
+        {rows.map((r, i) => <Link id={"result-" + i} role="option" aria-selected={active === i}
+          className="block break-words rounded-md p-2 text-sm hover:bg-carbon aria-selected:bg-white/10"
+          key={r.href} href={r.href} onClick={() => { remember(r); close(); }}>
+          {i < history.length && <span className="mr-2 text-xs text-muted">Recent</span>}{r.label}
+        </Link>)}
+      </div>
       <p role="status" className="text-sm text-muted">{status}</p>
     </div>
   </>;
@@ -161,16 +225,22 @@ type Alerts = { orders: number; messages: number };
 
 export function AdminNav({ email, children }: { email?: string; children: ReactNode }) {
   const path = usePathname();
-  const [compact, setCompact] = useState(false);
+  const [recent, setRecent] = useState<Destination[]>([]);
+  function remember(record: Destination) {
+    setRecent(prev => [record, ...prev.filter(r => r.href !== record.href)].slice(0, 5));
+  }
+  const hydrated = useHydrated();
+  const [preference, setCompact] = useState(() => {
+    try { return typeof window !== "undefined" && localStorage.getItem("admin-compact") === "true"; }
+    catch { return false; }
+  });
+  const compact = hydrated && preference;
   const [panel, setPanel] = useState<"search" | "alerts" | "profile" | null>(null);
   const [alerts, setAlerts] = useState<Alerts | null | undefined>();
   const drawer = useRef<HTMLDialogElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const close = () => setPanel(null);
   useEffect(() => {
-    try {
-      setCompact(localStorage.getItem("admin-compact") === "true");
-    } catch { /* Storage is optional in private browsing. */ }
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") close();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
@@ -188,7 +258,17 @@ export function AdminNav({ email, children }: { email?: string; children: ReactN
       document.removeEventListener("pointerdown", outside);
     };
   }, []);
-  useEffect(() => { close(); drawer.current?.close(); }, [path]);
+  const [panelPath, setPanelPath] = useState(path);
+  if (path !== panelPath) {
+    setPanelPath(path);
+    const match = /^\/admin\/(orders|customers|products|messages)\/([a-f0-9-]{36})$/i.exec(path);
+    if (match) {
+      const label = pages.find(p => p.href === "/admin/" + match[1])?.label;
+      remember(recent.find(r => r.href === path) ?? { href: path, label: label + " · " + match[2].slice(0, 8) });
+    }
+    setPanel(null);
+  }
+  useEffect(() => { drawer.current?.close(); }, [path]);
   const showingAlerts = panel === "alerts";
   useEffect(() => {
     const controller = new AbortController();
@@ -201,10 +281,13 @@ export function AdminNav({ email, children }: { email?: string; children: ReactN
   const segments = path.split("/").slice(2);
   return (
     <div className="me-admin" data-compact={compact}>
-      <aside className="hidden lg:block"><Sidebar compact={compact}/></aside>
+      <aside className="hidden lg:block"><Sidebar compact={compact} alerts={alerts} expand={() => {
+        setCompact(false);
+        try { localStorage.setItem("admin-compact", "false"); } catch { /* Optional preference. */ }
+      }}/></aside>
       <dialog ref={drawer} aria-label="Admin menu" className="me-drawer"
         onClick={e => { if (e.target === e.currentTarget) drawer.current?.close(); }}>
-        <Sidebar compact={false} close={() => drawer.current?.close()}/>
+        <Sidebar compact={false} alerts={alerts} close={() => drawer.current?.close()}/>
       </dialog>
       <div className="min-w-0">
         <header className="me-bar">
@@ -251,7 +334,7 @@ export function AdminNav({ email, children }: { email?: string; children: ReactN
         </header>
         {children}
       </div>
-      <Modal open={panel === "search"} title="Search admin" onClose={close}><SearchBox close={close}/></Modal>
+      <Modal open={panel === "search"} title="Search admin" onClose={close}><SearchBox close={close} recent={recent} remember={remember}/></Modal>
     </div>
   );
 }
