@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { WorkQueue } from "@/components/admin/dashboard/WorkQueue";
 import Link from "next/link";
 import { orderRef } from "@/lib/orders/orderRef";
 import type { ReactNode } from "react";
@@ -160,12 +162,14 @@ export default async function AdminDashboardPage({
   return (
     <AdminPage title="Dashboard" description={`${range.label} · amounts in USD`} actions={
       <>
-        <Link className={buttonClass.secondary} href="/admin/orders?status=attention">Needs attention</Link>
         <Link className={buttonClass.secondary} href="/admin/offers">Manage offers</Link>
         <Link className={buttonClass.secondary} href="/admin/studio">Open Studio</Link>
         <Link className={buttonClass.primary} href="/admin/products/new">+ Add product</Link>
       </>
     }>
+      {metrics && <Suspense fallback={<div role="status" className="mb-6 rounded-xl bg-obsidian p-5 text-muted">Checking open work…</div>}>
+        <WorkQueue failed={metrics.failedCount} />
+      </Suspense>}
       <RangePicker
         active={range.preset}
         from={range.preset === "custom" ? range.from : null}
@@ -189,21 +193,15 @@ export default async function AdminDashboardPage({
               note={
                 metrics.discounts > 0
                   ? `After ${formatCents(metrics.discounts)} of discounts`
-                  : "Web orders, after discounts"
+                  : "Web and manual, after discounts"
               }
-            />
-            <Stat
-              label="Net revenue"
-              trend={comparison(metrics.netRevenue, baseline?.netRevenue)}
-              value={formatCents(metrics.netRevenue)}
-              note={`${formatCents(metrics.refunded)} refunded · web orders`}
             />
             <Stat
               label="Paid orders"
               trend={comparison(metrics.paidOrders, baseline?.paidOrders)}
               value={String(metrics.paidOrders)}
-              note={`AOV ${formatCents(metrics.averageOrderValue)}`}
-              href={ordersHref(range, { channel: "web" })}
+              note="Web and manual orders"
+              href={ordersHref(range, { channel: "direct", payment: "paid" })}
             />
             <Stat
               label="Profit"
@@ -217,50 +215,57 @@ export default async function AdminDashboardPage({
               tone={metrics.profit < 0 ? "danger" : "default"}
             />
             <Stat
-              label="Printify cost"
-              value={formatCents(metrics.printifyCost + metrics.shippingCost)}
-              note={`Includes ${formatCents(metrics.shippingCost)} shipping`}
-            />
-            <Stat
-              label="Payment and Etsy fees"
-              value={formatCents(metrics.fees)}
-              note={`Stripe ${formatCents(metrics.channels.web.fees)} · Etsy ${formatCents(metrics.channels.etsy.fees)}`}
-            />
-            <Stat
-              label="Creator commission"
-              value={formatCents(metrics.creatorCommission)}
-              href="/admin/creators/payouts"
-              note="On orders in this range, paid or not"
-            />
-            <Stat
-              label="Design owner commission"
-              value={formatCents(metrics.cornerCommission)}
-              href="/admin/customers-corner/payouts"
-              note="Customer’s Corner sales in this range, paid or not"
-            />
-            <Stat
-              label="AI generation spend"
-              value={formatCents(metrics.generationSpend)}
-              note={`${metrics.generation.jobs} jobs · estimated`}
-            />
-            <Stat
-              label="Discounts given"
-              value={formatCents(metrics.discounts)}
-              href="/admin/discounts"
-              note={`${metrics.discountCodes.reduce((sum, code) => sum + code.orders, 0)} orders used a code`}
-            />
-            <Stat
-              label="Failed fulfillments"
-              value={String(metrics.failedCount)}
-              note="Open now, any date"
-              href="/admin/orders?status=fulfillment_failed"
-              tone={metrics.failedFulfillments.length > 0 ? "danger" : "default"}
+              label="Average order value"
+              value={formatCents(metrics.averageOrderValue)}
+              trend={comparison(metrics.averageOrderValue, baseline?.averageOrderValue)}
+              note="Web and manual orders"
             />
           </div>
 
-          <Section title="Live visitors" description="People on the storefront right now. Admin pages are not counted.">
-            <LiveVisitors variant="card" />
-          </Section>
+          <details className="rounded-xl border border-border bg-obsidian p-4">
+            <summary className="cursor-pointer font-medium">Financial breakdown</summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <Stat
+                label="Net revenue"
+                trend={comparison(metrics.netRevenue, baseline?.netRevenue)}
+                value={formatCents(metrics.netRevenue)}
+                note={`${formatCents(metrics.refunded)} refunded · web and manual`}
+              />
+              <Stat
+                label="Printify cost"
+                value={formatCents(metrics.printifyCost + metrics.shippingCost)}
+                note={`Includes ${formatCents(metrics.shippingCost)} shipping`}
+              />
+              <Stat
+                label="Payment and Etsy fees"
+                value={formatCents(metrics.fees)}
+                note={`Stripe ${formatCents(metrics.channels.web.fees)} · Etsy ${formatCents(metrics.channels.etsy.fees)}`}
+              />
+              <Stat
+                label="Creator commission"
+                value={formatCents(metrics.creatorCommission)}
+                href="/admin/creators/payouts"
+                note="On orders in this range, paid or not"
+              />
+              <Stat
+                label="Design owner commission"
+                value={formatCents(metrics.cornerCommission)}
+                href="/admin/customers-corner/payouts"
+                note="Customer’s Corner sales in this range, paid or not"
+              />
+              <Stat
+                label="AI generation spend"
+                value={formatCents(metrics.generationSpend)}
+                note={`${metrics.generation.jobs} jobs · estimated`}
+              />
+              <Stat
+                label="Discounts given"
+                value={formatCents(metrics.discounts)}
+                href="/admin/discounts"
+                note={`${metrics.discountCodes.reduce((sum, code) => sum + code.orders, 0)} orders used a code`}
+              />
+            </div>
+          </details>
 
           <div className="grid gap-5 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2 [&>section]:h-full">
@@ -280,6 +285,10 @@ export default async function AdminDashboardPage({
               ))}
             </Section>
           </div>
+
+          <Section title="Live visitors" description="People on the storefront right now. Admin pages are not counted.">
+            <LiveVisitors variant="card" />
+          </Section>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 [&>*]:min-w-0">
             <Section title="Orders by status" description="Every order created in this range.">

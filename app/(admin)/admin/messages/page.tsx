@@ -1,6 +1,7 @@
+import { RecordList, RecordLink } from "@/components/admin/ui/RecordNavigation";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/admin";
-import { parseListParams, type SearchParams } from "@/lib/admin/list";
+import { buildListHref, parseListParams, type SearchParams } from "@/lib/admin/list";
 import {
   CONTACT_MESSAGE_OPEN_FILTER,
   CONTACT_MESSAGE_SORTABLE,
@@ -47,7 +48,7 @@ const columns: Column<ContactMessage>[] = [
     key: "subject",
     header: "Message",
     cell: (message) => (
-      <Link href={`${PATHNAME}/${message.id}`} className="group flex max-w-md flex-col">
+      <RecordLink id={message.id} className="group flex max-w-md flex-col">
         <span className="text-white group-hover:text-ignition">
           {message.subject || "No subject"}
           {message.orderNumber && (
@@ -55,7 +56,7 @@ const columns: Column<ContactMessage>[] = [
           )}
         </span>
         <span className="line-clamp-1 text-xs text-muted">{message.message}</span>
-      </Link>
+      </RecordLink>
     ),
   },
   {
@@ -84,6 +85,8 @@ export default async function AdminMessagesPage({
     countNewContactMessages(),
   ]);
 
+  const query = buildListHref("", searchParams, {});
+  const ids = data?.rows.map(row => row.id) ?? [];
   return (
     <AdminPage
       actions={
@@ -113,7 +116,7 @@ export default async function AdminMessagesPage({
       />
       {error && <AdminError message={error} />}
       {data && (
-        <>
+        <RecordList key={query + ids.join()} list={{ path: PATHNAME, query, ids }}>
           <DataTable
             columns={columns}
             rows={data.rows}
@@ -130,7 +133,7 @@ export default async function AdminMessagesPage({
             pathname={PATHNAME}
             searchParams={searchParams}
           />
-        </>
+        </RecordList>
       )}
     </AdminPage>
   );

@@ -28,7 +28,7 @@
 .me-drawer::backdrop { background: #000a; }
 body:has(.me-drawer[open]) { overflow: hidden; }
 .me-group { margin-top: 20px; }
-.me-group > p { margin: 0 10px 6px; color: #93939c; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; font-weight: 650; }
+.me-group > button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 5px 10px; color: #93939c; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; font-weight: 650; }
 .me-row, .me-row > a, .me-row > button { display: flex; align-items: center; }
 .me-row { margin: 2px 0; border-radius: 7px; color: #babac2; }
 .me-row > a { flex: 1; padding: 10px 12px; gap: 12px; }
@@ -85,4 +85,18 @@ body:has(.me-drawer[open]) { overflow: hidden; }
   .me-admin .me-page-actions { width: 100%; }
   .me-admin .me-page-actions > :is(a, button) { flex: 1 1 auto; min-height: 44px; padding-inline: 14px; }
   .me-admin :is(input, select, textarea) { font-size: 16px; }
+}
+
+.me-group > button:hover { color: white; }
+.me-admin .me-table td { overflow-wrap: anywhere; }
+.me-admin .me-table td, .me-admin .me-stat { font-variant-numeric: tabular-nums; }
+.me-admin .me-table tr:focus-within { background: #ffffff08; }
+.me-admin .me-table th a { min-height: 22px; }
+.me-admin :where(a, button, input, select, textarea) { scroll-margin-block: 84px; }
+@media (min-width: 768px) {
+  .me-admin .me-table:has(tbody tr:nth-child(11)) { max-height: 72dvh; }
+  .me-admin .me-table thead { position: sticky; top: 0; z-index: 1; }
+}
+@media (min-width: 768px) and (min-height: 680px) {
+  .me-admin .me-sticky-actions { position: sticky; top: 64px; z-index: 20; padding-block: 12px; background: #09090bf7; border-bottom: 1px solid #27272a; }
 }

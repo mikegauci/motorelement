@@ -1,7 +1,10 @@
+import { OrderViews } from "@/components/admin/orders/OrderViews";
+import Image from "next/image";
+import { RecordList, RecordLink } from "@/components/admin/ui/RecordNavigation";
 import Link from "next/link";
 import { orderRef } from "@/lib/orders/orderRef";
 import { requireAdmin } from "@/lib/auth/admin";
-import { parseListParams, type SearchParams } from "@/lib/admin/list";
+import { buildListHref, parseListParams, type SearchParams } from "@/lib/admin/list";
 import {
   listOrders,
   ORDER_ATTENTION_FILTER,
@@ -25,7 +28,7 @@ import {
 
 const PATHNAME = "/admin/orders";
 
-const CHANNELS: OrderChannel[] = ["web", "etsy", "manual"];
+const CHANNELS: (OrderChannel | "direct")[] = ["web", "etsy", "manual", "direct"];
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,9 +45,7 @@ const columns: Column<Order>[] = [
     header: "Order",
     className: "whitespace-nowrap",
     cell: (order) => (
-      <Link
-        href={`${PATHNAME}/${order.id}`}
-        className="font-mono underline decoration-border underline-offset-4 hover:text-ignition"
+      <RecordLink id={order.id} label={orderRef(order)} className="font-mono underline decoration-border underline-offset-4 hover:text-ignition"
       >
         {orderRef(order)}
         {order.channel !== "web" && (
@@ -53,7 +54,7 @@ const columns: Column<Order>[] = [
             {order.externalOrderId ? ` #${order.externalOrderId}` : ""}
           </span>
         )}
-      </Link>
+      </RecordLink>
     ),
   },
   {
@@ -71,9 +72,11 @@ const columns: Column<Order>[] = [
     header: "Items",
     cell: (order) => {
       const items = order.items ?? [];
+      const preview = items[0]?.customization?.thumbnailUrl;
       const designer = items.filter((item) => item.illustrationMode === "designer").length;
       return (
-        <span className="flex items-center gap-2 whitespace-nowrap">
+        <span className="flex flex-wrap items-center justify-end gap-2 md:justify-start">
+          {preview && <Image src={preview} width={40} height={40} alt="" className="h-10 w-10 rounded-md bg-carbon object-contain" />}
           <span className="font-mono">{items.length}</span>
           {designer > 0 && <StatusBadge tone="attention">{designer} designer</StatusBadge>}
           {order.shippingMethod === "express" && <StatusBadge tone="attention">Express</StatusBadge>}
@@ -166,6 +169,7 @@ export default async function AdminOrdersPage({
     filters: {
       status: [ORDER_ATTENTION_FILTER, ...ORDER_STATUSES],
       channel: CHANNELS,
+      payment: ["paid"],
       items: ORDER_ITEM_FILTERS,
     },
   });
@@ -174,14 +178,17 @@ export default async function AdminOrdersPage({
     to: dateParam(searchParams.to),
   });
 
+  const query = buildListHref("", searchParams, {});
+  const ids = data?.rows.map(row => row.id) ?? [];
   return (
     <AdminPage
       actions={<Link href="/admin/orders/history" className="text-white underline">Historical orders and manual reviews</Link>}
       title="Orders"
       description={data ? `${data.total} matching orders` : undefined}
     >
+      <OrderViews />
       <ListToolbar
-        searchPlaceholder="Email, name, Etsy #, Printify or order id"
+        searchPlaceholder="Email, name, Etsy # or order ID"
         dateRange
         filters={[
           {
@@ -195,7 +202,12 @@ export default async function AdminOrdersPage({
           {
             key: "channel",
             label: "Channels",
-            options: CHANNELS.map((channel) => ({ value: channel, label: channel })),
+            options: CHANNELS.map((channel) => ({ value: channel, label: channel === "direct" ? "Web + manual" : channel })),
+          },
+          {
+            key: "payment",
+            label: "Payments",
+            options: [{ value: "paid", label: "Payment received" }],
           },
           {
             key: "items",
@@ -209,7 +221,7 @@ export default async function AdminOrdersPage({
       />
       {error && <AdminError message={error} />}
       {data && (
-        <>
+        <RecordList key={query + ids.join()} list={{ path: PATHNAME, query, ids }}>
           <DataTable
             columns={columns}
             rows={data.rows}
@@ -226,7 +238,7 @@ export default async function AdminOrdersPage({
             pathname={PATHNAME}
             searchParams={searchParams}
           />
-        </>
+        </RecordList>
       )}
     </AdminPage>
   );

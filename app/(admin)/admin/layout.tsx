@@ -1,3 +1,4 @@
+import { RecordNavigation } from "@/components/admin/ui/RecordNavigation";
 import { SessionClock } from "@/components/admin/SessionClock";
 import "./admin.css";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -15,7 +16,7 @@ export default async function AdminLayout({
 
   return (
     <>
-      <AdminNav email={user.email}>{children}</AdminNav>
+      <AdminNav email={user.email}><RecordNavigation>{children}</RecordNavigation></AdminNav>
       <SessionClock />
       <AdminToaster />
     </>

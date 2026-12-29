@@ -113,7 +113,7 @@ function nextDay(date: string) {
 }
 
 export async function listOrders(
-  params: ListParams<"status" | "channel" | "items">,
+  params: ListParams<"status" | "channel" | "items" | "payment">,
   dateRange: OrderDateRange = {}
 ): Promise<QueryResult<ListResult<Order>>> {
   const supabase = await createClient();
@@ -136,7 +136,9 @@ export async function listOrders(
   const status = params.filters.status;
   const attention = status === ORDER_ATTENTION_FILTER;
   if (status && !attention) query = query.eq("status", status);
-  if (params.filters.channel) query = query.eq("channel", params.filters.channel);
+  if (params.filters.payment === "paid") query = query.not("paid_at", "is", null);
+  if (params.filters.channel === "direct") query = query.neq("channel", "etsy");
+  else if (params.filters.channel) query = query.eq("channel", params.filters.channel);
   if (dateRange.from) query = query.gte("created_at", `${dateRange.from}T00:00:00Z`);
   if (dateRange.to) query = query.lt("created_at", nextDay(dateRange.to));
 

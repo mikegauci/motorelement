@@ -28,6 +28,13 @@ export function ListToolbar({
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const lastPushed = useRef(searchParams.get("q") ?? "");
+  const urlQuery = searchParams.get("q") ?? "";
+  useEffect(() => {
+    if (urlQuery !== lastPushed.current) {
+      lastPushed.current = urlQuery;
+      setQuery(urlQuery);
+    }
+  }, [urlQuery]);
   const blocked = blockedQuery ? new RegExp(blockedQuery.pattern, "i").test(query.trim()) : false;
 
   const navigate = (updates: Record<string, string | null>) => {
@@ -54,14 +61,16 @@ export function ListToolbar({
   });
 
   const dateKeys = dateRange ? ["from", "to"] : [];
+  const [showFilters, setShowFilters] = useState(false);
+  const collapsible = filters.length + dateKeys.length > 2;
+  const activeFilters = [...filters.map(f => f.key), ...dateKeys].filter(key => searchParams.get(key));
   const hasActive =
     Boolean(searchParams.get("q")) ||
-    filters.some((filter) => searchParams.get(filter.key)) ||
-    dateKeys.some((key) => searchParams.get(key));
+    activeFilters.length > 0;
 
   return (
-    <div className="mb-4 flex flex-col gap-3 border border-border bg-obsidian p-3 sm:flex-row sm:flex-wrap sm:items-center">
-      <label className="relative flex-1 sm:min-w-[240px] sm:max-w-sm">
+    <div className="mb-4 grid grid-cols-2 gap-3 border border-border bg-obsidian p-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center">
+      <label className="relative col-span-2 flex-1 sm:min-w-[240px] sm:max-w-sm">
         <span className="sr-only">{searchPlaceholder}</span>
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
@@ -75,37 +84,45 @@ export function ListToolbar({
           className={`${inputClass} pl-9`}
         />
       </label>
-      {filters.map((filter) => (
-        <label key={filter.key} className="sm:w-48">
-          <span className="sr-only">{filter.label}</span>
-          <select
-            value={searchParams.get(filter.key) ?? ""}
-            onChange={(event) => navigate({ [filter.key]: event.target.value || null })}
-            className={inputClass}
-          >
-            <option value="">All {filter.label.toLowerCase()}</option>
-            {filter.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-      {dateRange &&
-        (["from", "to"] as const).map((key) => (
-          <label key={key} className="flex items-center gap-2 sm:w-48">
-            <span className="w-10 shrink-0 font-sub text-xs font-bold uppercase tracking-widest text-muted">
-              {key}
-            </span>
-            <input
-              type="date"
-              value={searchParams.get(key) ?? ""}
-              onChange={(event) => navigate({ [key]: event.target.value || null })}
-              className={`${inputClass} min-w-0 [color-scheme:dark]`}
-            />
+      {collapsible && (
+        <button type="button" className={buttonClass.ghost + " sm:hidden"} aria-expanded={showFilters}
+          onClick={() => setShowFilters(open => !open)}>
+          {showFilters ? "Hide filters" : "Filters"}{activeFilters.length > 0 && " (" + activeFilters.length + ")"}
+        </button>
+      )}
+      <div className={collapsible && !showFilters ? "hidden sm:contents" : "contents"}>
+        {filters.map((filter) => (
+          <label key={filter.key} className="sm:w-48">
+            <span className="sr-only">{filter.label}</span>
+            <select
+              value={searchParams.get(filter.key) ?? ""}
+              onChange={(event) => navigate({ [filter.key]: event.target.value || null })}
+              className={inputClass}
+            >
+              <option value="">All {filter.label.toLowerCase()}</option>
+              {filter.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </label>
         ))}
+        {dateRange &&
+          (["from", "to"] as const).map((key) => (
+            <label key={key} className="col-span-2 flex items-center gap-2 sm:w-48">
+              <span className="w-10 shrink-0 font-sub text-xs font-bold uppercase tracking-widest text-muted">
+                {key}
+              </span>
+              <input
+                type="date"
+                value={searchParams.get(key) ?? ""}
+                onChange={(event) => navigate({ [key]: event.target.value || null })}
+                className={`${inputClass} min-w-0 [color-scheme:dark]`}
+              />
+            </label>
+          ))}
+      </div>
       {hasActive && (
         <button
           type="button"
@@ -127,7 +144,7 @@ export function ListToolbar({
         </button>
       )}
       {blocked && (
-        <p role="status" className="font-body text-sm text-muted">
+        <p role="status" className="col-span-2 font-body text-sm text-muted">
           {blockedQuery?.message}
         </p>
       )}

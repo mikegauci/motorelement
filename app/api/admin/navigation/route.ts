@@ -26,9 +26,11 @@ export async function GET(request: Request) {
 
   if (q.length < 2 || !orIlike(["name"], q)) return json([]);
   const filter = (...columns: string[]) => isUuid(q) ? `id.eq.${q}` : orIlike(columns, q)!;
+  const number = /^#?(\d{1,9})$/.exec(q)?.[1];
+  const orderFilter = filter("customer_email", "external_order_id", "shipping_address->>name", "printify_order_id");
   const [orders, customers, products, messages] = await Promise.all([
     db.from("orders").select("id,order_number,customer_email,external_order_id")
-      .or(filter("customer_email", "external_order_id", "shipping_address->>name", "printify_order_id"))
+      .or(number ? `order_number.eq.${number},${orderFilter}` : orderFilter)
       .order("created_at", { ascending: false }).limit(4),
     db.from("customer_summaries").select("id,email,name").or(filter("name", "email")).limit(4),
     db.from("products").select("id,name").or(filter("name", "slug")).limit(4),
