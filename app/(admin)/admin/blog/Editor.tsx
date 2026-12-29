@@ -4,7 +4,12 @@ import type { GalleryBuild } from "@/lib/shop/galleryBuilds";
 import Image from "next/image";
 import { Story } from "@/components/blog/Story";
 import { Figures } from "./Figures";
+import { Jobs } from "./Jobs";
 import { Showcase } from "./Showcase";
+import { formatUsd } from "@/lib/admin/usd";
+import { GENERATION_KIND_LABELS } from "@/lib/generation/labels";
+import type { BlogJob } from "@/lib/blog/progress";
+import type { PostCosts } from "@/lib/supabase/queries/aiCosts";
 import {
   addCovers,
   article,
@@ -53,7 +58,7 @@ function localTime(at: string | null) {
     .toISOString()
     .slice(0, 16);
 }
-async function request(payload: object) {
+async function send(payload: object) {
   const response = await fetch("/api/admin/blog", {
     method: "POST",
     ...(payload instanceof File
@@ -75,17 +80,24 @@ export function Editor({
   week,
   builds,
   initial,
+  initialJobs,
+  initialCosts,
   enabled,
 }: {
   builds: GalleryBuild[];
   week: string;
   initial: Post[];
+  initialJobs: BlogJob[];
+  initialCosts: Record<string, PostCosts>;
   enabled: boolean;
 }) {
   const [posts, setPosts] = useState(initial);
   const [active, setActive] = useState<Post | null>(null);
   const [content, setContent] = useState(empty);
   const [slug, setSlug] = useState("");
+  const [costRef, setCostRef] = useState(() => crypto.randomUUID() as string);
+  const [costs, setCosts] = useState(initialCosts);
+  const [jobs, setJobs] = useState(initialJobs);
   const [topic, setTopic] = useState("");
   const [imageNote, setImageNote] = useState("");
   const [date, setDate] = useState("");
@@ -103,6 +115,19 @@ export function Editor({
       clearInterval(timer);
     };
   }, []);
+  const cost = costs[costRef];
+  const creating = jobs.some(
+    (j) => j.status === "running" && j.slug && j.slug === active?.slug,
+  );
+  const request = (payload: object) =>
+    send(payload instanceof File ? payload : { ...payload, costRef });
+  async function readCost() {
+    const response = await fetch("/api/admin/blog?costs=" + costRef).catch(
+      () => null,
+    );
+    const data = response?.ok ? await response.json().catch(() => null) : null;
+    if (data) setCosts((all) => ({ ...all, [costRef]: data.costs }));
+  }
   const state = (p: Post) => status(p.publish_at, clock ?? 0);
   const dirty =
     JSON.stringify(content) !== JSON.stringify(active?.content ?? empty) ||
@@ -120,6 +145,7 @@ export function Editor({
   function load(p: Post | null) {
     setActive(p);
     setSlug(p?.slug ?? "");
+    setCostRef(p?.cost_ref ?? crypto.randomUUID());
     setContent(p?.content ?? empty);
     setDate(localTime(p?.publish_at ?? null));
     setMessage("");
@@ -145,7 +171,35 @@ export function Editor({
       setMessage(e instanceof Error ? e.message : "Request failed.");
     } finally {
       setBusy("");
+      readCost();
     }
+  }
+  function receive(fresh: Post[]) {
+    setPosts((prev) => [
+      ...fresh,
+      ...prev.filter((p) => !fresh.some((f) => f.slug === p.slug)),
+    ]);
+    const current = fresh.find((p) => p.slug === active?.slug);
+    if (current && !dirty && current.updated_at !== active?.updated_at) {
+      setActive(current);
+      setContent(current.content);
+    }
+  }
+  function startPost() {
+    run("Starting the post…", async () => {
+      const { jobs: started } = await request({ action: "start-post", topic });
+      setJobs(started);
+      setTopic("");
+      window.scrollTo(0, 0);
+    });
+  }
+  function openDraft(wanted: string) {
+    const post = posts.find((p) => p.slug === wanted);
+    if (!post) {
+      setMessage("This draft was deleted.");
+      return;
+    }
+    choose(post);
   }
   function generate() {
     if (
@@ -279,6 +333,14 @@ export function Editor({
             : "Weekly generation is waiting for OPENAI_API_KEY on the production deployment."}
         </p>
       </section>
+      <Jobs
+        jobs={jobs}
+        setJobs={setJobs}
+        onPosts={receive}
+        open={openDraft}
+        request={request}
+        notify={setMessage}
+      />
       <div
         role="status"
         className="sticky top-16 z-10 bg-zinc-950 text-amber-200"
@@ -317,15 +379,23 @@ export function Editor({
                   {clock && p.publish_at
                     ? new Date(p.publish_at).toLocaleString()
                     : ""}
+                  {p.cost_ref && costs[p.cost_ref]
+                    ? " · AI " + formatUsd(costs[p.cost_ref].total)
+                    : ""}
                 </span>
               </button>
             ))}
           </div>
         </aside>
-        <div className="min-w-0 space-y-5">
+        <fieldset
+          disabled={creating}
+          className="min-w-0 space-y-5 disabled:opacity-70"
+        >
           {!active && (
             <section className={panel}>
-              <h2 className="mb-3 text-lg font-semibold">Start with a topic</h2>
+              <h2 className="mb-3 text-lg font-semibold">
+                Create your own post
+              </h2>
               <select
                 aria-label="Topic ideas"
                 className={field}
@@ -345,19 +415,57 @@ export function Editor({
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
               />
-              <button
-                className={button}
-                disabled={!enabled || topic.trim().length < 3}
-                onClick={generate}
-              >
-                Research & generate draft
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  className={button + " bg-red-700"}
+                  disabled={!enabled || topic.trim().length < 3}
+                  onClick={startPost}
+                >
+                  Create full post
+                </button>
+                <button
+                  className={button}
+                  disabled={!enabled || topic.trim().length < 3}
+                  onClick={generate}
+                >
+                  Write article only
+                </button>
+              </div>
               <p className="mt-2 text-zinc-400">
                 {enabled
-                  ? "Sends the topic to OpenAI web search. Usage is billed to the API account."
+                  ? "A full post has the article, featured images, article images, car artwork and a product mockup, saved as a draft. It takes several minutes. Usage is billed to your OpenAI and fal.ai accounts."
                   : "Set OPENAI_API_KEY to enable research. You can write manually below."}
               </p>
             </section>
+          )}
+          {creating && (
+            <p className={panel + " text-amber-200"}>
+              This post is still being created. You can edit it when it is
+              finished.
+            </p>
+          )}
+          {cost && cost.total > 0 && (
+            <details className={panel}>
+              <summary className="cursor-pointer font-semibold">
+                AI cost of this post · {formatUsd(cost.total)}
+              </summary>
+              <ul className="mt-3 space-y-1 text-zinc-300">
+                {cost.kinds.map(({ kind, jobs: count, spend }) => (
+                  <li key={kind} className="flex justify-between gap-4">
+                    <span>
+                      {GENERATION_KIND_LABELS[kind]} × {count}
+                    </span>
+                    <span className="tabular-nums">{formatUsd(spend)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-zinc-400">
+                Estimate, including images you didn&apos;t keep.{" "}
+                <a href="/admin/costs" className="underline">
+                  All AI costs
+                </a>
+              </p>
+            </details>
           )}
           <section className={panel}>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -743,7 +851,7 @@ export function Editor({
               )}
             </div>
           </section>
-        </div>
+        </fieldset>
       </fieldset>
     </div>
   );

@@ -3,6 +3,7 @@ import { recordRateLimitHit } from "@/lib/api/rateLimit";
 import { research } from "@/lib/blog/generate";
 import { createCovers } from "@/lib/blog/cover";
 import { fillCovers, fillWeek, weekOf, type CoverRow } from "@/lib/blog/weekly";
+import { withBlogCosts } from "@/lib/generation/jobs";
 import { requireServiceClient } from "@/lib/supabase/storage";
 
 export const dynamic = "force-dynamic";
@@ -40,9 +41,12 @@ export async function GET(request: Request) {
       });
       return hit.ok;
     },
-    research,
-    save: async (row) => {
-      const { error } = await db.from("blog_posts").insert(row);
+    research: (topic, costRef) =>
+      withBlogCosts(costRef, () => research(topic)),
+    save: async (row, costRef) => {
+      const { error } = await db
+        .from("blog_posts")
+        .insert({ ...row, cost_ref: costRef });
       if (error) throw error;
     },
   });
@@ -51,7 +55,7 @@ export async function GET(request: Request) {
 
   const drafts = await db
     .from("blog_posts")
-    .select("slug, content, weekly_slot, publish_at, updated_at")
+    .select("slug, content, weekly_slot, publish_at, updated_at, cost_ref")
     .like("weekly_slot", weekOf(now) + "/%")
     .is("publish_at", null);
   if (drafts.error)
@@ -71,9 +75,11 @@ export async function GET(request: Request) {
             windowSec: 900,
           })
         ).ok,
-      create: async (story, count) => {
+      create: async (story, count, costRef) => {
         try {
-          return await createCovers({ story, count, deadline });
+          return await withBlogCosts(costRef, () =>
+            createCovers({ story, count, deadline }),
+          );
         } catch (e) {
           console.error(
             "[blog-drafts] image",

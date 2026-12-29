@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordOpenAiCost } from "./costs";
 import { article, photos, products, categories, source } from "./model";
 
 export const blogModel = () => process.env.BLOG_MODEL || "gpt-6.1-terra";
@@ -115,5 +116,7 @@ export async function research(topic: string) {
   });
   if (!response.ok)
     throw new Error("Research provider returned " + response.status);
-  return readResearch(await response.json());
+  const result = await response.json();
+  await recordOpenAiCost("blog_text", blogModel(), result);
+  return readResearch(result);
 }

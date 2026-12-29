@@ -111,13 +111,27 @@ export function planWeek(existing: PriorStory[], date = new Date()) {
   });
 }
 
+export function slugFor(title: string) {
+  return title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 100)
+    .replace(/^-|-$/g, "");
+}
+
 export async function fillWeek(
   existing: PriorStory[],
   date: Date,
   actions: {
     claim: (slot: string) => Promise<boolean>;
-    research: (topic: string) => Promise<z.infer<typeof article>>;
-    save: (row: GeneratedRow) => Promise<void>;
+    research: (
+      topic: string,
+      costRef: string,
+    ) => Promise<z.infer<typeof article>>;
+    save: (row: GeneratedRow, costRef: string) => Promise<void>;
   },
 ) {
   const seen = new Set(existing.map((p) => p.slug));
@@ -127,16 +141,10 @@ export async function fillWeek(
     tasks.map(async ({ slot, topic }) => {
       if (!(await actions.claim(slot)))
         throw new Error("Slot is already in progress");
-      const content = article.parse(await actions.research(topic));
+      const costRef = crypto.randomUUID();
+      const content = article.parse(await actions.research(topic, costRef));
       const slug = slugSchema.parse(
-        content.title
-          .normalize("NFKD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase()
-          .replace(/['’]/g, "")
-          .replace(/[^a-z0-9]+/g, "-")
-          .slice(0, 100)
-          .replace(/^-|-$/g, ""),
+        slugFor(content.title),
       );
       if (
         !content.sources.length ||
@@ -147,12 +155,10 @@ export async function fillWeek(
         throw new Error("Missing sources or duplicate article");
       seen.add(slug);
       titles.add(content.title.toLowerCase());
-      await actions.save({
-        slug,
-        content,
-        weekly_slot: slot,
-        publish_at: null,
-      });
+      await actions.save(
+        { slug, content, weekly_slot: slot, publish_at: null },
+        costRef,
+      );
     }),
   );
   const failed = tasks
@@ -172,6 +178,7 @@ export type CoverRow = {
   weekly_slot: string | null;
   publish_at: string | null;
   updated_at: string;
+  cost_ref: string;
   content: Article;
 };
 
@@ -189,7 +196,11 @@ export async function fillCovers(
   date: Date,
   actions: {
     claim: (slot: string) => Promise<boolean>;
-    create: (content: Article, count: number) => Promise<CoverOption[]>;
+    create: (
+      content: Article,
+      count: number,
+      costRef: string,
+    ) => Promise<CoverOption[]>;
     save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
@@ -200,7 +211,11 @@ export async function fillCovers(
         throw new Error("Images are already in progress");
       const existing = row.content.options?.length ?? 0;
       const missing = WEEKLY_COVERS - existing;
-      const covers = await actions.create(row.content, missing);
+      const covers = await actions.create(
+        row.content,
+        missing,
+        row.cost_ref,
+      );
       await actions.save(row, addCovers(row.content, covers, existing === 0));
       if (covers.length < missing) throw new Error("Some images are missing");
     }),
@@ -223,7 +238,11 @@ export async function fillFigures(
   date: Date,
   actions: {
     claim: (slot: string) => Promise<boolean>;
-    create: (content: Article, count: number) => Promise<Figure[]>;
+    create: (
+      content: Article,
+      count: number,
+      costRef: string,
+    ) => Promise<Figure[]>;
     save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
@@ -233,7 +252,11 @@ export async function fillFigures(
       if (!(await actions.claim(row.weekly_slot!)))
         throw new Error("Images are already in progress");
       const wanted = figuresWanted(row.content.body);
-      const figures = await actions.create(row.content, wanted);
+      const figures = await actions.create(
+        row.content,
+        wanted,
+        row.cost_ref,
+      );
       await actions.save(row, { ...row.content, figures });
       if (figures.length < wanted) throw new Error("Some images are missing");
     }),
@@ -259,8 +282,12 @@ export async function fillShowcases(
   date: Date,
   actions: {
     claim: (key: string) => Promise<boolean>;
-    draw: (content: Article, turn: number) => Promise<Showcase | null>;
-    finish: (current: Showcase) => Promise<Showcase>;
+    draw: (
+      content: Article,
+      turn: number,
+      costRef: string,
+    ) => Promise<Showcase | null>;
+    finish: (current: Showcase, costRef: string) => Promise<Showcase>;
     save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
@@ -273,9 +300,9 @@ export async function fillShowcases(
       if (!(await actions.claim(slot + "/" + stage)))
         throw new Error("Images are already in progress");
       const showcase = content.showcase
-        ? await actions.finish(content.showcase)
+        ? await actions.finish(content.showcase, row.cost_ref)
         : showcaseSources(content).length
-          ? await actions.draw(content, slotTurn(slot))
+          ? await actions.draw(content, slotTurn(slot), row.cost_ref)
           : null;
       await actions.save(row, { ...content, showcase });
     }),

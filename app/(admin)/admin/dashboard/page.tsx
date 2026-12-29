@@ -9,7 +9,8 @@ import {
   previousRange,
   type DashboardMetrics,
 } from "@/lib/supabase/queries/metrics";
-import { FAL_PRICE_USD, GENERATION_KIND_LABELS } from "@/lib/generation/jobs";
+import { FAL_PRICE_USD } from "@/lib/generation/jobs";
+import { GENERATION_KIND_LABELS } from "@/lib/generation/labels";
 import type { OrderStatus } from "@/types/order";
 import { AdminError, AdminPage } from "@/components/admin/ui/AdminPage";
 import { Section } from "@/components/admin/ui/Detail";
@@ -370,7 +371,7 @@ export default async function AdminDashboardPage({
                 </Table>
               )}
               <p className="mt-3 font-body text-xs text-muted">
-                Estimated from fal.ai list prices:{" "}
+                Estimated from the usage OpenAI reports and fal.ai list prices:{" "}
                 {Object.entries(FAL_PRICE_USD)
                   .map(([endpoint, price]) => `${endpoint} $${price.toFixed(3)}`)
                   .join(" · ")}

@@ -17,7 +17,7 @@ export function refuseCron(request: Request): Response | null {
 export async function weeklyRows(date: Date): Promise<CoverRow[]> {
   const { data, error } = await requireServiceClient()
     .from("blog_posts")
-    .select("slug, content, weekly_slot, publish_at, updated_at")
+    .select("slug, content, weekly_slot, publish_at, updated_at, cost_ref")
     .like("weekly_slot", weekOf(date) + "/%")
     .is("publish_at", null);
   if (error) throw new Error("Unable to read drafts");

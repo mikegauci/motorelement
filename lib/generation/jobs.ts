@@ -1,12 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { GenerationKind } from "@/lib/generation/labels";
 import { requireServiceClient } from "@/lib/supabase/storage";
-
-export type GenerationKind =
-  | "car"
-  | "car_tweak"
-  | "background_text"
-  | "background_image"
-  | "background_tweak"
-  | "car_tags";
 
 type GenerationJobStatus = "queued" | "completed" | "failed" | "cancelled";
 
@@ -18,14 +12,11 @@ export const FAL_PRICE_USD: Record<string, number> = {
   "openrouter/router/vision": 0.0005,
 };
 
-export const GENERATION_KIND_LABELS: Record<GenerationKind, string> = {
-  car: "Car illustration",
-  car_tweak: "Car tweak",
-  background_text: "Background (text)",
-  background_image: "Background (photo)",
-  background_tweak: "Background tweak",
-  car_tags: "Car tagging",
-};
+const blogPost = new AsyncLocalStorage<string | null>();
+
+export function withBlogCosts<T>(ref: string | null, work: () => Promise<T>) {
+  return blogPost.run(ref, work);
+}
 
 export async function recordGenerationJob(job: {
   requestId: string | undefined;
@@ -34,6 +25,7 @@ export async function recordGenerationJob(job: {
   admin: boolean;
   costUsd?: number;
   status?: GenerationJobStatus;
+  provider?: "fal" | "openai";
 }) {
   if (!job.requestId) return;
   try {
@@ -44,6 +36,8 @@ export async function recordGenerationJob(job: {
         endpoint_id: job.endpointId,
         kind: job.kind,
         admin: job.admin,
+        provider: job.provider ?? "fal",
+        blog_ref: blogPost.getStore() ?? null,
         est_cost_usd: job.costUsd ?? FAL_PRICE_USD[job.endpointId] ?? 0,
         ...(job.status && job.status !== "queued"
           ? { status: job.status, finished_at: new Date().toISOString() }

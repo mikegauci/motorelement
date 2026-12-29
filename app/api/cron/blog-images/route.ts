@@ -7,6 +7,7 @@ import {
   weeklyRows,
 } from "@/lib/blog/drafts";
 import { createFigures } from "@/lib/blog/figures";
+import { withBlogCosts } from "@/lib/generation/jobs";
 import { fillFigures } from "@/lib/blog/weekly";
 
 export const dynamic = "force-dynamic";
@@ -21,16 +22,18 @@ export async function GET(request: Request) {
   const now = new Date();
   const missing = await fillFigures(await weeklyRows(now), now, {
     claim: (slot) => claimDraft(JOB, slot),
-    create: (story, count) =>
+    create: (story, count, costRef) =>
       logged(
         JOB,
-        createFigures({
-          story,
-          count,
-          mode: "auto",
-          shown: [story.alt],
-          deadline,
-        }),
+        withBlogCosts(costRef, () =>
+          createFigures({
+            story,
+            count,
+            mode: "auto",
+            shown: [story.alt],
+            deadline,
+          }),
+        ),
       ),
     save: saveDraft,
   });

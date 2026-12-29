@@ -258,6 +258,7 @@ export async function finishShowcase({
     prompt: mockupPrompt({ ...next, note }),
     images: await flatMockups(artwork, cutout, next),
     size: MOCKUP_SIZE,
+    kind: "blog_mockup",
     deadline,
   });
   const data = await sharp(image)
