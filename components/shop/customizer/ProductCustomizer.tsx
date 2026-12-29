@@ -178,10 +178,21 @@ export default function ProductCustomizer() {
   const [customFontOptions, setCustomFontOptions] = useState<FontOption[]>([])
   const [openItem, setOpenItem] = useState<DesignItemId | null>('background')
   const [choosingLogoOn, setChoosingLogoOn] = useState<ArtworkSide | null>(null)
-  const [sideLogos, setSideLogos] = useState(createSideLogos)
+  const [storedLogos, setSideLogos] = useState(createSideLogos)
+  const sideLogos = useMemo(() => {
+    const recolored = (prev: PrintZoneCornerImage) => {
+      if (!prev.presetId || !prev.enabled) return prev
+      const src = resolveCornerLogoPresetSrc(prev.presetId, selectedColorTitle)
+      return !src || src === prev.src ? prev : { ...prev, src }
+    }
+    return { front: recolored(storedLogos.front), back: recolored(storedLogos.back) }
+  }, [storedLogos, selectedColorTitle])
   const carFileRef = useRef<HTMLInputElement>(null)
   const illustrationFileRef = useRef<HTMLInputElement>(null)
   const customBackgroundFileRef = useRef<HTMLInputElement>(null)
+  function resetBackgroundInput() {
+    if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+  }
   const cornerImageFileRef = useRef<HTMLInputElement>(null)
   const loadedCustomFontFamiliesRef = useRef(new Set<string>())
   const mobileDockTouchStartXRef = useRef<number | null>(null)
@@ -247,7 +258,7 @@ export default function ProductCustomizer() {
   const bgGen = useBackgroundGeneration({
     customBackgroundImageDataUrl, customBackgroundValue,
     setCustomBackgroundImageDataUrl, setCustomBackgroundImagePreview,
-    setCustomBackgroundValue, setSelectedPresetId, customBackgroundFileRef,
+    setCustomBackgroundValue, setSelectedPresetId, resetBackgroundInput,
   })
 
   // ---- Derived state ----
@@ -338,14 +349,12 @@ export default function ProductCustomizer() {
     if (!designerPlaceholderUrl) return
     setArtworkUrl(designerPlaceholderUrl)
     setGenerationStatus('done')
-    if (!vehicleLocked) setVehicleLocked(true)
-  }, [designerPlaceholderUrl, vehicleLocked, setArtworkUrl, setGenerationStatus])
+  }, [designerPlaceholderUrl, setArtworkUrl, setGenerationStatus])
 
-  useEffect(() => {
-    if (vehicleLocked && illustrationMode === null && carGen.revisions.length === 0 && !carGen.running) {
-      setVehicleLocked(false)
-    }
-  }, [vehicleLocked, illustrationMode, carGen.revisions.length, carGen.running])
+  if (designerPlaceholderUrl && !vehicleLocked) setVehicleLocked(true)
+  if (vehicleLocked && illustrationMode === null && carGen.revisions.length === 0 && !carGen.running) {
+    setVehicleLocked(false)
+  }
 
   useEffect(() => {
     if (illustrationMode === 'ai' || carGen.revisions.length > 0 || carGen.running) {
@@ -867,18 +876,7 @@ export default function ProductCustomizer() {
     if (cornerImageFileRef.current) cornerImageFileRef.current.value = ''
   }
 
-  useEffect(() => {
-    const recolored = (prev: PrintZoneCornerImage) => {
-      if (!prev.presetId || !prev.enabled) return prev
-      const src = resolveCornerLogoPresetSrc(prev.presetId, selectedColorTitle)
-      return !src || src === prev.src ? prev : { ...prev, src }
-    }
-    setSideLogos((prev) => {
-      const front = recolored(prev.front)
-      const back = recolored(prev.back)
-      return front === prev.front && back === prev.back ? prev : { front, back }
-    })
-  }, [selectedColorTitle, sideLogos])
+
 
   function placedItems(): PlacedItems {
     return { layers: placeLayers(textLayerHook.textLayers, artworkSide), logos: sideLogos }
@@ -944,7 +942,7 @@ export default function ProductCustomizer() {
     try { sessionStorage.removeItem(PENDING_GENERATION_KEY); sessionStorage.removeItem(PENDING_BACKGROUND_KEY) } catch { /* ignore */ }
     if (carFileRef.current) carFileRef.current.value = ''
     if (illustrationFileRef.current) illustrationFileRef.current.value = ''
-    if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+    resetBackgroundInput()
     if (cornerImageFileRef.current) cornerImageFileRef.current.value = ''
     setCustomerNotes('')
     setCarImageDataUrl(null); setCarImagePreview(null)
@@ -1127,14 +1125,14 @@ export default function ProductCustomizer() {
           setCustomBackgroundImagePreview(null)
           setCustomBackgroundValue('')
           bgGen.setCustomBackgroundError('')
-          if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+          resetBackgroundInput()
           setSelectedPresetId(CUSTOM_BACKGROUND_NEW)
         }}
         onRemoveCustomImage={() => {
           setCustomBackgroundImageDataUrl(null)
           setCustomBackgroundImagePreview(null)
           bgGen.setCustomBackgroundError('')
-          if (customBackgroundFileRef.current) customBackgroundFileRef.current.value = ''
+          resetBackgroundInput()
         }}
       />
     )
@@ -1537,7 +1535,6 @@ export default function ProductCustomizer() {
           tabIndex={mobileDockVisible ? 0 : -1}
         >
           {!!(mobileResultDockSrc || tshirtBaseImage) && (
-            /* eslint-disable-next-line @next/next/no-img-element */
             <img src={(mobileResultDockSrc || tshirtBaseImage)!} alt="" />
           )}
           {carGen.running && (

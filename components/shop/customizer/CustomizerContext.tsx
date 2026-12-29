@@ -1,7 +1,7 @@
 'use client'
 
 import type { DesignerText } from '@/lib/shop/designerLayout'
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
 import type { MockupPlacement } from './types'
 import type { MockupGestureController } from './gestures'
 import type { ChestLayer } from './chestLayer'
@@ -137,7 +137,7 @@ export function CustomizerProvider({
   const [cornersOnlyDataUrl, setCornersOnlyDataUrl] = useState<string | null>(null)
   const [otherCornersDataUrl, setOtherCornersDataUrl] = useState<string | null>(null)
   const [logosReady, setLogosReady] = useState(true)
-  const [productType, setProductType] = useState('t-shirt')
+  const [productType, updateProductType] = useState('t-shirt')
   const [mockupPlacement, setMockupPlacementRaw] = useState<MockupPlacement>({
     xPct: 0.5,
     yPct: 0.5,
@@ -149,7 +149,7 @@ export function CustomizerProvider({
   const [selectedColorTitle, setSelectedColorTitle] = useState<string | null>(null)
   const [selectedSizeTitle, setSelectedSizeTitle] = useState<string | null>(null)
   const [mockupThumbnailUrl, setMockupThumbnailUrl] = useState<string | null>(null)
-  const [artworkSide, setArtworkSide] = useState<ArtworkSide>('front')
+  const [artworkSide, updateArtworkSide] = useState<ArtworkSide>('front')
   const [mockupViewSide, setMockupViewSide] = useState<ArtworkSide>('front')
   const [mockupBaseNaturalWidth, setMockupBaseNaturalWidth] = useState<number | null>(null)
   const [mockupBaseNaturalHeight, setMockupBaseNaturalHeight] = useState<number | null>(null)
@@ -181,14 +181,16 @@ export function CustomizerProvider({
   const [chestLayer, setChestLayer] = useState<ChestLayer | null>(null)
   const [chestDataUrl, setChestDataUrl] = useState<string | null>(null)
 
-  useEffect(() => {
-    setMockupPlacementRaw((prev) =>
-      prev.scale === 1 && prev.yPct === 0.5 ? prev : { ...prev, scale: 1, yPct: 0.5 }
-    )
+  const setProductType = useCallback((next: string) => {
+    if (next === productType) return
+    updateProductType(next)
+    setMockupPlacementRaw((prev) => ({ ...prev, scale: 1, yPct: 0.5 }))
   }, [productType])
 
-  useEffect(() => {
-    setMockupViewSide(artworkSide)
+  const setArtworkSide = useCallback((next: ArtworkSide) => {
+    if (next === artworkSide) return
+    updateArtworkSide(next)
+    setMockupViewSide(next)
   }, [artworkSide])
 
   const setMockupPlacement = useCallback((p: MockupPlacement) => {

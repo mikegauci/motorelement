@@ -23,11 +23,11 @@ const WALL_ART_COLORS = ["black", "white"];
 
 export class ListingArtworkError extends Error {}
 
-interface PreviewFile {
+type PreviewFile = {
   path: string;
   fileRatio: number;
-  content: Rect;
-}
+  content: Pick<Rect, "x" | "y" | "w" | "h">;
+};
 
 export type ListingArtwork = { type: ProductType } & Partial<Record<PrintSide, PreviewFile>>;
 

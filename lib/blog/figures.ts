@@ -25,7 +25,7 @@ const AI_RESERVE_MS = 150000;
 const PHOTO_WIDTH = 1600;
 
 export const figureModes = ["auto", "photo", "ai"] as const;
-export type FigureRequest = {
+type FigureRequest = {
   story: CoverStory;
   count: number;
   mode: (typeof figureModes)[number];

@@ -29,12 +29,12 @@ const imageResult = z.object({
   data: z.array(z.object({ b64_json: z.string().min(1) })).min(1),
 });
 
-export type Scene = z.infer<typeof scene>;
+type Scene = z.infer<typeof scene>;
 export type CoverStory = Pick<
   Article,
   "title" | "description" | "category" | "body"
 >;
-export type CoverRequest = {
+type CoverRequest = {
   story: CoverStory;
   count: number;
   note?: string;
@@ -44,7 +44,7 @@ export type CoverRequest = {
 
 export class CoverError extends Error {}
 
-export function finalPrompt(prompt: string, editing: boolean) {
+function finalPrompt(prompt: string, editing: boolean) {
   return editing
     ? `Edit the supplied image. Keep everything the request does not mention. ${prompt}\n\nThe result must still follow these rules: ${imageRules}`
     : `${prompt}\n\n${imageRules}`;
@@ -60,7 +60,7 @@ function readJson(result: unknown): unknown {
   return JSON.parse(text);
 }
 
-export function readScenes(result: unknown, count: number): Scene[] {
+function readScenes(result: unknown, count: number): Scene[] {
   const { scenes } = z
     .object({ scenes: z.array(scene) })
     .parse(readJson(result));

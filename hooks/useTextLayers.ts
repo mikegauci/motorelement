@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useLayoutEffect, useState, useMemo, useRef, useEffect } from 'react'
 import type { TextLayer, FontOption } from '@/components/shop/customizer/types'
 import {
   createTextLayer,
@@ -18,7 +18,7 @@ export function useTextLayers(availableFontOptions: FontOption[], defaults: Text
   const [textLayers, setTextLayers] = useState<TextLayer[]>([])
   const [selectedTextLayerId, setSelectedTextLayerId] = useState<string | null>(null)
   const textLayersRef = useRef<TextLayer[]>([])
-  textLayersRef.current = textLayers
+  useLayoutEffect(() => { textLayersRef.current = textLayers })
   const defaultsRef = useRef(defaults)
 
   useEffect(() => {

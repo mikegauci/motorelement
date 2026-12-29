@@ -346,6 +346,29 @@ const figure = (n, section) => ({
   file: file(n),
   versions: [version(n)],
 });
+test("photo downloads cancel oversized declared and streamed bodies", async (t) => {
+  const { downloadPhoto } = load("../lib/blog/commons");
+  const url = "https://upload.wikimedia.org/photo.jpg";
+  let cancelled = 0;
+  let pulls = 0;
+  const chunk = new Uint8Array(1_000_000);
+  t.mock.method(globalThis, "fetch", async () =>
+    new Response(new ReadableStream({
+      pull(controller) {
+        if (++pulls > 30) return controller.close();
+        controller.enqueue(chunk);
+      },
+      cancel() { cancelled++; },
+    }, { highWaterMark: 0 }), {
+      headers: cancelled ? {} : { "Content-Length": "25000001" },
+    }),
+  );
+  await assert.rejects(downloadPhoto(url), /too large/);
+  assert.deepEqual([cancelled, pulls], [1, 0]);
+  await assert.rejects(downloadPhoto(url), /too large/);
+  assert.deepEqual([cancelled, pulls], [2, 26]);
+});
+
 const commonsPage = (meta = {}, info = {}) => ({
   title: "File:1991 Honda NSX (NA1) Coupe.jpg",
   index: 1,
@@ -854,6 +877,7 @@ test("a post job hands over each step once, stops on a problem and continues", a
         [...url.searchParams].every(([key, value]) => {
           if (["select", "order", "limit", "offset", "columns"].includes(key))
             return true;
+          if (value.startsWith("lt.")) return row[key] < value.slice(3);
           if (value === "is.null") return row[key] == null;
           return value.startsWith("eq.") && String(row[key]) === value.slice(3);
         });
@@ -864,6 +888,7 @@ test("a post job hands over each step once, stops on a problem and continues", a
           cost_ref: crypto.randomUUID(),
           slug: null,
           step: "article",
+          recovered: false,
           status: "running",
           problem: null,
           updated_at: new Date().toISOString(),
@@ -953,6 +978,57 @@ test("a post job hands over each step once, stops on a problem and continues", a
   assert.equal(job().status, "done");
   assert.equal(job().slug, "ae86");
   assert.equal(tables.blog_posts.length, 1);
+  const post = tables.blog_posts[0];
+  const covers = load("../lib/blog/cover");
+  post.content.options = [];
+  const original = post.content;
+  const generate = t.mock.method(covers, "createCovers", async () => {
+    post.content = { ...original, options: [cover(3)], image: file(3) };
+    post.updated_at = new Date().toISOString();
+    return [cover(1), cover(2)];
+  });
+  const rerun = async (step) => {
+    Object.assign(job(), { step, status: "running", problem: null });
+    await jobs.runTurn({ ...job() }, origin, later);
+    assert.equal(job().status, "failed");
+  };
+  await rerun("cover");
+  assert.match(job().problem, /draft changed/i);
+  assert.equal(post.content.image, file(3));
+  assert.deepEqual(post.content.options, [cover(3)]);
+
+  post.content.options = [];
+  generate.mock.mockImplementation(async () => [cover(1)]);
+  await rerun("cover");
+  assert.match(job().problem, /missing/);
+  assert.deepEqual(post.content.options, [cover(1)]);
+  delete post.content.figures;
+  const figures = load("../lib/blog/figures");
+  const create = t.mock.method(figures, "createFigures", async () => [figure(1, 0)]);
+  await rerun("figures");
+  assert.match(job().problem, /Saved 1 of/);
+  assert.equal(post.content.figures.length, 1);
+  assert.equal(post.figures_pending, 1);
+  create.mock.mockImplementation(async ({ count }) => {
+    assert.equal(count, 1);
+    return [figure(2, 1)];
+  });
+  assert.equal(await jobs.resumeJob(job().id, origin), true);
+  await jobs.runTurn(await jobs.claimTurn(handed.at(-1)), origin, later);
+  assert.equal(post.figures_pending, 0);
+  assert.deepEqual(post.content.figures, [figure(1, 0), figure(2, 1)]);
+  assert.equal(job().step, "artwork");
+  const stale = "2026-01-01T00:00:00.000Z";
+  assert.equal(await jobs.recoverStalledJobs(origin), 0);
+  job().updated_at = stale;
+  const before = handed.length;
+  await Promise.all([jobs.recoverStalledJobs(origin), jobs.recoverStalledJobs(origin)]);
+  assert.equal(handed.length, before + 1);
+  assert.equal(job().recovered, true);
+  job().updated_at = stale;
+  assert.equal(await jobs.recoverStalledJobs(origin), 0);
+  job().status = "failed";
+  assert.equal(await jobs.recoverStalledJobs(origin), 0);
   assert.equal(await jobs.dismissJob(job().id), true);
 
   online = false;

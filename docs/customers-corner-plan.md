@@ -97,3 +97,7 @@ Do these in order, once all four PRs are live and their SQL has been applied.
 6. Set `LISTING_ON_PRODUCT_PAGES` in `lib/customersCorner/fees.ts` to `true` and deploy, so product pages offer a listing.
 
 After launch, look at `/admin/customers-corner/payouts` when the monthly list arrives, and whenever an email says a sale needs a review.
+
+## Publishing a paid listing
+
+Apply `20261229012931_publish_corner_fee.sql` before deploying the updated app. The service-only `publish_corner_fee` function checks the attempt and remaining payment under a row lock, then publishes the design or extends its products and records the fee as live in one transaction. Order eligibility is enforced by the existing listing trigger. A failed preview upload returns a staff approval to review. An interrupted approval remains paid so the normal sweep can retry it. Unused previews are handled by the existing preview sweep.

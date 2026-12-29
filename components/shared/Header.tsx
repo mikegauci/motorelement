@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 import { ShopLogo } from "./ShopLogo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -54,9 +54,6 @@ function ShopMenu({ pathname, giftCards }: { pathname: string; giftCards: boolea
   const menuId = useId();
   const active = isActivePath(pathname, SHOP_ALL_HREF);
 
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
 
   const closeAfterSelect = (event: MouseEvent<HTMLAnchorElement>) => {
     event.currentTarget.blur();
@@ -151,9 +148,11 @@ export function Header({ giftCards, cars, corner }: { giftCards: boolean; cars: 
   const { totalItems, openCart } = useCart();
   const pathname = usePathname() ?? "";
 
-  useEffect(() => {
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMobileOpen(false);
-  }, [pathname]);
+  }
 
   return (
     <header className="sticky top-0 z-50 bg-carbon">
@@ -166,7 +165,7 @@ export function Header({ giftCards, cars, corner }: { giftCards: boolean; cars: 
           <Link href={PRIMARY_BUILD_HREF} className={`${designButtonClass} h-10 px-5`}>
             {DESIGN_LABEL}
           </Link>
-          <ShopMenu pathname={pathname} giftCards={giftCards} />
+          <ShopMenu key={pathname} pathname={pathname} giftCards={giftCards} />
           {navLinks.map((link) => {
             const active = isActivePath(pathname, link.href);
             return (

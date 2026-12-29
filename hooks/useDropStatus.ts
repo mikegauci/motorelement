@@ -1,5 +1,6 @@
 "use client";
 
+import { useHydrated } from "@/hooks/useHydrated";
 import { useEffect, useMemo, useState } from "react";
 import { dropPhase } from "@/lib/drops/phase";
 import type { DropPhase, DropStock, ProductDrop } from "@/types/drop";
@@ -7,14 +8,14 @@ import type { DropPhase, DropStock, ProductDrop } from "@/types/drop";
 const STOCK_REFRESH_MS = 30_000;
 
 export function useNow(enabled = true): number | null {
-  const [now, setNow] = useState<number | null>(null);
+  const hydrated = useHydrated();
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!enabled) return;
-    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [enabled]);
-  return now;
+  return enabled && hydrated ? now : null;
 }
 
 export function useDropStock(productIds: string[]): Map<string, DropStock> {

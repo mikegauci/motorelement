@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import { requireAdmin, staffSession } from "@/lib/auth/admin";
 import { IDLE_MS } from "@/lib/auth/staff";
 import { requireServiceClient } from "@/lib/supabase/storage";
@@ -10,7 +11,7 @@ export default async function SecurityPage() {
   const db = requireServiceClient();
   const [sessions, events] = await Promise.all([
     db.from("staff_sessions").select("id,device,last_seen").eq("user_id", user.id)
-      .is("revoked_at", null).gt("last_seen", new Date(Date.now()-IDLE_MS).toISOString()).order("last_seen", {ascending:false}),
+      .is("revoked_at", null).gt("last_seen", new Date(renderTime()-IDLE_MS).toISOString()).order("last_seen", {ascending:false}),
     db.from("security_events").select("*").order("created_at", {ascending:false}).limit(100),
   ]);
   return <AdminPage title="Security" description="Authenticator required · Sessions end after 12 hours without activity"

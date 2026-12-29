@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useEffect, useState, type ReactNode } from 'react'
 import type { MockupPlacement, PrintZoneCorner, TextLayer } from '@/components/shop/customizer/types'
 import {
   loadImageElement,
@@ -93,9 +93,9 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   const mockupBaseNaturalHeightRef = useRef<number | null>(null)
   const sizeTitleRef = useRef<string | null>(null)
   const sidesRef = useRef(deps.sides)
-  sidesRef.current = deps.sides
+  useLayoutEffect(() => { sidesRef.current = deps.sides })
   const otherSideHasCarRef = useRef(deps.otherSideHasCar)
-  otherSideHasCarRef.current = deps.otherSideHasCar
+  useLayoutEffect(() => { otherSideHasCarRef.current = deps.otherSideHasCar })
   const logoElementsRef = useRef<Partial<Record<ArtworkSide, { src: string; image: HTMLImageElement }>>>({})
   const textOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const cornersOnlyCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -254,7 +254,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
         try {
           draw(layerCtx)
           if (!live) publish(layerCanvas.toDataURL('image/png'))
-        } catch (_) { /* ignore */ }
+        } catch { /* ignore */ }
         return layerCanvas
       }
 
@@ -282,7 +282,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
           setMobileCompositePreviewSrc(dataUrl)
           setCompositeDataUrl(dataUrl)
           setPaintedCarUrl(deps.transparentCarUrlForPreset)
-        } catch (_) { /* ignore */ }
+        } catch { /* ignore */ }
       }
 
       const corners = paintCorners(cornersOnlyCanvasRef, carSide, setCornersOnlyDataUrl)
@@ -321,12 +321,11 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       carImgRef.current = null
       ro.disconnect()
     }
-  }, [deps.selectedBackgroundSrc, deps.selectedBackgroundIsCustom, deps.transparentCarUrlForPreset])
+  }, [deps.selectedBackgroundSrc, deps.selectedBackgroundIsCustom, deps.transparentCarUrlForPreset,
+    liveComposite, setCompositeDataUrl, setTextOnlyDataUrl, setCornersOnlyDataUrl, setOtherCornersDataUrl])
 
   useEffect(() => {
     if (!deps.transparentCarUrlForPreset) {
-      setMobileCompositePreviewSrc('')
-      setPaintedCarUrl(null)
       setCompositeDataUrl(null)
       setTextOnlyDataUrl(null)
       setCornersOnlyDataUrl(null)
@@ -336,17 +335,17 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
 
   // Mobile dock visibility
   useEffect(() => {
-    if (!deps.showResults) { setShowMobileResultDock(false); return }
+    if (!deps.showResults) return
     function syncMobileDockVisibility() {
       const card = resultCardRef.current
       if (!card) { setShowMobileResultDock(false); return }
       const rect = card.getBoundingClientRect()
       setShowMobileResultDock(rect.bottom < 2400)
     }
-    syncMobileDockVisibility()
+    const frame = requestAnimationFrame(syncMobileDockVisibility)
     window.addEventListener('scroll', syncMobileDockVisibility, { passive: true })
     window.addEventListener('resize', syncMobileDockVisibility)
-    return () => { window.removeEventListener('scroll', syncMobileDockVisibility); window.removeEventListener('resize', syncMobileDockVisibility) }
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', syncMobileDockVisibility); window.removeEventListener('resize', syncMobileDockVisibility) }
   }, [deps.showResults])
 
   function beginTextDragAt(xPct: number, yPct: number) {
@@ -440,9 +439,9 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   return {
     compositeRenderRef,
     resultCardRef,
-    mobileCompositePreviewSrc,
-    showMobileResultDock,
-    paintedCarUrl,
+    mobileCompositePreviewSrc: paintedCarUrl && paintedCarUrl === deps.transparentCarUrlForPreset ? mobileCompositePreviewSrc : '',
+    showMobileResultDock: deps.showResults && showMobileResultDock,
+    paintedCarUrl: deps.transparentCarUrlForPreset ? paintedCarUrl : null,
     renderHiddenCanvas,
     beginTextDragAt,
     getGestureGeometry,

@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
@@ -228,7 +229,7 @@ export default async function ProductDetailPage({
               options,
               images ?? [],
               reviewSummary,
-              !!options && (!drop || dropPhase(drop, Date.now()) === "live")
+              !!options && (!drop || dropPhase(drop, renderTime()) === "live")
             )
           ),
         }}

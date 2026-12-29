@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useHydrated } from "@/hooks/useHydrated";
+import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import {
   SESSION_KEY,
   PENDING_GENERATION_KEY,
@@ -56,16 +57,15 @@ export function useSavedDesignRestore({
   enabled: boolean
   onOptions: (titles: string[]) => void
 }) {
+  const hydrated = useHydrated()
+  const token = hydrated && enabled ? new URLSearchParams(window.location.search).get(DESIGN_PARAM) : null
   const [phase, setPhase] = useState<SavedDesignPhase>('idle')
   const onOptionsRef = useRef(onOptions)
-  onOptionsRef.current = onOptions
+  useLayoutEffect(() => { onOptionsRef.current = onOptions })
 
   useEffect(() => {
-    if (!enabled) return
-    const token = new URLSearchParams(window.location.search).get(DESIGN_PARAM)
     if (!token) return
     let cancelled = false
-    setPhase('applying')
     ;(async () => {
       try {
         const res = await fetch(
@@ -94,7 +94,7 @@ export function useSavedDesignRestore({
     return () => {
       cancelled = true
     }
-  }, [enabled, slug])
+  }, [token, slug])
 
-  return phase
+  return token ? 'applying' : phase
 }

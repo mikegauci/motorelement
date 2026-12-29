@@ -2,7 +2,7 @@ import { getServiceClient } from '@/lib/supabase/storage'
 
 export const ORIGINAL_PHOTO_BUCKET = 'car-uploads'
 
-export function originalPhotoPath(requestId: string) {
+function originalPhotoPath(requestId: string) {
   return `originals/${requestId}`
 }
 

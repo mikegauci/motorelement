@@ -1,7 +1,7 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useEffect, useRef } from 'react'
 
 interface ImageLightboxProps {
   src: string | null
@@ -13,7 +13,7 @@ interface ImageLightboxProps {
 export default function ImageLightbox({ src, alt, onClose, panelColor }: ImageLightboxProps) {
   const closeRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  useLayoutEffect(() => { onCloseRef.current = onClose })
 
   useEffect(() => {
     if (!src) return

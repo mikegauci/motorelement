@@ -10,7 +10,7 @@ import {
   readJsonBody,
 } from '@/lib/api/imageInput'
 import { uploadImageBuffer } from '@/lib/api/fal'
-import { CAR_MODEL, buildFullPrompt, uploadStyleReference } from '@/lib/generation/carArtwork'
+import { CAR_MODEL, CAR_OUTPUT, buildFullPrompt, uploadStyleReference } from '@/lib/generation/carArtwork'
 import { findOriginalPhotoPath, saveOriginalPhoto } from '@/lib/customizer/originalPhoto'
 import {
   persistFalImageToSupabase,
@@ -437,10 +437,7 @@ async function handleGenerate(request: Request) {
         input: {
           prompt,
           image_urls: imageUrls,
-          image_size: { width: 1024, height: 1024 },
-          quality: 'medium',
-          output_format: 'png',
-          num_images: 1,
+          ...CAR_OUTPUT,
         },
       })
       return queuedResponse(queued, CAR_MODEL, 'car_tweak', originalCheck?.ok ? originalCheck : null)
@@ -465,10 +462,7 @@ async function handleGenerate(request: Request) {
       input: {
         prompt,
         image_urls: imageUrlsForFal,
-        image_size: { width: 1024, height: 1024 },
-        quality: 'medium',
-        output_format: 'png',
-        num_images: 1,
+        ...CAR_OUTPUT,
       },
     })
     return queuedResponse(queued, CAR_MODEL, 'car', carCheck)

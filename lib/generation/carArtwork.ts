@@ -8,6 +8,13 @@ import { recordGenerationJob } from '@/lib/generation/jobs'
 
 export const CAR_MODEL = 'openai/gpt-image-2/edit'
 
+export const CAR_OUTPUT = {
+  image_size: { width: 1024, height: 1024 },
+  quality: 'medium',
+  output_format: 'png',
+  num_images: 1,
+} as const
+
 const STYLE_REFERENCE_PATH = path.join(process.cwd(), 'public', 'style-reference', 'style-reference.png')
 const DOWNLOAD_TIMEOUT_MS = 20000
 
@@ -78,10 +85,7 @@ export async function drawCarCutout(photo: Buffer, mime: string, timeoutMs: numb
     input: {
       prompt: buildFullPrompt({}),
       image_urls: [carImageUrl, styleRefUrl],
-      image_size: { width: 1024, height: 1024 },
-      quality: 'medium',
-      output_format: 'png',
-      num_images: 1,
+      ...CAR_OUTPUT,
     },
     abortSignal: AbortSignal.timeout(Math.max(1, timeoutMs)),
   })

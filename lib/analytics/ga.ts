@@ -18,14 +18,6 @@ declare global {
   }
 }
 
-export type GaItem = {
-  item_id: string;
-  item_name: string;
-  item_variant?: string;
-  price: number;
-  quantity: number;
-};
-
 export function dollars(cents: number): number {
   return Math.round(cents) / 100;
 }

@@ -17,6 +17,16 @@
       "path": "/api/cron/order-costs",
       "requestMethod": "GET"
     },
+    "blog-recovery": {
+      "schedule": "*/10 * * * *",
+      "path": "/api/cron/blog-post",
+      "requestMethod": "GET"
+    },
+    "blog-cleanup": {
+      "schedule": "40 3 * * *",
+      "path": "/api/cron/blog-cleanup",
+      "requestMethod": "GET"
+    },
     "blog-drafts": {
       "schedule": "0 8 * * 1,2",
       "path": "/api/cron/blog-drafts",

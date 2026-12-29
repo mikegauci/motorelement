@@ -12,10 +12,16 @@ export type Database = {
   }
   public: {
     Tables: {
+      blog_jobs: {
+        Row: { id: string; topic: string; cost_ref: string; slug: string | null; step: string; status: string; problem: string | null; created_at: string; updated_at: string; recovered: boolean }
+        Insert: { topic: string }
+        Update: { slug?: string | null; step?: string; status?: string; problem?: string | null; updated_at?: string; recovered?: boolean }
+        Relationships: [{ foreignKeyName: "blog_jobs_slug_fkey"; columns: ["slug"]; isOneToOne: false; referencedRelation: "blog_posts"; referencedColumns: ["slug"] }]
+      }
       blog_posts: {
-        Row: { slug: string; content: Json; weekly_slot: string | null; publish_at: string | null; updated_at: string }
-        Insert: { slug: string; content: Json; weekly_slot?: string | null; publish_at?: string | null; updated_at?: string }
-        Update: { content?: Json; publish_at?: string | null; updated_at?: string }
+        Row: { cost_ref: string; figures_pending: number; slug: string; content: Json; weekly_slot: string | null; publish_at: string | null; updated_at: string }
+        Insert: { cost_ref?: string; figures_pending?: number; slug: string; content: Json; weekly_slot?: string | null; publish_at?: string | null; updated_at?: string }
+        Update: { figures_pending?: number; content?: Json; publish_at?: string | null; updated_at?: string }
         Relationships: []
       }
       car_pages: {
@@ -2891,6 +2897,11 @@ export type Database = {
       }
       customers_corner_brands: { Args: never; Returns: { brand: string; listings: number }[] }
       orphaned_corner_previews: { Args: never; Returns: string[] }
+      retire_unused_blog_files: { Args: never; Returns: string[] }
+      publish_corner_fee: {
+        Args: { p_fee_id: string; p_attempt: number; p_listing: Json }
+        Returns: string
+      }
       due_corner_fees: { Args: { p_order_id?: string }; Returns: string[] }
       corner_fee_totals: { Args: never; Returns: { paid_with: string; fees: number; amount: number }[] }
       settle_corner_commission: { Args: { p_order_id: string }; Returns: undefined }

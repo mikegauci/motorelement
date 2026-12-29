@@ -1,7 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["e2e/printifyStub.mjs", "tests/gift-card-purchases.cjs", "tests/gift-card-spending.cjs", "tests/gift-card-spending-db.cjs", "tests/referrals.cjs"],
+  "entry": [
+    "e2e/printifyStub.mjs",
+    "tests/*.cjs",
+    "scripts/blog-drafts.cjs",
+    "scripts/check-history-signin.cjs",
+    "scripts/check-post-purchase.ts",
+    "scripts/check-shopify-redirects.cjs",
+    "scripts/migrate-artwork.cjs",
+    "scripts/shopify-compare.cjs"
+  ],
   "ignoreIssues": {
-    "types/supabase.ts": ["types"]
+    "types/supabase.ts": [
+      "types"
+    ]
   }
 }

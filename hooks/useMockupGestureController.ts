@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
 import type { MockupPlacement, PrintZoneCorner, PrintZoneCornerImage, TextLayer } from '@/components/shop/customizer/types'
 import {
   allowedImageCorner,
@@ -345,7 +345,7 @@ function resetTarget(deps: MockupGestureDeps, id: string) {
 export function useMockupGestureController(deps: MockupGestureDeps) {
   const { setMockupGestures, gestureTargetId, setGestureTargetId } = useCustomizer()
   const depsRef = useRef(deps)
-  depsRef.current = deps
+  useLayoutEffect(() => { depsRef.current = deps })
 
   const targetsKey = (['front', 'back'] as const)
     .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.inCorner}:${side === deps.viewSide ? cornerOf(deps, t.id) : ''}`))
@@ -366,11 +366,12 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
       },
       cornerControls: (id) => buildCornerControls(() => depsRef.current, id),
     }
-  }, [targetsKey, logoIsBadge, setGestureTargetId])
+  }, [setGestureTargetId])
 
   useEffect(() => {
-    setMockupGestures(deps.enabled ? controller : null)
-  }, [deps.enabled, controller, setMockupGestures])
+    // Refresh consumers when the available targets change, even if callbacks stay stable.
+    setMockupGestures(deps.enabled ? { ...controller } : null)
+  }, [deps.enabled, controller, setMockupGestures, targetsKey, logoIsBadge])
 
   useEffect(() => () => setMockupGestures(null), [setMockupGestures])
 

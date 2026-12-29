@@ -14,8 +14,8 @@ import { isUuid, parseListParams, type SearchParams } from "@/lib/admin/list";
 import { requireAdmin } from "@/lib/auth/admin";
 import { payoutContribution } from "@/lib/customersCorner/commissionState";
 import { getOwner, ownerBalance, ownerCredit, paypalChangeOpen, type OwnerPayout } from "@/lib/customersCorner/owners";
-import { ownerName } from "@/lib/customersCorner/ownerPayouts";
-import { OWNER_MINIMUM_PAYOUT, OWNER_MINIMUM_PAYOUT_CENTS, OWNER_PAYOUTS_PATH } from "@/lib/customersCorner/terms";
+import { isPayable, ownerName } from "@/lib/customersCorner/ownerPayouts";
+import { OWNER_MINIMUM_PAYOUT, OWNER_PAYOUTS_PATH } from "@/lib/customersCorner/terms";
 import { isStripeTestMode } from "@/lib/stripe/client";
 import {
   listDueSales,
@@ -68,7 +68,7 @@ export default async function CornerOwnerPage({
   const name = ownerName(owner);
   const table = { pathname: `${OWNER_PAYOUTS_PATH}/${owner.id}`, searchParams };
   const sameMode = owner.test_mode === isStripeTestMode();
-  const canPay = owner.payout_method === "paypal" && balance.ready >= OWNER_MINIMUM_PAYOUT_CENTS;
+  const canPay = isPayable({ owner, balance });
 
   return (
     <AdminPage

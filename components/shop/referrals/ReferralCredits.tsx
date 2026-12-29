@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { formatDay } from "@/lib/giftCards/options";
 import type { ReferralCredit } from "@/lib/referrals/links";
 
 export function ReferralCredits({ credits, canSpend }: { credits: ReferralCredit[]; canSpend: boolean }) {
+  const router = useRouter();
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +21,8 @@ export function ReferralCredits({ credits, canSpend }: { credits: ReferralCredit
         body: JSON.stringify({ creditId }),
       });
       if (response.ok) {
-        window.location.assign("/cart");
+        router.push("/cart");
+        router.refresh();
         return;
       }
       const result = (await response.json().catch(() => ({}))) as { error?: string };

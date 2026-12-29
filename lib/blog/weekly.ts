@@ -77,12 +77,12 @@ const tracks = [
   ],
 ];
 
-export type PriorStory = {
+type PriorStory = {
   slug: string;
   title: string;
   weekly_slot: string | null;
 };
-export type GeneratedRow = ReturnType<typeof weeklyDrafts>[number];
+type GeneratedRow = ReturnType<typeof weeklyDrafts>[number];
 
 const productKeys = Object.keys(products) as Article["product"][];
 
@@ -94,7 +94,7 @@ export function slotTurn(slot: string) {
   return Math.max(0, weekIndex(week) * 4 + Number(position) - 1);
 }
 
-export function planWeek(existing: PriorStory[], date = new Date()) {
+function planWeek(existing: PriorStory[], date = new Date()) {
   const week = weekOf(date);
   const index = weekIndex(week);
   const recent = existing
@@ -182,7 +182,32 @@ export type CoverRow = {
   content: Article;
 };
 
-export function needsCovers(row: CoverRow, date = new Date()) {
+type ImageActions = {
+  claim: (key: string) => Promise<boolean>;
+  save: (row: CoverRow, content: Article) => Promise<void>;
+};
+
+async function fillImages(
+  due: CoverRow[],
+  actions: ImageActions,
+  create: (row: CoverRow) => Promise<{ content: Article; incomplete?: boolean }>,
+  key = (row: CoverRow) => row.weekly_slot!,
+) {
+  const outcomes = await Promise.allSettled(
+    due.map(async (row) => {
+      if (!(await actions.claim(key(row))))
+        throw new Error("Images are already in progress");
+      const { content, incomplete } = await create(row);
+      await actions.save(row, content);
+      if (incomplete) throw new Error("Some images are missing");
+    }),
+  );
+  return due
+    .filter((_, i) => outcomes[i].status === "rejected")
+    .map((row) => row.weekly_slot!);
+}
+
+function needsCovers(row: CoverRow, date = new Date()) {
   return Boolean(
     row.weekly_slot?.startsWith(weekOf(date) + "/") &&
     !row.publish_at &&
@@ -194,38 +219,27 @@ export function needsCovers(row: CoverRow, date = new Date()) {
 export async function fillCovers(
   rows: CoverRow[],
   date: Date,
-  actions: {
-    claim: (slot: string) => Promise<boolean>;
+  actions: ImageActions & {
     create: (
       content: Article,
       count: number,
       costRef: string,
     ) => Promise<CoverOption[]>;
-    save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
   const due = rows.filter((row) => needsCovers(row, date));
-  const outcomes = await Promise.allSettled(
-    due.map(async (row) => {
-      if (!(await actions.claim(row.weekly_slot!)))
-        throw new Error("Images are already in progress");
-      const existing = row.content.options?.length ?? 0;
-      const missing = WEEKLY_COVERS - existing;
-      const covers = await actions.create(
-        row.content,
-        missing,
-        row.cost_ref,
-      );
-      await actions.save(row, addCovers(row.content, covers, existing === 0));
-      if (covers.length < missing) throw new Error("Some images are missing");
-    }),
-  );
-  return due
-    .filter((_, i) => outcomes[i].status === "rejected")
-    .map((row) => row.weekly_slot!);
+  return fillImages(due, actions, async ({ content, cost_ref }) => {
+    const existing = content.options?.length ?? 0;
+    const missing = WEEKLY_COVERS - existing;
+    const covers = await actions.create(content, missing, cost_ref);
+    return {
+      content: addCovers(content, covers, existing === 0),
+      incomplete: covers.length < missing,
+    };
+  });
 }
 
-export function needsFigures(row: CoverRow, date = new Date()) {
+function needsFigures(row: CoverRow, date = new Date()) {
   return Boolean(
     row.weekly_slot?.startsWith(weekOf(date) + "/") &&
     !row.publish_at &&
@@ -236,37 +250,26 @@ export function needsFigures(row: CoverRow, date = new Date()) {
 export async function fillFigures(
   rows: CoverRow[],
   date: Date,
-  actions: {
-    claim: (slot: string) => Promise<boolean>;
+  actions: ImageActions & {
     create: (
       content: Article,
       count: number,
       costRef: string,
     ) => Promise<Figure[]>;
-    save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
   const due = rows.filter((row) => needsFigures(row, date));
-  const outcomes = await Promise.allSettled(
-    due.map(async (row) => {
-      if (!(await actions.claim(row.weekly_slot!)))
-        throw new Error("Images are already in progress");
-      const wanted = figuresWanted(row.content.body);
-      const figures = await actions.create(
-        row.content,
-        wanted,
-        row.cost_ref,
-      );
-      await actions.save(row, { ...row.content, figures });
-      if (figures.length < wanted) throw new Error("Some images are missing");
-    }),
-  );
-  return due
-    .filter((_, i) => outcomes[i].status === "rejected")
-    .map((row) => row.weekly_slot!);
+  return fillImages(due, actions, async ({ content, cost_ref }) => {
+    const wanted = figuresWanted(content.body);
+    const figures = await actions.create(content, wanted, cost_ref);
+    return {
+      content: { ...content, figures },
+      incomplete: figures.length < wanted,
+    };
+  });
 }
 
-export function needsShowcase(row: CoverRow, date = new Date()) {
+function needsShowcase(row: CoverRow, date = new Date()) {
   const { showcase, image, figures } = row.content;
   return Boolean(
     row.weekly_slot?.startsWith(weekOf(date) + "/") &&
@@ -280,34 +283,27 @@ export function needsShowcase(row: CoverRow, date = new Date()) {
 export async function fillShowcases(
   rows: CoverRow[],
   date: Date,
-  actions: {
-    claim: (key: string) => Promise<boolean>;
+  actions: ImageActions & {
     draw: (
       content: Article,
       turn: number,
       costRef: string,
     ) => Promise<Showcase | null>;
     finish: (current: Showcase, costRef: string) => Promise<Showcase>;
-    save: (row: CoverRow, content: Article) => Promise<void>;
   },
 ) {
   const due = rows.filter((row) => needsShowcase(row, date));
-  const outcomes = await Promise.allSettled(
-    due.map(async (row) => {
-      const { content } = row;
-      const slot = row.weekly_slot!;
-      const stage = content.showcase ? "mockup" : "artwork";
-      if (!(await actions.claim(slot + "/" + stage)))
-        throw new Error("Images are already in progress");
+  return fillImages(
+    due,
+    actions,
+    async ({ content, cost_ref, weekly_slot }) => {
       const showcase = content.showcase
-        ? await actions.finish(content.showcase, row.cost_ref)
+        ? await actions.finish(content.showcase, cost_ref)
         : showcaseSources(content).length
-          ? await actions.draw(content, slotTurn(slot), row.cost_ref)
+          ? await actions.draw(content, slotTurn(weekly_slot!), cost_ref)
           : null;
-      await actions.save(row, { ...content, showcase });
-    }),
+      return { content: { ...content, showcase } };
+    },
+    (row) => row.weekly_slot + (row.content.showcase ? "/mockup" : "/artwork"),
   );
-  return due
-    .filter((_, i) => outcomes[i].status === "rejected")
-    .map((row) => row.weekly_slot!);
 }

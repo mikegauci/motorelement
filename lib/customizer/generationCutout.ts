@@ -3,13 +3,13 @@ import { buildPublicUrl, getServiceClient } from '@/lib/supabase/storage'
 const BUCKET = 'car-images'
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-export type GenerationSource = {
+type GenerationSource = {
   id: string
   imageUrl: string
   cutoutStoragePath: string | null
 }
 
-export function cutoutPath(generationId: string) {
+function cutoutPath(generationId: string) {
   return `cutouts/${generationId}.png`
 }
 

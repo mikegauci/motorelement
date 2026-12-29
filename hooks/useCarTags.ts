@@ -21,19 +21,18 @@ function fetchCarTags(generatedCarImageId: string) {
 }
 
 export function useCarTags(generatedCarImageId: string | null) {
-  const [tags, setTags] = useState<CarTags | null>(null)
+  const [result, setResult] = useState<{ id: string; tags: CarTags | null } | null>(null)
 
   useEffect(() => {
-    setTags(null)
     if (!generatedCarImageId) return
     let active = true
     fetchCarTags(generatedCarImageId).then((next) => {
-      if (active) setTags(next)
+      if (active) setResult({ id: generatedCarImageId, tags: next })
     })
     return () => {
       active = false
     }
   }, [generatedCarImageId])
 
-  return tags
+  return result?.id === generatedCarImageId ? result.tags : null
 }

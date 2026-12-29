@@ -1,7 +1,7 @@
 'use client'
 
 import { checkedFetch } from '@/lib/api/checkedFetch'
-import { useState, type RefObject } from 'react'
+import { useState } from 'react'
 import type { SavedCustomBackground } from '@/components/shop/customizer/types'
 import { PENDING_BACKGROUND_KEY, CUSTOM_BACKGROUND_PREFIX } from '@/components/shop/customizer/constants'
 import { loadImageElement, getBackgroundArtworkBounds } from '@/components/shop/customizer/helpers'
@@ -15,7 +15,7 @@ interface BackgroundGenerationDeps {
   setCustomBackgroundImagePreview: (v: string | null) => void
   setCustomBackgroundValue: (v: string) => void
   setSelectedPresetId: (v: string | null) => void
-  customBackgroundFileRef: RefObject<HTMLInputElement | null>
+  resetBackgroundInput: () => void
 }
 
 export function useBackgroundGeneration(deps: BackgroundGenerationDeps) {
@@ -70,7 +70,7 @@ export function useBackgroundGeneration(deps: BackgroundGenerationDeps) {
       const dy = (size - targetH) / 2
       x.drawImage(img, sx, sy, sw, sh, dx, dy, targetW, targetH)
       return c.toDataURL('image/png')
-    } catch (_) { return resultUrl }
+    } catch { return resultUrl }
   }
 
   async function persistToSupabase(dataUrl: string, label: string, requestId: string): Promise<string> {
@@ -84,7 +84,7 @@ export function useBackgroundGeneration(deps: BackgroundGenerationDeps) {
         const data = await res.json()
         if (data.publicUrl) return data.publicUrl
       }
-    } catch (_) { /* fall back to data URL */ }
+    } catch { /* fall back to data URL */ }
     return dataUrl
   }
 
@@ -99,7 +99,7 @@ export function useBackgroundGeneration(deps: BackgroundGenerationDeps) {
     deps.setCustomBackgroundImageDataUrl(null)
     deps.setCustomBackgroundImagePreview(null)
     deps.setCustomBackgroundValue('')
-    if (deps.customBackgroundFileRef.current) deps.customBackgroundFileRef.current.value = ''
+    deps.resetBackgroundInput()
   }
 
   async function finalizeBackgroundTweakResult(rawUrl: string, combinedValue: string, baseLabel: string, tweakText: string, requestId: string) {

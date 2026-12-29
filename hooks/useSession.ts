@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import type { TextLayer, Revision, SavedCustomBackground } from '@/components/shop/customizer/types'
 import type { ArtworkSide, IllustrationMode } from '@/components/shop/customizer/CustomizerContext'
 import { SESSION_KEY, PENDING_GENERATION_KEY, PENDING_SECOND_GENERATION_KEY, PENDING_BACKGROUND_KEY } from '@/components/shop/customizer/constants'
@@ -75,7 +75,6 @@ interface SessionSetters {
 }
 
 export function useSession(state: SessionState, setters: SessionSetters) {
-  const [sessionRestored, setSessionRestored] = useState(false)
 
   // Restore session on mount
   useEffect(() => {
@@ -172,7 +171,6 @@ export function useSession(state: SessionState, setters: SessionSetters) {
     } catch (e) {
       console.warn('Session restore failed', e)
     }
-    setSessionRestored(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -191,7 +189,6 @@ export function useSession(state: SessionState, setters: SessionSetters) {
   }, [])
 
   useEffect(() => {
-    if (!sessionRestored) return
     const handle = setTimeout(() => {
       try {
         sessionStorage.setItem(SESSION_KEY, JSON.stringify(state))
@@ -200,7 +197,5 @@ export function useSession(state: SessionState, setters: SessionSetters) {
       }
     }, 300)
     return () => clearTimeout(handle)
-  }, [sessionRestored, state])
-
-  return { sessionRestored }
+  }, [state])
 }

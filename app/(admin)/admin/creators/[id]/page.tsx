@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import { payoutContribution } from "@/lib/creators/commissionState";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -103,7 +104,7 @@ export default async function AdminCreatorPage({
             {creator.new_paypal_email && (
               <Row label="Waiting for them to confirm">
                 {creator.new_paypal_email}
-                {creator.new_paypal_expires_at && Date.parse(creator.new_paypal_expires_at) < Date.now() && " (link expired)"}
+                {creator.new_paypal_expires_at && Date.parse(creator.new_paypal_expires_at) < renderTime() && " (link expired)"}
               </Row>
             )}
             <Row label="Country">{countryName(creator.country)}</Row>

@@ -2,7 +2,7 @@ import { ARTWORK, artworkObject, artworkUrl } from "@/lib/downloads/artwork";
 import { buildPublicUrl, requireServiceClient } from "@/lib/supabase/storage";
 import type { ListParams, ListResult } from "@/lib/admin/list";
 
-export const ARTWORK_BUCKET = "artwork";
+const ARTWORK_BUCKET = "artwork";
 
 export const ARTWORK_VIEWS = ["designs", "other"] as const;
 export type ArtworkView = (typeof ARTWORK_VIEWS)[number];

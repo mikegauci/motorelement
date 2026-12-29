@@ -18,7 +18,7 @@ export function bundleLabel(percent: number) {
   return `Bundle · ${percent}% off`
 }
 
-export function brandTeePrice(offers: CartOfferSettings) {
+function brandTeePrice(offers: CartOfferSettings) {
   return discountedPrice(BRAND_TEE_LIST_PRICE_CENTS, effectivePercent(offers.brandTee))
 }
 

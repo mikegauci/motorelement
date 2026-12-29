@@ -47,14 +47,14 @@ export const slugSchema = z
   .max(100)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 export const studioFile = z.string().regex(/^[a-f0-9-]{36}\.webp$/);
-export const COVER_OPTIONS_MAX = 12;
+const COVER_OPTIONS_MAX = 12;
 export const coverOption = z.object({
   file: studioFile,
   alt: z.string().trim().min(1).max(200),
 });
 export type CoverOption = z.infer<typeof coverOption>;
 export const FIGURES_MAX = 3;
-export const FIGURE_VERSIONS_MAX = 8;
+const FIGURE_VERSIONS_MAX = 8;
 const LONG_ARTICLE_WORDS = 600;
 export const photoCredit = z.object({
   title: z.string().trim().min(1).max(250),

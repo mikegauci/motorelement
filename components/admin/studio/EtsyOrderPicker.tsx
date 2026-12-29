@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import styles from "@/components/shop/customizer/styles";
 import type { EtsyOrder } from "@/lib/etsy/orders";
@@ -25,27 +25,29 @@ function orderLabel(order: EtsyOrder) {
 
 export default function EtsyOrderPicker({ onPick }: { onPick: (order: EtsyOrder) => void }) {
   const [state, setState] = useState<OrdersResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/admin/etsy/orders", { cache: "no-store" });
-      const json = (await res.json().catch(() => null)) as OrdersResponse | null;
-      setState(
-        json ?? { configured: true, connected: true, orders: [], error: `Request failed (${res.status})` }
-      );
-    } catch {
-      setState({ configured: true, connected: true, orders: [], error: "Could not load Etsy orders" });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/etsy/orders", { cache: "no-store", signal: controller.signal });
+        const json = (await res.json().catch(() => null)) as OrdersResponse | null;
+        if (!controller.signal.aborted) setState(
+          json ?? { configured: true, connected: true, orders: [], error: `Request failed (${res.status})` }
+        );
+      } catch {
+        if (!controller.signal.aborted)
+          setState({ configured: true, connected: true, orders: [], error: "Could not load Etsy orders" });
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [revision]);
 
   const selected = state?.orders.find((order) => order.receiptId === selectedId) ?? null;
 
@@ -58,7 +60,7 @@ export default function EtsyOrderPicker({ onPick }: { onPick: (order: EtsyOrder)
         {state?.connected && (
           <button
             type="button"
-            onClick={load}
+            onClick={() => { setLoading(true); setRevision(value => value + 1); }}
             disabled={loading}
             className="flex items-center gap-1.5 font-sub text-[11px] font-bold uppercase tracking-widest text-muted hover:text-white disabled:opacity-40"
           >

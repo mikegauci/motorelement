@@ -1,3 +1,4 @@
+import { renderTime } from "@/lib/renderTime";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -80,7 +81,7 @@ export default async function GiftsPage({
     reminderAccess(),
     promotedCars(),
   ]);
-  const today = utcDay(Date.now());
+  const today = utcDay(renderTime());
   const occasions = giftOccasions(today);
   const occasion = occasions.find(({ slug }) => slug === params.for) ?? occasions[0];
   const budget = GIFT_BUDGETS.find(({ slug }) => slug === params.budget);

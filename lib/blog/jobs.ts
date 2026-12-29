@@ -2,15 +2,16 @@ import { siteUrl } from "@/lib/email/layout";
 import { withBlogCosts } from "@/lib/generation/jobs";
 import { requireServiceClient } from "@/lib/supabase/storage";
 import { createCovers, imageProblem } from "./cover";
+import { DraftSaveError, saveDraft } from "./drafts";
 import { createFigures } from "./figures";
 import { providerProblem, research } from "./generate";
 import {
   addCovers,
   article,
+  chosenVersion,
   figuresWanted,
   showcaseSources,
   slugSchema,
-  type Article,
   type Post,
 } from "./model";
 import {
@@ -22,10 +23,9 @@ import {
 import { drawShowcase, finishShowcase } from "./showcase";
 import { slugFor, WEEKLY_COVERS } from "./weekly";
 
-const SAVE_TRIES = 4;
 const RECENT_JOBS = 6;
 const FIELDS =
-  "id, topic, cost_ref, slug, step, status, problem, updated_at" as const;
+  "id, topic, cost_ref, slug, step, status, problem, updated_at, recovered" as const;
 
 type JobRow = {
   id: string;
@@ -35,6 +35,7 @@ type JobRow = {
   step: BlogStep | "done";
   status: BlogJob["status"];
   problem: string | null;
+  recovered: boolean;
   updated_at: string;
 };
 type Turn = { id: string; version: string };
@@ -94,6 +95,27 @@ export async function resumeJob(id: string, origin: string) {
   if (!next) return false;
   await passOn(next, origin);
   return true;
+}
+
+// A single automatic retry per step bounds paid work even if a provider
+// repeatedly times out. Explicit failures still require an editor's decision.
+export async function recoverStalledJobs(origin: string) {
+  const { data, error } = await table()
+    .select(FIELDS)
+    .eq("status", "running")
+    .eq("recovered", false)
+    .lt("updated_at", new Date(Date.now() - STALLED_MS).toISOString())
+    .order("updated_at")
+    .limit(3)
+    .returns<JobRow[]>();
+  if (error) throw new JobError("Unable to read stalled jobs.");
+  const results = await Promise.all(data.map(async (job) => {
+    const next = await move(turnOf(job), "running", { recovered: true });
+    if (!next) return false;
+    await passOn(next, origin);
+    return true;
+  }));
+  return results.filter(Boolean).length;
 }
 
 export async function dismissJob(id: string) {
@@ -159,35 +181,18 @@ export function claimTurn(turn: Turn) {
   return move(turn, "running", {});
 }
 
-async function readPost(slug: string): Promise<Post> {
+type JobPost = Post & { figures_pending: number };
+
+async function readPost(slug: string): Promise<JobPost> {
   const { data } = await requireServiceClient()
     .from("blog_posts")
-    .select("slug, content, publish_at, updated_at")
+    .select("slug, content, publish_at, updated_at, figures_pending")
     .eq("slug", slug)
     .maybeSingle();
   if (!data) throw new JobError("The draft was deleted.");
   if (data.publish_at)
     throw new JobError("The post was scheduled or published.");
-  return data as unknown as Post;
-}
-
-async function patchPost(slug: string, patch: (content: Article) => Article) {
-  for (let i = 0; i < SAVE_TRIES; i++) {
-    const post = await readPost(slug);
-    const { data } = await requireServiceClient()
-      .from("blog_posts")
-      .update({
-        content: patch(post.content),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("slug", slug)
-      .eq("updated_at", post.updated_at)
-      .is("publish_at", null)
-      .select("slug")
-      .maybeSingle();
-    if (data) return;
-  }
-  throw new JobError("The draft could not be saved.");
+  return data as unknown as JobPost;
 }
 
 async function writeArticle(job: JobRow): Promise<string> {
@@ -222,7 +227,8 @@ async function runStep(job: JobRow, deadline: number): Promise<Partial<JobRow>> 
     return { slug: await writeArticle(job), step: nextStep(step) };
   if (!job.slug) throw new JobError("The draft was deleted.");
   const { slug } = job;
-  const { content } = await readPost(slug);
+  const post = await readPost(slug);
+  const { content } = post;
   if (step === "cover") {
     const missing = WEEKLY_COVERS - (content.options?.length ?? 0);
     if (missing > 0) {
@@ -231,18 +237,32 @@ async function runStep(job: JobRow, deadline: number): Promise<Partial<JobRow>> 
         count: missing,
         deadline,
       });
-      await patchPost(slug, (c) => addCovers(c, covers, !c.image));
+      await saveDraft(post, addCovers(content, covers, !content.image));
+      if (covers.length < missing)
+        throw new JobError(
+          "Some covers were saved. Continue to retry the missing ones.",
+        );
     }
   }
-  if (step === "figures" && !content.figures) {
-    const figures = await createFigures({
+  if (step === "figures" && (!content.figures || post.figures_pending)) {
+    const existing = content.figures ?? [];
+    const selected = existing.map(chosenVersion);
+    const count = post.figures_pending || figuresWanted(content.body);
+    const added = await createFigures({
       story: content,
-      count: figuresWanted(content.body),
+      count,
       mode: "auto",
-      shown: [content.alt],
+      shown: [content.alt, ...selected.map((v) => v.alt)],
+      usedSources: selected.flatMap((v) => v.credit?.sourceUrl ?? []),
       deadline,
     });
-    await patchPost(slug, (c) => ({ ...c, figures }));
+    const figures = [...existing, ...added];
+    const missing = count - added.length;
+    await saveDraft(post, { ...content, figures }, missing);
+    if (missing > 0)
+      throw new JobError(
+        `Saved ${figures.length} of ${figures.length + missing} images. Continue to retry the missing ones.`,
+      );
   }
   if (step === "artwork" && content.showcase === undefined) {
     const showcase = await drawShowcase({
@@ -252,20 +272,20 @@ async function runStep(job: JobRow, deadline: number): Promise<Partial<JobRow>> 
       turn: Math.floor(Math.random() * 30),
       deadline,
     });
-    await patchPost(slug, (c) => ({ ...c, showcase }));
+    await saveDraft(post, { ...content, showcase });
   }
   if (step === "mockup" && content.showcase && !content.showcase.mockup) {
     const showcase = await finishShowcase({
       current: content.showcase,
       deadline,
     });
-    await patchPost(slug, (c) => ({ ...c, showcase }));
+    await saveDraft(post, { ...content, showcase });
   }
   return { step: nextStep(step) };
 }
 
 function jobProblem(e: unknown, step: BlogJob["step"]) {
-  if (e instanceof JobError) return e.message;
+  if (e instanceof JobError || e instanceof DraftSaveError) return e.message;
   if (step === "article")
     return (
       (e instanceof Error && providerProblem(e.message)) ||
@@ -282,6 +302,7 @@ export async function runTurn(job: JobRow, origin: string, deadline: number) {
     );
     next = await move(turnOf(job), "running", {
       ...patch,
+      recovered: false,
       ...(patch.step === "done" ? { status: "done" as const } : {}),
     });
   } catch (e) {

@@ -14,16 +14,24 @@ type GenerationQuota = {
 export function useGenerationQuota(pollMs?: number) {
   const [quota, setQuota] = useState<GenerationQuota | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch('/api/generate/quota', { cache: 'no-store' })
-      if (res.ok) setQuota((await res.json()) as GenerationQuota)
+      const res = await fetch('/api/generate/quota', { cache: 'no-store', signal })
+      if (!res.ok) return
+      const next = await res.json()
+      if (!signal?.aborted) setQuota(next as GenerationQuota)
     } catch {}
   }, [])
 
   useEffect(() => {
-    refresh()
-    return onGenerationUsed(refresh)
+    const controller = new AbortController()
+    const sync = () => refresh(controller.signal)
+    void sync()
+    const unsubscribe = onGenerationUsed(sync)
+    return () => {
+      controller.abort()
+      unsubscribe()
+    }
   }, [refresh])
 
   useEffect(() => {

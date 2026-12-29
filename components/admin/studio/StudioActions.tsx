@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, Plus, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -186,7 +187,11 @@ async function uploadPublicArtwork(
   return target.publicUrl;
 }
 
-export default function StudioActions({
+export default function StudioActions(props: ProductActionContext) {
+  return useHydrated() ? <StudioForm {...props} /> : null;
+}
+
+function StudioForm({
   product,
   variantId,
   colorTitle,
@@ -197,27 +202,28 @@ export default function StudioActions({
   selectOptionsByTitle,
 }: ProductActionContext) {
   const { artworkHasExtras } = useCustomizer();
-  const [etsyOrderNumber, setEtsyOrderNumber] = useState("");
+  const [draft] = useState(() => parseStored<StudioDraft>(readStorage("localStorage", DRAFT_STORAGE_KEY)));
+  const [tab] = useState(() => draft ? parseStored<StudioTabState>(readStorage("sessionStorage", TAB_STORAGE_KEY)) : null);
+  const [etsyOrderNumber, setEtsyOrderNumber] = useState(draft?.etsyOrderNumber ?? "");
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<ExportedFile[]>([]);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const [shipping, setShipping] = useState<ShippingForm>(EMPTY_SHIPPING);
-  const [email, setEmail] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
-  const [draftOnly, setDraftOnly] = useState(true);
+  const [shipping, setShipping] = useState<ShippingForm>({ ...EMPTY_SHIPPING, ...(draft?.shipping ?? {}) });
+  const [email, setEmail] = useState(draft?.email ?? "");
+  const [quantity, setQuantity] = useState(tab?.quantity || 1);
+  const [notes, setNotes] = useState(draft?.notes ?? "");
+  const [draftOnly, setDraftOnly] = useState(draft?.draftOnly ?? true);
   const [submitting, setSubmitting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderResult, setOrderResult] = useState<OrderResult | null>(null);
-  const [importNote, setImportNote] = useState<string | null>(null);
-  const [lines, setLines] = useState<StudioLine[]>([]);
-  const [units, setUnits] = useState<EtsyUnit[]>([]);
-  const [activeUnit, setActiveUnit] = useState<string | null>(null);
-  const [hydrated, setHydrated] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(draft?.importNote ?? null);
+  const [lines, setLines] = useState<StudioLine[]>(draft?.lines ?? []);
+  const [units, setUnits] = useState<EtsyUnit[]>(draft?.units ?? []);
+  const [activeUnit, setActiveUnit] = useState<string | null>(tab?.activeUnit ?? null);
   const selectOptionsRef = useRef(selectOptionsByTitle);
-  selectOptionsRef.current = selectOptionsByTitle;
+  useLayoutEffect(() => { selectOptionsRef.current = selectOptionsByTitle })
 
   const applyDraft = useCallback((draft: StudioDraft | null) => {
     setEtsyOrderNumber(draft?.etsyOrderNumber ?? "");
@@ -231,17 +237,8 @@ export default function StudioActions({
   }, []);
 
   useEffect(() => {
-    const draft = parseStored<StudioDraft>(readStorage("localStorage", DRAFT_STORAGE_KEY));
-    const tab = parseStored<StudioTabState>(readStorage("sessionStorage", TAB_STORAGE_KEY));
-    if (draft) {
-      applyDraft(draft);
-      const unitKey = tab?.activeUnit ?? null;
-      setActiveUnit(unitKey);
-      setQuantity(tab?.quantity || 1);
-      const unit = draft.units?.find((u) => u.key === unitKey);
-      if (unit) selectOptionsRef.current(unit.tokens);
-    }
-    setHydrated(true);
+    const unit = draft?.units?.find((u) => u.key === tab?.activeUnit);
+    if (unit) selectOptionsRef.current(unit.tokens);
 
     function handleStorage(event: StorageEvent) {
       if (event.key !== DRAFT_STORAGE_KEY && event.key !== null) return;
@@ -253,10 +250,9 @@ export default function StudioActions({
     }
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [applyDraft]);
+  }, [applyDraft, draft, tab]);
 
   useEffect(() => {
-    if (!hydrated) return;
     const empty =
       !etsyOrderNumber && lines.length === 0 && units.length === 0 && !shipping.name && !notes;
     writeStorage(
@@ -266,12 +262,11 @@ export default function StudioActions({
         ? null
         : { etsyOrderNumber, shipping, email, notes, draftOnly, lines, units, importNote }
     );
-  }, [hydrated, etsyOrderNumber, shipping, email, notes, draftOnly, lines, units, importNote]);
+  }, [etsyOrderNumber, shipping, email, notes, draftOnly, lines, units, importNote]);
 
   useEffect(() => {
-    if (!hydrated) return;
     writeStorage("sessionStorage", TAB_STORAGE_KEY, { activeUnit, quantity });
-  }, [hydrated, activeUnit, quantity]);
+  }, [activeUnit, quantity]);
 
   const coveredUnits = new Set(lines.flatMap((line) => line.unitKeys));
   const pendingUnits = units.filter((unit) => !coveredUnits.has(unit.key));
