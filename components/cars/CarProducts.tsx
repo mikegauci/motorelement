@@ -71,19 +71,31 @@ export function CarProducts({
 }) {
   const { cutout, after, products: photos } = car.images;
   const { ordered, hasLead } = orderCarProducts(products, photos);
+  const gallery = car.slug === "ford-mustang";
   const pair = !hasLead && ordered.length % 3 === 2;
 
   return (
-    <div className="mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 md:mt-9 md:grid-cols-6 md:gap-x-6 md:gap-y-9">
+    <div
+      className={
+        gallery
+          ? "mt-6 grid gap-7 md:mt-9 md:grid-cols-6 md:gap-6"
+          : "mt-6 grid grid-cols-2 gap-x-3.5 gap-y-6 md:mt-9 md:grid-cols-6 md:gap-x-6 md:gap-y-9"
+      }
+    >
       {ordered.map((product, index) => {
         const { label } = BLANKS[product.type];
         const photo = photos[product.type];
+        const apparel = product.type === "t-shirt" || product.type === "hoodie";
         const wide = hasLead && index === 0;
         const span = wide ? "md:col-span-4" : pair && index < 2 ? "md:col-span-3" : "md:col-span-2";
         const fullOnPhone = index === 0 && ordered.length % 2 === 1;
-        const sizes = wide
-          ? "(min-width: 1280px) 812px, (min-width: 768px) 66vw, 100vw"
-          : `(min-width: 1280px) 604px, (min-width: 768px) 50vw, ${fullOnPhone ? "100vw" : "50vw"}`;
+        const sizes = gallery
+          ? apparel
+            ? "(min-width: 768px) 50vw, 100vw"
+            : "(min-width: 768px) 33vw, 100vw"
+          : wide
+            ? "(min-width: 1280px) 812px, (min-width: 768px) 66vw, 100vw"
+            : `(min-width: 1280px) 604px, (min-width: 768px) 50vw, ${fullOnPhone ? "100vw" : "50vw"}`;
         const example = photo ?? (cutout ? undefined : after);
         return (
           <CarProductLink
@@ -91,10 +103,14 @@ export function CarProducts({
             car={preview ? null : car.slug}
             product={product.slug}
             href={`/product/${product.slug}`}
-            className={`group block min-w-0 focus-visible:outline-offset-4 ${span} ${fullOnPhone ? "col-span-2" : ""}`}
+            className={`group block min-w-0 focus-visible:outline-offset-4 ${gallery ? (apparel ? "md:col-span-3" : "md:col-span-2") : span} ${!gallery && fullOnPhone ? "col-span-2" : ""}`}
           >
             <div
-              className={`relative overflow-hidden bg-carbon md:aspect-auto md:h-[clamp(240px,31vw,392px)] ${fullOnPhone ? "aspect-[3/2]" : "aspect-[10/11]"}`}
+              className={
+                gallery
+                  ? `relative overflow-hidden bg-carbon ${apparel ? "aspect-[3/2]" : "aspect-square"}`
+                  : `relative overflow-hidden bg-carbon md:aspect-auto md:h-[clamp(240px,31vw,392px)] ${fullOnPhone ? "aspect-[3/2]" : "aspect-[10/11]"}`
+              }
             >
               {example && (
                 <Image

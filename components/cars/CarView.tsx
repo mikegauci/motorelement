@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/cars/page";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import type { Product } from "@/types/product";
 import { CarProductLink, CarPageVisit } from "./CarTracking";
+import { MustangGuide } from "./MustangGuide";
 import { CarProducts } from "./CarProducts";
 import { CarDisclaimer, CarTile } from "./CarTiles";
 
@@ -57,9 +58,11 @@ export function CarView({
   preview?: boolean;
 }) {
   const { before, after, gift } = car.images;
+  const mustang = car.slug === "ford-mustang";
   const tee = products.find(({ type }) => type === "t-shirt");
   const giftImage = gift ?? after;
-  const giftShape = giftImage && giftImage.width / giftImage.height < SQUARE_PHOTO_RATIO ? "aspect-square" : "aspect-[3/2]";
+  const giftShape =
+    giftImage && giftImage.width / giftImage.height < SQUARE_PHOTO_RATIO ? "aspect-square" : "aspect-[3/2]";
 
   return (
     <Container className="pb-12 pt-7">
@@ -78,25 +81,36 @@ export function CarView({
 
       <div className="mt-5 grid gap-5 md:grid-cols-[1.15fr_1fr] md:items-end md:gap-14">
         <h1 className="text-balance break-words font-heading text-[46px] uppercase leading-none text-white lg:text-7xl">
+          {mustang && "Custom "}
           {car.name} shirts and gifts
         </h1>
         <div>
           <p className="max-w-[540px] leading-relaxed text-neutral-300">{car.intro}</p>
-          <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
             <CarProductLink
               car={preview ? null : car.slug}
               product={PRIMARY_BUILD_SLUG}
               href={PRIMARY_BUILD_HREF}
               className={primaryCtaClass}
             >
-              Create yours
+              {mustang ? "Design a T-shirt" : "Create yours"}
             </CarProductLink>
             {tee && <span className="text-sm text-neutral-400">T-shirts from {formatPrice(tee.basePrice)}</span>}
           </div>
         </div>
       </div>
 
-      <div className="mt-6 grid gap-5 md:mt-9 md:grid-cols-2 md:gap-2">
+      {mustang && (
+        <nav aria-label="Mustang page" className="mt-4 flex flex-wrap gap-x-6 text-sm font-semibold text-white">
+          <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="#car-products">
+            Shop all products
+          </a>
+          <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="#car-generations">
+            Photo tips by year
+          </a>
+        </nav>
+      )}
+      <div className={mustang ? "mt-3 grid grid-cols-2 gap-2" : "mt-6 grid gap-5 md:mt-9 md:grid-cols-2 md:gap-2"}>
         {before && (
           <PairImage src={imageUrl(car, before.src)} image={before} caption="The photo" unoptimized={preview} />
         )}
@@ -112,42 +126,49 @@ export function CarView({
 
       {products.length > 0 && (
         <section aria-labelledby="car-products" className="mt-14 md:mt-[88px]">
-          <h2 id="car-products" className={sectionTitle}>
-            Put your {car.short_name} on it
+          <h2 id="car-products" className={`${sectionTitle} scroll-mt-24`}>
+            {mustang ? "Choose your Mustang gift" : `Put your ${car.short_name} on it`}
           </h2>
           <CarProducts car={car} products={products} imageUrl={imageUrl} preview={preview} />
           <p className="mt-6 text-sm text-white/60">Prices are in US dollars, before shipping.</p>
         </section>
       )}
 
-      {car.generations.length > 0 && (
-        <section
-          aria-labelledby="car-generations"
-          className="mt-14 grid gap-5 border-t border-border pt-12 md:mt-[88px] md:grid-cols-[1fr_2fr] md:gap-14"
-        >
-          <div>
-            <h2 id="car-generations" className={sectionTitle}>
-              Which {car.short_name} is yours?
-            </h2>
-            <p className="mt-4 leading-relaxed text-neutral-300">
-              We draw the car in your photo, so any generation works, stock or modified.
-            </p>
-          </div>
-          <dl className="min-w-0">
-            {car.generations.map(({ name, tip }, index) => (
-              <div
-                key={`${name}-${index}`}
-                className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-4 border-b border-border py-[18px] md:grid-cols-[180px_minmax(0,1fr)] md:gap-x-5"
-              >
-                <dt className="break-words font-heading text-xl leading-tight text-white md:text-2xl">{name}</dt>
-                <dd className="leading-relaxed text-neutral-300">{tip}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+      {mustang ? (
+        <MustangGuide generations={car.generations} />
+      ) : (
+        car.generations.length > 0 && (
+          <section
+            aria-labelledby="car-generations"
+            className="mt-14 grid gap-5 border-t border-border pt-12 md:mt-[88px] md:grid-cols-[1fr_2fr] md:gap-14"
+          >
+            <div>
+              <h2 id="car-generations" className={sectionTitle}>
+                Which {car.short_name} is yours?
+              </h2>
+              <p className="mt-4 leading-relaxed text-neutral-300">
+                We draw the car in your photo, so any generation works, stock or modified.
+              </p>
+            </div>
+            <dl className="min-w-0">
+              {car.generations.map(({ name, tip }, index) => (
+                <div
+                  key={`${name}-${index}`}
+                  className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-4 border-b border-border py-[18px] md:grid-cols-[180px_minmax(0,1fr)] md:gap-x-5"
+                >
+                  <dt className="break-words font-heading text-xl leading-tight text-white md:text-2xl">{name}</dt>
+                  <dd className="leading-relaxed text-neutral-300">{tip}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )
       )}
 
-      <section aria-labelledby="car-gifts" className="mt-14 grid gap-6 md:mt-[88px] md:grid-cols-2 md:items-center md:gap-14">
+      <section
+        aria-labelledby="car-gifts"
+        className="mt-14 grid gap-6 md:mt-[88px] md:grid-cols-2 md:items-center md:gap-14"
+      >
         {giftImage && (
           <div className={`relative overflow-hidden bg-carbon ${giftShape}`}>
             <Image
@@ -162,7 +183,7 @@ export function CarView({
         )}
         <div>
           <h2 id="car-gifts" className={sectionTitle}>
-            Buying for {withArticle(car.short_name)} owner?
+            {mustang ? "Ford Mustang gift ideas" : `Buying for ${withArticle(car.short_name)} owner?`}
           </h2>
           <p className="mt-4 max-w-[500px] leading-relaxed text-neutral-300">{car.gift_copy}</p>
           <Link href={GIFTS_PATH} className={`${secondaryCtaClass} mt-5 w-full sm:w-auto`}>
@@ -189,7 +210,10 @@ export function CarView({
             ))}
           </div>
           {others.length > MORE_CARS && (
-            <Link href={CARS_PATH} className="mt-8 inline-flex min-h-11 items-center text-white underline underline-offset-4">
+            <Link
+              href={CARS_PATH}
+              className="mt-8 inline-flex min-h-11 items-center text-white underline underline-offset-4"
+            >
               See all cars
             </Link>
           )}
