@@ -3,7 +3,7 @@ import { Camera } from "lucide-react";
 import type { CarPage } from "@/lib/cars/model";
 
 // Match by model, so reordering or adding a row in the editor cannot swap cars.
-const examples = new Map([
+const mustangExamples = new Map([
   ["Classic", ["classic", "Light blue Mustang California Special at sunset"]],
   ["Fox Body", ["fox", "Red Fox Body drawn from the rear corner under palm trees"]],
   ["SN95", ["sn95", "Maroon SN95 Mustang on Ocean Drive"]],
@@ -12,7 +12,19 @@ const examples = new Map([
   ["S650", ["s650", "Blue S650 Mustang with a mountain backdrop"]],
 ]);
 
-export function MustangGuide({ generations }: Pick<CarPage, "generations">) {
+const bmwExamples = new Map([
+  ["E30", ["e30", "Silver BMW E30 below alpine peaks"]],
+  ["E36", ["e36", "White BMW E36 sedan under sunset palms"]],
+  ["E46", ["e46", "Silver BMW E46 M3 at a racetrack"]],
+  ["E90–E93", ["e92", "Blue BMW E92 coupe at a tunnel entrance"]],
+  ["F30–F31", ["f30", "White BMW F30 sedan by the beach"]],
+  ["G20–G21 & G80", ["g80", "Green BMW G80 M3 on a forest road"]],
+]);
+
+export function GenerationGuide({ car }: { car: CarPage }) {
+  const bmw = car.slug === "bmw-3-series";
+  const examples = bmw ? bmwExamples : mustangExamples;
+  const prefix = bmw ? "bmw" : "mustang";
   return (
     <section
       aria-labelledby="car-generations"
@@ -20,7 +32,7 @@ export function MustangGuide({ generations }: Pick<CarPage, "generations">) {
     >
       <div className="self-start lg:sticky lg:top-28">
         <h2 id="car-generations" className="font-heading text-[38px] uppercase leading-none text-white md:text-5xl">
-          Mustang photo tips by generation
+          {car.short_name} photo tips by generation
         </h2>
         <p className="mt-4 leading-relaxed text-neutral-300">
           Find your model year for a suggested angle. Any generation works, even if you’ve changed the wheels, paint or
@@ -34,7 +46,7 @@ export function MustangGuide({ generations }: Pick<CarPage, "generations">) {
         </a>
       </div>
       <dl>
-        {generations.map(({ name, tip }, index) => {
+        {car.generations.map(({ name, tip }, index) => {
           const [model, years] = name.split(" · ");
           const example = examples.get(model);
           return (
@@ -54,7 +66,7 @@ export function MustangGuide({ generations }: Pick<CarPage, "generations">) {
               <dd className="col-start-1 row-start-1 row-span-2 grid aspect-square place-items-center overflow-hidden bg-carbon">
                 {example ? (
                   <Image
-                    src={`/images/cars/mustang-${example[0]}.webp`}
+                    src={`/images/cars/${prefix}-${example[0]}.webp`}
                     width={144}
                     height={144}
                     alt={example[1]}

@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/cars/page";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import type { Product } from "@/types/product";
 import { CarProductLink, CarPageVisit } from "./CarTracking";
-import { MustangGuide } from "./MustangGuide";
+import { GenerationGuide } from "./GenerationGuide";
 import { CarProducts } from "./CarProducts";
 import { CarDisclaimer, CarTile } from "./CarTiles";
 
@@ -58,7 +58,8 @@ export function CarView({
   preview?: boolean;
 }) {
   const { before, after, gift } = car.images;
-  const mustang = car.slug === "ford-mustang";
+  const gallery = car.slug === "ford-mustang" || car.slug === "bmw-3-series";
+  const studioPair = before?.src === "/images/cars/bmw-studio.webp";
   const tee = products.find(({ type }) => type === "t-shirt");
   const giftImage = gift ?? after;
   const giftShape =
@@ -81,7 +82,7 @@ export function CarView({
 
       <div className="mt-5 grid gap-5 md:grid-cols-[1.15fr_1fr] md:items-end md:gap-14">
         <h1 className="text-balance break-words font-heading text-[46px] uppercase leading-none text-white lg:text-7xl">
-          {mustang && "Custom "}
+          {gallery && "Custom "}
           {car.name} shirts and gifts
         </h1>
         <div>
@@ -93,15 +94,15 @@ export function CarView({
               href={PRIMARY_BUILD_HREF}
               className={primaryCtaClass}
             >
-              {mustang ? "Design a T-shirt" : "Create yours"}
+              {gallery ? "Design a T-shirt" : "Create yours"}
             </CarProductLink>
             {tee && <span className="text-sm text-neutral-400">T-shirts from {formatPrice(tee.basePrice)}</span>}
           </div>
         </div>
       </div>
 
-      {mustang && (
-        <nav aria-label="Mustang page" className="mt-4 flex flex-wrap gap-x-6 text-sm font-semibold text-white">
+      {gallery && (
+        <nav aria-label={`${car.short_name} page`} className="mt-4 flex flex-wrap gap-x-6 text-sm font-semibold text-white">
           <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="#car-products">
             Shop all products
           </a>
@@ -110,15 +111,15 @@ export function CarView({
           </a>
         </nav>
       )}
-      <div className={mustang ? "mt-3 grid grid-cols-2 gap-2" : "mt-6 grid gap-5 md:mt-9 md:grid-cols-2 md:gap-2"}>
+      <div className={gallery ? "mt-3 grid grid-cols-2 gap-2" : "mt-6 grid gap-5 md:mt-9 md:grid-cols-2 md:gap-2"}>
         {before && (
-          <PairImage src={imageUrl(car, before.src)} image={before} caption="The photo" unoptimized={preview} />
+          <PairImage src={imageUrl(car, before.src)} image={before} caption={studioPair ? "The Studio cutout" : "The photo"} unoptimized={preview} />
         )}
         {after && (
           <PairImage
             src={imageUrl(car, after.src)}
             image={after}
-            caption="The artwork made from it"
+            caption={studioPair ? "The finished design" : "The artwork made from it"}
             unoptimized={preview}
           />
         )}
@@ -127,15 +128,15 @@ export function CarView({
       {products.length > 0 && (
         <section aria-labelledby="car-products" className="mt-14 md:mt-[88px]">
           <h2 id="car-products" className={`${sectionTitle} scroll-mt-24`}>
-            {mustang ? "Choose your Mustang gift" : `Put your ${car.short_name} on it`}
+            {gallery ? `Choose your ${car.short_name} gift` : `Put your ${car.short_name} on it`}
           </h2>
           <CarProducts car={car} products={products} imageUrl={imageUrl} preview={preview} />
           <p className="mt-6 text-sm text-white/60">Prices are in US dollars, before shipping.</p>
         </section>
       )}
 
-      {mustang ? (
-        <MustangGuide generations={car.generations} />
+      {gallery ? (
+        <GenerationGuide car={car} />
       ) : (
         car.generations.length > 0 && (
           <section
@@ -183,7 +184,7 @@ export function CarView({
         )}
         <div>
           <h2 id="car-gifts" className={sectionTitle}>
-            {mustang ? "Ford Mustang gift ideas" : `Buying for ${withArticle(car.short_name)} owner?`}
+            {gallery ? `${car.name} gift ideas` : `Buying for ${withArticle(car.short_name)} owner?`}
           </h2>
           <p className="mt-4 max-w-[500px] leading-relaxed text-neutral-300">{car.gift_copy}</p>
           <Link href={GIFTS_PATH} className={`${secondaryCtaClass} mt-5 w-full sm:w-auto`}>
