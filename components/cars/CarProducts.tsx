@@ -59,11 +59,13 @@ function BlankWithArtwork({
 }
 
 export function CarProducts({
+  gallery,
   car,
   products,
   imageUrl,
   preview,
 }: {
+  gallery: boolean;
   car: CarPage;
   products: Product[];
   imageUrl: CarImageUrl;
@@ -71,7 +73,6 @@ export function CarProducts({
 }) {
   const { cutout, after, products: photos } = car.images;
   const { ordered, hasLead } = orderCarProducts(products, photos);
-  const gallery = car.slug === "ford-mustang" || car.slug === "bmw-3-series";
   const pair = !hasLead && ordered.length % 3 === 2;
 
   return (

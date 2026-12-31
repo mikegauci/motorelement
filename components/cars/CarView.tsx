@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/cars/page";
 import { GIFTS_PATH } from "@/lib/shop/giftIdeas";
 import type { Product } from "@/types/product";
 import { CarProductLink, CarPageVisit } from "./CarTracking";
-import { GenerationGuide } from "./GenerationGuide";
+import { GenerationGuide, hasGenerationGuide } from "./GenerationGuide";
 import { CarProducts } from "./CarProducts";
 import { CarDisclaimer, CarTile } from "./CarTiles";
 
@@ -58,7 +58,7 @@ export function CarView({
   preview?: boolean;
 }) {
   const { before, after, gift } = car.images;
-  const gallery = car.slug === "ford-mustang" || car.slug === "bmw-3-series";
+  const gallery = hasGenerationGuide(car.slug);
   const studioPair = before?.src === "/images/cars/bmw-studio.webp";
   const tee = products.find(({ type }) => type === "t-shirt");
   const giftImage = gift ?? after;
@@ -130,7 +130,7 @@ export function CarView({
           <h2 id="car-products" className={`${sectionTitle} scroll-mt-24`}>
             {gallery ? `Choose your ${car.short_name} gift` : `Put your ${car.short_name} on it`}
           </h2>
-          <CarProducts car={car} products={products} imageUrl={imageUrl} preview={preview} />
+          <CarProducts gallery={gallery} car={car} products={products} imageUrl={imageUrl} preview={preview} />
           <p className="mt-6 text-sm text-white/60">Prices are in US dollars, before shipping.</p>
         </section>
       )}

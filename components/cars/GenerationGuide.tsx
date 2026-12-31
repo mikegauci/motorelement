@@ -21,10 +21,28 @@ const bmwExamples = new Map([
   ["G20–G21 & G80", ["g80", "Green BMW G80 M3 on a forest road"]],
 ]);
 
+const corvetteExamples = new Map([
+  ["C2", ["c2", "Blue Corvette Sting Ray in front of the US flag"]],
+  ["C5", ["c5", "Dark green C5 Corvette against a striped sunset and palm trees"]],
+  ["C6", ["c6", "Silver C6 Corvette below the New York skyline"]],
+  ["C7", ["c7", "Purple C7 Corvette on the Las Vegas Strip"]],
+  ["C8", ["c8", "Red C8 Corvette beside a Miami lifeguard tower"]],
+]);
+
+const guides = new Map([
+  ["ford-mustang", { prefix: "mustang", examples: mustangExamples }],
+  ["bmw-3-series", { prefix: "bmw", examples: bmwExamples }],
+  ["chevrolet-corvette", { prefix: "corvette", examples: corvetteExamples }],
+]);
+
+export function hasGenerationGuide(slug: string) {
+  return guides.has(slug);
+}
+
 export function GenerationGuide({ car }: { car: CarPage }) {
-  const bmw = car.slug === "bmw-3-series";
-  const examples = bmw ? bmwExamples : mustangExamples;
-  const prefix = bmw ? "bmw" : "mustang";
+  const guide = guides.get(car.slug);
+  if (!guide) return null;
+  const { examples, prefix } = guide;
   return (
     <section
       aria-labelledby="car-generations"
