@@ -14,9 +14,9 @@ const mustangExamples = new Map([
 
 const bmwExamples = new Map([
   ["E30", ["e30", "Silver BMW E30 below alpine peaks"]],
-  ["E36", ["e36", "White BMW E36 sedan under sunset palms"]],
+  ["E36", ["e36", "White BMW E36 sedan under purple and pink sunset palms"]],
   ["E46", ["e46", "Silver BMW E46 M3 at a racetrack"]],
-  ["E90–E93", ["e92", "Blue BMW E92 coupe at a tunnel entrance"]],
+  ["E90–E93", ["e92", "Blue BMW E92 coupe on a neon grid beneath a pink sun"]],
   ["F30–F31", ["f30", "White BMW F30 sedan by the beach"]],
   ["G20–G21 & G80", ["g80", "Green BMW G80 M3 on a forest road"]],
 ]);
