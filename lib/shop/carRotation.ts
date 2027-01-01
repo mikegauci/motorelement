@@ -8,6 +8,12 @@ export function clampCarRotation(degrees: number) {
   return Math.min(MAX_CAR_ROTATION, Math.max(-MAX_CAR_ROTATION, Math.round(degrees))) || 0
 }
 
+export function turnBetween(from: { x: number; y: number }, to: { x: number; y: number }) {
+  const turn = ((Math.atan2(to.y, to.x) - Math.atan2(from.y, from.x)) * 180) / Math.PI
+  if (turn > 180) return turn - 360
+  return turn < -180 ? turn + 360 : turn
+}
+
 export function parseLevelRotation(tags: Record<string, unknown>): number | null {
   if (typeof tags.levelRotation === 'number') return clampCarRotation(tags.levelRotation)
   const direction = String(tags.level_direction ?? '').toLowerCase()

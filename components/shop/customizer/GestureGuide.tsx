@@ -12,6 +12,8 @@ const KEYFRAMES = `
 @keyframes me-guide-pinch-box { 0%, 10% { transform: scale(0.75) } 50%, 60% { transform: scale(1.1) } 100% { transform: scale(0.75) } }
 @keyframes me-guide-pinch-a { 0%, 10% { transform: translate(6px, 6px) } 50%, 60% { transform: translate(-6px, -6px) } 100% { transform: translate(6px, 6px) } }
 @keyframes me-guide-pinch-b { 0%, 10% { transform: translate(-6px, -6px) } 50%, 60% { transform: translate(6px, 6px) } 100% { transform: translate(-6px, -6px) } }
+@keyframes me-guide-tilt { 0%, 10% { transform: rotate(-22deg) } 50%, 60% { transform: rotate(0deg) } 100% { transform: rotate(-22deg) } }
+.me-guide-tilt { animation: me-guide-tilt 2.4s ease-in-out infinite }
 .me-guide-tap { animation: me-guide-tap 2.4s ease-in-out infinite }
 .me-guide-select { animation: me-guide-select 2.4s ease-in-out infinite }
 .me-guide-drag { animation: me-guide-drag 2.4s ease-in-out infinite }
@@ -19,7 +21,7 @@ const KEYFRAMES = `
 .me-guide-pinch-a { animation: me-guide-pinch-a 2.4s ease-in-out infinite }
 .me-guide-pinch-b { animation: me-guide-pinch-b 2.4s ease-in-out infinite }
 @media (prefers-reduced-motion: reduce) {
-  .me-guide-tap, .me-guide-select, .me-guide-drag, .me-guide-pinch-box, .me-guide-pinch-a, .me-guide-pinch-b { animation: none }
+  .me-guide-tap, .me-guide-select, .me-guide-drag, .me-guide-pinch-box, .me-guide-pinch-a, .me-guide-pinch-b, .me-guide-tilt { animation: none }
   .me-guide-select { opacity: 1 }
 }
 `
@@ -81,6 +83,19 @@ const STEPS = [
       </DemoTile>
     ),
   },
+  {
+    title: 'Drag the red dot to tilt',
+    body: 'With the car selected, drag the red dot on its corner to turn the car until it sits level. Reset undoes your changes.',
+    demo: (
+      <DemoTile>
+        <span className="me-guide-tilt absolute inset-0 flex items-center justify-center">
+          <span className="relative h-6 w-10 border-2 border-ignition bg-white/15">
+            <span className="absolute -right-[7px] -top-[7px] h-3 w-3 rounded-full border-2 border-white bg-ignition" />
+          </span>
+        </span>
+      </DemoTile>
+    ),
+  },
 ]
 
 export default function GestureGuide() {
@@ -139,7 +154,7 @@ export default function GestureGuide() {
         aria-modal="true"
         aria-labelledby="gesture-guide-title"
         aria-describedby="gesture-guide-intro"
-        className="relative w-full max-w-md border border-border bg-obsidian p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+        className="relative max-h-[100dvh] w-full max-w-md overflow-y-auto border border-border bg-obsidian p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
       >
         <button
           type="button"

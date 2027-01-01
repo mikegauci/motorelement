@@ -371,6 +371,7 @@ export default function MockupPreview() {
     }
   }, [])
 
+  const tiltControls = gestures.selectedTarget && mockupGestures ? mockupGestures.tiltControls(gestures.selectedTarget.id) : null
   const sides: Array<'front' | 'back'> = ['front', 'back']
 
   return (
@@ -383,7 +384,7 @@ export default function MockupPreview() {
           onReset={mockupGestures.reset}
           onHelp={() => setGestureGuideOpen(true)}
           cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
-          tiltControls={gestures.selectedTarget && mockupGestures.tiltControls(gestures.selectedTarget.id)}
+          canTilt={!!tiltControls}
         />
       )}
       <div
@@ -402,7 +403,7 @@ export default function MockupPreview() {
           className={`absolute inset-0 w-full h-full ${textDragAvailable ? (textDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
           aria-label={productType === 'mug' ? 'Mug mockup preview' : 'Product mockup preview'}
         />
-        <GestureOutlineBox outline={gestures.outline} />
+        <GestureOutlineBox outline={gestures.outline} target={gestures.selectedTarget} tilt={tiltControls} />
         {hasBothSides && (
           <div className="absolute top-3 left-3 flex gap-1 bg-black/60 backdrop-blur-sm border border-border p-1 rounded">
             {sides.map((side) => {
