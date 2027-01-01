@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { reserve } from '@/lib/api/budget'
 import { uploadImageBuffer } from '@/lib/api/fal'
-import { makeCutout, requestForegroundMask } from '@/lib/image/cutout'
+import { makeCutout, requestForegroundMasks } from '@/lib/image/cutout'
 import { recordGenerationJob } from '@/lib/generation/jobs'
 
 export const CAR_MODEL = 'openai/gpt-image-2/edit'
@@ -101,6 +101,6 @@ export async function drawCarCutout(photo: Buffer, mime: string, timeoutMs: numb
   const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
   if (!response.ok) throw new Error('Car illustration download returned ' + response.status)
   return makeCutout(Buffer.from(await response.arrayBuffer()), {
-    maskPromise: requestForegroundMask({ imageUrl: url }),
+    masksPromise: requestForegroundMasks({ imageUrl: url }),
   })
 }

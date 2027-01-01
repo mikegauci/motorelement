@@ -21,6 +21,7 @@
     "test:gift-reminders": "node --test tests/gift-reminders.cjs",
     "test:analytics": "node --test tests/analytics-consent.cjs",
     "test:popup": "node --test tests/first-order-popup.cjs",
+    "test:cutout": "node --test tests/cutout.cjs",
     "test:cars": "node --test --test-concurrency=1 tests/cars.cjs tests/car-tracking.cjs",
     "test:corner": "node --test --test-concurrency=1 tests/customers-corner.cjs tests/corner-fees.cjs tests/corner-commission-db.cjs tests/corner-owners.cjs",
     "test:shared-designs": "node --test --test-concurrency=1 tests/shared-designs.cjs tests/share-after-order.cjs"
