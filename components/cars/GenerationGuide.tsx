@@ -30,13 +30,13 @@ const corvetteExamples = new Map([
 ]);
 
 const civicExamples = new Map([
-  ["EF", ["ef", "Red Civic below Mount Fuji"]],
-  ["EG", ["eg", "Teal Civic by the red bridge in Eternal Path"]],
-  ["EK", ["ek", "Red Civic under cherry blossoms"]],
-  ["EP3", ["ep3", "Black Civic with a Honda badge in the upper left corner"]],
-  ["Eighth and ninth", ["si", "Red Civic beneath the Daikouku interchange"]],
-  ["Tenth", ["fk8", "Grey Civic on a winding mountain road"]],
-  ["Eleventh", ["fl5", "White Civic against a Retrowave sunset"]],
+  ["EF", ["ef", "Red EF Civic in profile below Mount Fuji"]],
+  ["EG", ["eg", "Teal EG Civic by the red bridge in Eternal Path"]],
+  ["EK", ["ek", "Red and black EK track Civic under cherry blossoms"]],
+  ["EP3", ["ep3", "White EP3 Civic facing forward with a Honda badge in the upper left corner"]],
+  ["Eighth and ninth", ["fn2", "Red FN2 Civic beneath the Daikouku interchange"]],
+  ["Tenth", ["fk8", "Black FK8 Civic Type R on a winding mountain road"]],
+  ["Eleventh", ["sedan", "Light blue Civic sedan against a Retrowave sunset"]],
 ]);
 
 const guides = new Map([
