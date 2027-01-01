@@ -7,7 +7,7 @@ import {
   readBodyWithLimit,
   readJsonBody,
 } from '@/lib/api/imageInput'
-import { makeCutout, requestForegroundMask } from '@/lib/image/cutout'
+import { makeCutout, requestForegroundMasks } from '@/lib/image/cutout'
 import { findGenerationSource, saveGenerationCutout } from '@/lib/customizer/generationCutout'
 import { captureServerError } from '@/lib/observability/server'
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   if (limited) return limited
 
   let buffer: Buffer
-  let maskPromise: Promise<Buffer | null> | null = null
+  let masksPromise: ReturnType<typeof requestForegroundMasks> | null = null
   let mode = 'default'
   let circleInsetPx = 0
   try {
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       const check = checkImageDataUrl(imageBase64, MAX_IMAGE_BYTES, PROCESSABLE_MIME_TYPES)
       if (!check.ok) return imageError(check, 'imageBase64')
       buffer = check.buffer
-      if (mode === 'default') maskPromise = requestForegroundMask({ buffer: check.buffer, mime: check.mime })
+      if (mode === 'default') masksPromise = requestForegroundMasks({ buffer: check.buffer, mime: check.mime })
     } else if (imageUrl && typeof imageUrl === 'string') {
       if (!isTrustedImageUrl(imageUrl)) {
         return Response.json(
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
           { status: 400 }
         )
       }
-      if (mode === 'default') maskPromise = requestForegroundMask({ imageUrl })
+      if (mode === 'default') masksPromise = requestForegroundMasks({ imageUrl })
       const res = await fetch(imageUrl, { redirect: 'error', signal: AbortSignal.timeout(20000) })
       if (!res.ok) {
         return Response.json(
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const png = await makeCutout(buffer, { mode, circleInsetPx, maskPromise })
+    const png = await makeCutout(buffer, { mode, circleInsetPx, masksPromise })
     if (generation && mode === 'default') {
       try {
         await saveGenerationCutout(generation, png)
