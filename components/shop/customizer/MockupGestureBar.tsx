@@ -3,7 +3,7 @@
 import { HelpCircle, Minus, Plus, RotateCcw } from 'lucide-react'
 import type { CornerControls, GestureTarget, TiltControls } from './gestures'
 import CornerIcon from './parts/CornerIcon'
-import TiltRow from './parts/TiltRow'
+import TiltHandle from './parts/TiltHandle'
 import type { GestureOutline } from '@/hooks/useMockupGestures'
 
 interface MockupGestureBarProps {
@@ -13,7 +13,7 @@ interface MockupGestureBarProps {
   onReset: (id: string) => void
   onHelp: () => void
   cornerControls: CornerControls | null
-  tiltControls: TiltControls | null
+  canTilt: boolean
   tone?: 'page' | 'overlay'
 }
 
@@ -32,7 +32,7 @@ export default function MockupGestureBar({
   onReset,
   onHelp,
   cornerControls,
-  tiltControls,
+  canTilt,
   tone = 'page',
 }: MockupGestureBarProps) {
   if (targets.length === 0) return null
@@ -105,13 +105,10 @@ export default function MockupGestureBar({
           </div>
         </div>
       )}
-      {selectedTarget && tiltControls && (
-        <TiltRow key={selectedTarget.id} label={selectedTarget.ariaLabel} tilt={tiltControls} idleClass={chipIdle} />
-      )}
       <div className="flex items-center gap-1.5">
         <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted" role="status" aria-live="polite">
           {selectedTarget
-            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)}${tiltControls ? ' Use the slider to tilt.' : ''} Tap outside it to finish.`
+            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)}${canTilt ? ' Drag the red dot to tilt.' : ''} Tap outside it to finish.`
             : 'Tap the design or a chip to choose what to edit.'}
         </p>
         {selectedTarget && (
@@ -138,11 +135,18 @@ export default function MockupGestureBar({
   )
 }
 
-export function GestureOutlineBox({ outline }: { outline: GestureOutline | null }) {
+export function GestureOutlineBox({
+  outline,
+  target,
+  tilt,
+}: {
+  outline: GestureOutline | null
+  target: GestureTarget | null
+  tilt: TiltControls | null
+}) {
   if (!outline) return null
   return (
     <div
-      aria-hidden
       className="pointer-events-none absolute outline outline-2 outline-offset-[3px] outline-ignition"
       style={{
         left: `${outline.left}%`,
@@ -150,6 +154,8 @@ export function GestureOutlineBox({ outline }: { outline: GestureOutline | null 
         width: `${outline.width}%`,
         height: `${outline.height}%`,
       }}
-    />
+    >
+      {target && tilt && <TiltHandle key={target.id} label={target.ariaLabel} tilt={tilt} />}
+    </div>
   )
 }

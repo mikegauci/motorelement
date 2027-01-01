@@ -275,6 +275,8 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
 
   if (!open) return null
 
+  const tiltControls = gestures.selectedTarget && mockupGestures ? mockupGestures.tiltControls(gestures.selectedTarget.id) : null
+
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center overflow-hidden overscroll-contain bg-black/85 backdrop-blur-sm"
@@ -329,7 +331,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
             className="block rounded border border-border/50"
             aria-label="Mockup preview"
           />
-          <GestureOutlineBox outline={gestures.outline} />
+          <GestureOutlineBox outline={gestures.outline} target={gestures.selectedTarget} tilt={tiltControls} />
         </div>
         {gestures.enabled && mockupGestures && (
           <div className="mt-3 w-0 min-w-full">
@@ -340,7 +342,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
               onReset={mockupGestures.reset}
               onHelp={() => setGestureGuideOpen(true)}
               cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
-              tiltControls={gestures.selectedTarget && mockupGestures.tiltControls(gestures.selectedTarget.id)}
+              canTilt={!!tiltControls}
               tone="overlay"
             />
           </div>

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 const load = require("jiti")(__filename, { alias: { "@": path.resolve(__dirname, "..") } });
-const { clampCarRotation, parseLevelRotation, rotatedBounds } = load("../lib/shop/carRotation");
+const { clampCarRotation, parseLevelRotation, rotatedBounds, turnBetween } = load("../lib/shop/carRotation");
 const { parseCarTags } = load("../lib/shop/recommendations");
 
 const answer = (level_direction, level_degrees, level_confidence = "high") => ({ level_direction, level_degrees, level_confidence });
@@ -51,4 +51,12 @@ test("a turned car is measured by its outline", () => {
   assert.ok(Math.abs(turned.h - side) < 1e-9);
   const same = rotatedBounds(diamond, 0);
   assert.deepEqual([same.minX, same.minY, same.w, same.h], [0, 0, 100, 100]);
+});
+
+test("dragging the dot measures the turn around the car, also past the left side", () => {
+  const near = (value, expected) => assert.ok(Math.abs(value - expected) < 1e-9);
+  near(turnBetween({ x: 10, y: 0 }, { x: 0, y: 10 }), 90);
+  near(turnBetween({ x: 10, y: 0 }, { x: 0, y: -10 }), -90);
+  near(turnBetween({ x: -10, y: 10 }, { x: -10, y: -10 }), 90);
+  near(turnBetween({ x: -10, y: -10 }, { x: -10, y: 10 }), -90);
 });
