@@ -21,6 +21,7 @@ import {
   recordGenerationJob,
 } from '@/lib/generation/jobs'
 import type { GenerationKind } from '@/lib/generation/labels'
+import { alertEmptyBalance, describeProviderFailure } from '@/lib/generation/providerError'
 import { captureServerError, withErrorCapture } from '@/lib/observability/server'
 
 function getFalQueueId(queued: unknown): string | undefined {
@@ -212,6 +213,10 @@ function checkImageReference(value: unknown, field: string): ImageReference {
   }
 }
 
+async function requestedByAdmin() {
+  return isAdminUser(await getSessionUser().catch(() => null))
+}
+
 async function queuedResponse(
   queued: unknown,
   endpointId: string,
@@ -227,8 +232,7 @@ async function queuedResponse(
       await captureServerError(err, 'generate', { step: 'save_original', kind })
     }
   }
-  const user = await getSessionUser().catch(() => null)
-  await recordGenerationJob({ requestId, endpointId, kind, admin: isAdminUser(user) })
+  await recordGenerationJob({ requestId, endpointId, kind, admin: await requestedByAdmin() })
   return Response.json({ requestId, endpointId, status: 'IN_QUEUE' })
 }
 
@@ -334,7 +338,10 @@ async function handleGenerate(request: Request) {
           status,
           requestId: String(requestId),
           endpointId: String(endpointId),
-          error: `Request ${status.toLowerCase()}`,
+          error:
+            status === 'FAILED'
+              ? describeProviderFailure(errField, await requestedByAdmin()).error
+              : 'Request canceled',
         })
       }
       return Response.json({
@@ -467,13 +474,15 @@ async function handleGenerate(request: Request) {
     })
     return queuedResponse(queued, CAR_MODEL, 'car', carCheck)
   } catch (err: unknown) {
+    const failure = describeProviderFailure(err, await requestedByAdmin())
     await captureServerError(err, 'generate', {
+      reason: failure.reason,
       step: action === 'submit' ? 'fal_submit' : `fal_${String(action)}`,
       mode: typeof mode === 'string' ? mode : null,
       endpointId: endpointId ? String(endpointId) : null,
     })
-    return Response.json({ error: 'Could not generate the image. Please try again.' }, { status: 500 })
-
+    if (failure.outOfBalance) await alertEmptyBalance(failure.reason)
+    return Response.json({ error: failure.error }, { status: failure.status })
   }
 }
 

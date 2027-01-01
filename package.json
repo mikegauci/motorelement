@@ -20,6 +20,7 @@
     "test:creators": "node --test --test-concurrency=1 tests/creator-payouts-db.cjs tests/creators.cjs tests/creator-dashboard.cjs",
     "test:gift-reminders": "node --test tests/gift-reminders.cjs",
     "test:analytics": "node --test tests/analytics-consent.cjs",
+    "test:generation": "node --test tests/generation-errors.cjs",
     "test:popup": "node --test tests/first-order-popup.cjs",
     "test:cutout": "node --test tests/cutout.cjs",
     "test:cars": "node --test --test-concurrency=1 tests/cars.cjs tests/car-tracking.cjs",

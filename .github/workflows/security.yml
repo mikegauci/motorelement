@@ -25,6 +25,7 @@ jobs:
       - run: npm run test:blog
       - run: npm run test:analytics
       - run: npm run test:popup
+      - run: npm run test:generation
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run lint
   database:
