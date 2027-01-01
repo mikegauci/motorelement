@@ -59,7 +59,7 @@ export function CarView({
 }) {
   const { before, after, gift } = car.images;
   const gallery = hasGenerationGuide(car.slug);
-  const studioPair = before?.src === "/images/cars/bmw-studio.webp";
+  const studioPair = before?.src === "/images/cars/bmw-studio.webp" || before?.src === "/images/cars/civic-studio.webp";
   const tee = products.find(({ type }) => type === "t-shirt");
   const giftImage = gift ?? after;
   const giftShape =
