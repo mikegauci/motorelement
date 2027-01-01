@@ -1,4 +1,5 @@
 import { buildPrintAreaPng } from './helpers'
+import { rotatedCarUrl } from './carDrawing'
 import { buildChestPrintPng, type ChestLayer } from './chestLayer'
 import type { PrintExportMultiplierOverrides } from './constants'
 import type { MockupPlacement } from './types'
@@ -6,6 +7,7 @@ import type { ArtworkSide } from './CustomizerContext'
 
 export interface PrintFileSources {
   artworkUrl: string | null
+  carRotation: number
   compositeDataUrl: string | null
   textOnlyDataUrl: string | null
   cornersOnlyDataUrl: string | null
@@ -69,10 +71,9 @@ export function buildPrintFileBlobs(sources: PrintFileSources): PrintFileBlobs |
   }
 }
 
-export function buildCarOnlyPrintBlob(sources: PrintFileSources): Promise<Blob> | null {
-  if (!sources.artworkUrl) return null
+async function buildRotatedCarPrintBlob(sources: PrintFileSources, artworkUrl: string): Promise<Blob> {
   return buildPrintAreaPng(
-    sources.artworkUrl,
+    await rotatedCarUrl(artworkUrl, sources.carRotation),
     sources.mockupPlacement,
     sources.productType,
     sources.artworkSide,
@@ -80,4 +81,8 @@ export function buildCarOnlyPrintBlob(sources: PrintFileSources): Promise<Blob> 
     null,
     sources.sizeTitle,
   )
+}
+
+export function buildCarOnlyPrintBlob(sources: PrintFileSources): Promise<Blob> | null {
+  return sources.artworkUrl ? buildRotatedCarPrintBlob(sources, sources.artworkUrl) : null
 }

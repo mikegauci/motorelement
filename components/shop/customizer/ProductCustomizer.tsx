@@ -69,6 +69,7 @@ import ProductHelpLink from '@/components/shop/product/ProductHelpLink'
 import { useCustomizer, type ArtworkSide, type DesignerSpec, type SecondCarStatus } from './CustomizerContext'
 import { useTextLayers } from '@/hooks/useTextLayers'
 import { useCarTags } from '@/hooks/useCarTags'
+import { useCarTilt } from '@/hooks/useCarTilt'
 import { rankPresetIds, suggestedEmblems, textDefaultsFor } from '@/lib/shop/recommendations'
 import { isFrontOnlyProduct, isWallArt } from '@/lib/shop/wallArt'
 import { fitPlacementToContent } from './wallArtFit'
@@ -139,6 +140,7 @@ export default function ProductCustomizer() {
     customersCornerOptIn,
     setCustomersCornerOptIn,
     setCarGenerating,
+    setCarRotation,
     carGenerationId,
     tshirtBaseImage,
     setMockupTextDragStart,
@@ -237,7 +239,9 @@ export default function ProductCustomizer() {
     [carGen.revisions, carGen.viewIndex]
   )
   const firstCarUrl = designerPlaceholderUrl ?? firstRevision?.url ?? null
+  const firstTilt = useCarTilt(isDesignerMode ? null : (firstRevision?.generationId ?? null))
   const second = useSecondCar(firstCarUrl, designerPlaceholderUrl)
+  const secondTilt = second.sameAsFirst ? firstTilt : second.tilt
   const sides = useMemo(
     () => contentBySide({
       layers: textLayerHook.textLayers,
@@ -275,6 +279,14 @@ export default function ProductCustomizer() {
   const twoCarAllowed = oppositeSideEligible(productType) && !lockedBackground
   const secondCarRunning = twoCar && second.gen.running
   const secondOnBack = twoCar && second.firstOnChest
+  const largeCarTilt = (secondOnBack ? secondTilt : firstTilt).controls
+  const smallCarTilt = (secondOnBack ? firstTilt : secondTilt).controls
+  const largeCarRotation = isDesignerMode ? 0 : largeCarTilt.degrees
+  const smallCarRotation = isDesignerMode ? 0 : smallCarTilt.degrees
+
+  useEffect(() => {
+    setCarRotation(largeCarRotation)
+  }, [largeCarRotation, setCarRotation])
 
   useEffect(() => {
     if (twoCar && !twoCarAllowed) setTwoCar(false)
@@ -467,7 +479,7 @@ export default function ProductCustomizer() {
     selectedBackgroundSrc, selectedBackgroundIsCustom,
     selectedPreset, isCustomSavedSelection, selectedCustomBg,
     carAdjustXPct, setCarAdjustXPct, carAdjustYPct, setCarAdjustYPct,
-    carScale, compositionZoom, setCompositionZoom, bgScale,
+    carScale, carRotation: largeCarRotation, compositionZoom, setCompositionZoom, bgScale,
     sides, otherSideHasCar: twoCar,
     selectedTextLayerId: activeText?.id ?? null,
     updateTextLayer: textLayerHook.updateTextLayer,
@@ -483,13 +495,14 @@ export default function ProductCustomizer() {
       chestCarUrl && chestContent
         ? {
             carUrl: chestCarUrl,
+            rotation: smallCarRotation,
             corner: second.chestCorner,
             sizePct: second.chestSizePct,
             logo: hasLogo(chestContent.logo) ? chestContent.logo : null,
             texts: chestContent.texts,
           }
         : null,
-    [chestCarUrl, second.chestCorner, second.chestSizePct, chestContent]
+    [chestCarUrl, smallCarRotation, second.chestCorner, second.chestSizePct, chestContent]
   )
   const { preview: chestPreview, getShapes: getChestShapes } = useChestLayer(chestLayer, productType)
 
@@ -587,6 +600,7 @@ export default function ProductCustomizer() {
           setCorner: moveSmallCar,
           sizePct: second.chestSizePct,
           setSizePct: second.setChestSizePct,
+          tilt: smallCarTilt,
         }
       : null,
     getGeometry: composite.getGestureGeometry,
@@ -598,6 +612,7 @@ export default function ProductCustomizer() {
     setCarAdjustYPct,
     carScale,
     setCarScale,
+    carTilt: largeCarTilt,
     compositionZoom,
     bgScale,
     setBgScale,
@@ -645,7 +660,7 @@ export default function ProductCustomizer() {
       vehicleLocked, composedPromptNotes, tweakNotes, selectedPresetId,
       savedCustomBackgrounds: bgGen.savedCustomBackgrounds,
       customBackgroundImageDataUrl, customBackgroundImagePreview, customBackgroundValue,
-      carAdjustXPct, carAdjustYPct, carScale, compositionZoom, bgScale,
+      carAdjustXPct, carAdjustYPct, carScale, carRotation: firstTilt.rotation, compositionZoom, bgScale,
       textLayers: textLayerHook.textLayers, selectedTextLayerId: textLayerHook.selectedTextLayerId,
       sideLogos,
       artworkSide,
@@ -666,6 +681,7 @@ export default function ProductCustomizer() {
         tweakNotes: second.tweakNotes,
         revisions: storedRevisions(second.gen.revisions),
         viewIndex: second.gen.viewIndex,
+        carRotation: second.tilt.rotation,
       },
     },
     {
@@ -675,7 +691,7 @@ export default function ProductCustomizer() {
       setVehicleLocked, setComposedPromptNotes, setTweakNotes, setSelectedPresetId,
       setSavedCustomBackgrounds: bgGen.setSavedCustomBackgrounds,
       setCustomBackgroundImageDataUrl, setCustomBackgroundImagePreview, setCustomBackgroundValue,
-      setCarAdjustXPct, setCarAdjustYPct, setCarScale, setCompositionZoom, setBgScale,
+      setCarAdjustXPct, setCarAdjustYPct, setCarScale, setCarRotation: firstTilt.restore, setCompositionZoom, setBgScale,
       setTextLayers: textLayerHook.setTextLayers, setSelectedTextLayerId: textLayerHook.setSelectedTextLayerId,
       setSideLogos,
       setArtworkSide,
@@ -954,6 +970,7 @@ export default function ProductCustomizer() {
     setCustomBackgroundValue('')
     setIsVehicleTweakOpen(false); setIsBackgroundTweakOpen(false)
     setIsDesignerHandoffOpen(false)
+    firstTilt.reset()
     setCarAdjustXPct(0); setCarAdjustYPct(0); setCarScale(1); setCompositionZoom(1); setBgScale(1)
     setArtworkSide('front')
     setSideLogos(createSideLogos())
@@ -1166,6 +1183,7 @@ export default function ProductCustomizer() {
       content: (
         <SecondCarPanel
           second={second}
+          smallCarTilt={smallCarTilt}
           firstCarUrl={isDesignerMode ? carImageDataUrl : firstCarUrl}
           studio={studio}
           designer={isDesignerMode}
@@ -1190,11 +1208,12 @@ export default function ProductCustomizer() {
       designItems.push({
         id: 'car',
         title: 'Car',
-        summary: 'Size and position',
+        summary: 'Size, position and tilt',
         content: (
           <CompositeEditor
             carAdjustYPct={carAdjustYPct} setCarAdjustYPct={setCarAdjustYPct}
             carScale={carScale} setCarScale={setCarScale}
+            tilt={largeCarTilt}
             bgScale={bgScale} setBgScale={setBgScale}
             setCompositionZoom={setCompositionZoom}
             setCarAdjustXPct={setCarAdjustXPct}

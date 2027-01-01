@@ -43,6 +43,12 @@ export interface CornerControls {
   resize: (direction: 1 | -1) => void
 }
 
+export interface TiltControls {
+  degrees: number
+  autoDegrees: number
+  set: (degrees: number) => void
+}
+
 export interface MockupGestureController {
   targets: (side: 'front' | 'back') => GestureTarget[]
   shapes: (side: 'front' | 'back') => GestureShape[]
@@ -50,6 +56,7 @@ export interface MockupGestureController {
   reset: (id: string) => void
   select: (id: string | null) => void
   cornerControls: (id: string) => CornerControls | null
+  tiltControls: (id: string) => TiltControls | null
 }
 
 export const ARTWORK_TARGET_ID = 'artwork'

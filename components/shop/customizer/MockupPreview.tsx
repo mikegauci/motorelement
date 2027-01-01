@@ -383,6 +383,7 @@ export default function MockupPreview() {
           onReset={mockupGestures.reset}
           onHelp={() => setGestureGuideOpen(true)}
           cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
+          tiltControls={gestures.selectedTarget && mockupGestures.tiltControls(gestures.selectedTarget.id)}
         />
       )}
       <div

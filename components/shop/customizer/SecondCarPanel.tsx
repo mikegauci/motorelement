@@ -9,12 +9,15 @@ import CollapsibleTweak from './parts/CollapsibleTweak'
 import CornerPicker from './parts/CornerPicker'
 import SliderRow from './parts/SliderRow'
 import { CHEST_SIZE_RANGE } from './chestLayer'
+import type { TiltControls } from './gestures'
 import type { PrintZoneCorner } from './types'
+import { MAX_CAR_ROTATION } from '@/lib/shop/carRotation'
 import { compressImageDataUrl, fetchUrlAsDataUrl, readFileAsDataUrl } from './helpers'
 import type { SecondCar } from '@/hooks/useSecondCar'
 
 interface SecondCarPanelProps {
   second: SecondCar
+  smallCarTilt: TiltControls
   firstCarUrl: string | null
   studio: boolean
   designer: boolean
@@ -73,6 +76,7 @@ function CarSlot({ label, url, photo, running, onUpload }: CarSlotProps) {
 
 export default function SecondCarPanel({
   second,
+  smallCarTilt,
   firstCarUrl,
   studio,
   designer,
@@ -225,6 +229,20 @@ export default function SecondCarPanel({
               onNudgeUp={() => second.setChestSizePct(second.chestSizePct + 0.01)}
               onChange={(value) => second.setChestSizePct(value / 100)}
             />
+            {!designer && (
+              <SliderRow
+                label="Front car tilt"
+                displayValue={`${smallCarTilt.degrees}°`}
+                min={-MAX_CAR_ROTATION}
+                max={MAX_CAR_ROTATION}
+                value={smallCarTilt.degrees}
+                nudgeDownDisabled={smallCarTilt.degrees <= -MAX_CAR_ROTATION}
+                nudgeUpDisabled={smallCarTilt.degrees >= MAX_CAR_ROTATION}
+                onNudgeDown={() => smallCarTilt.set(smallCarTilt.degrees - 1)}
+                onNudgeUp={() => smallCarTilt.set(smallCarTilt.degrees + 1)}
+                onChange={smallCarTilt.set}
+              />
+            )}
           </div>
 
           {second.sameAsFirst ? (

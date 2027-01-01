@@ -15,6 +15,7 @@ import {
   getPrintExportMultiplier,
   type PrintExportMultiplierOverrides,
 } from './constants'
+import { drawCar, getCarCrop } from './carDrawing'
 
 // ---------------------------------------------------------------------------
 // Text layer helpers
@@ -707,6 +708,7 @@ interface CompositeOpts {
   carOffsetXPct?: number
   carOffsetYPct?: number
   carScale?: number
+  carRotation?: number
   textLayers?: TextLayer[]
   compositionZoom?: number
   bgScale?: number
@@ -721,6 +723,7 @@ interface CompositeLayoutOpts {
   carOffsetXPct?: number
   carOffsetYPct?: number
   carScale?: number
+  carRotation?: number
   compositionZoom?: number
   bgScale?: number
 }
@@ -736,6 +739,7 @@ export function getCompositeLayout(
     carOffsetXPct = 0,
     carOffsetYPct = 0,
     carScale: carScaleVal = 1,
+    carRotation = 0,
     compositionZoom = 1,
     bgScale: bgScaleVal = 1,
   } = opts
@@ -765,39 +769,21 @@ export function getCompositeLayout(
   const safeCarScale = Math.min(1.6, Math.max(0.4, carScaleVal))
   const baseCarW = baseBgW * safeCarScale
   const baseCarX = (size - baseCarW) / 2 + carOffsetX
-  let carX = baseCarX
-  let carY = 0
-  let carW = baseCarW
-  let carH = 0
-  let carDrawSource: { minX: number; minY: number; sw: number; sh: number } | null = null
-  const bounds = getCarAlphaBounds(carImg)
-  const computeBaseCarY = (baseCarH: number) =>
-    omitBackground
-      ? (size - baseCarH) / 2 + carOffsetY
-      : Math.max(0, size - baseCarH - lift) + carOffsetY
-  if (bounds) {
-    const { minX, minY, w: sw, h: sh } = bounds
-    const baseCarH = (sh / sw) * baseCarW
-    const baseCarY = computeBaseCarY(baseCarH)
-    carW = baseCarW * safeCompositionZoom
-    carH = baseCarH * safeCompositionZoom
-    carX = center + (baseCarX - center) * safeCompositionZoom
-    carY = center + (baseCarY - center) * safeCompositionZoom
-    carDrawSource = { minX, minY, sw, sh }
-  } else {
-    const baseCarH = (carImg.naturalHeight / carImg.naturalWidth) * baseCarW
-    const baseCarY = computeBaseCarY(baseCarH)
-    carW = baseCarW * safeCompositionZoom
-    carH = baseCarH * safeCompositionZoom
-    carX = center + (baseCarX - center) * safeCompositionZoom
-    carY = center + (baseCarY - center) * safeCompositionZoom
-  }
+  const carCrop = getCarCrop(carImg, carRotation)
+  const baseCarH = (carCrop.h / carCrop.w) * baseCarW
+  const baseCarY = omitBackground
+    ? (size - baseCarH) / 2 + carOffsetY
+    : Math.max(0, size - baseCarH - lift) + carOffsetY
+  const carW = baseCarW * safeCompositionZoom
+  const carH = baseCarH * safeCompositionZoom
+  const carX = center + (baseCarX - center) * safeCompositionZoom
+  const carY = center + (baseCarY - center) * safeCompositionZoom
   return {
     bg: { x: bgX, y: bgY, w: bgW, h: bgH },
     hasBackground: !omitBackground,
     bgBounds,
     car: { x: carX, y: carY, w: carW, h: carH },
-    carDrawSource,
+    carCrop,
   }
 }
 
@@ -814,6 +800,7 @@ export function drawCompositeContent(
     carOffsetXPct = 0,
     carOffsetYPct = 0,
     carScale: carScaleVal = 1,
+    carRotation = 0,
     textLayers: layers = [],
     compositionZoom = 1,
     bgScale: bgScaleVal = 1,
@@ -823,13 +810,13 @@ export function drawCompositeContent(
     carOffsetXPct,
     carOffsetYPct,
     carScale: carScaleVal,
+    carRotation,
     compositionZoom,
     bgScale: bgScaleVal,
   })
   const omitBackground = !bgImg
-  const { bgBounds, carDrawSource } = layout
+  const { bgBounds, carCrop } = layout
   const { x: bgX, y: bgY, w: bgW, h: bgH } = layout.bg
-  const { x: carX, y: carY, w: carW, h: carH } = layout.car
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   if (!omitBackground) {
     if (bgBounds) {
@@ -839,12 +826,7 @@ export function drawCompositeContent(
     }
     if (!keepBackgroundDarks) stripOutsideCircleDarkCorners(ctx, size)
   }
-  if (carDrawSource) {
-    const { minX, minY, sw, sh } = carDrawSource
-    ctx.drawImage(carImg, minX, minY, sw, sh, carX, carY, carW, carH)
-  } else {
-    ctx.drawImage(carImg, carX, carY, carW, carH)
-  }
+  drawCar(ctx, carImg, carCrop, layout.car)
   for (const layer of layers) drawFreeText(ctx, size, layer)
 }
 

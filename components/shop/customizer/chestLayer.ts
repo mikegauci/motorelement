@@ -7,10 +7,10 @@ import {
   getFreeTextBounds,
   layoutCornerItems,
   drawMockupCanvas,
-  getCarAlphaBounds,
   loadImageElement,
   type CornerAnchor,
 } from './helpers'
+import { drawCar, getCarCrop } from './carDrawing'
 import type { Rect } from './placement'
 import type { PrintZoneCorner, PrintZoneCornerImage, TextLayer } from './types'
 
@@ -18,6 +18,7 @@ export type ChestCorner = PrintZoneCorner
 
 export interface ChestLayer {
   carUrl: string
+  rotation: number
   corner: ChestCorner
   sizePct: number
   logo: PrintZoneCornerImage | null
@@ -72,12 +73,7 @@ export async function loadChestImages(carUrl: string, logoSrc: string | null): P
 }
 
 function placeChestLayer(canvas: HTMLCanvasElement, layer: ChestLayer, images: ChestImages, artUnitPct: number) {
-  const crop = getCarAlphaBounds(images.car) ?? {
-    minX: 0,
-    minY: 0,
-    w: images.car.naturalWidth,
-    h: images.car.naturalHeight,
-  }
+  const crop = getCarCrop(images.car, layer.rotation)
   const unit = canvas.width * artUnitPct
   const w = unit * clampChestSizePct(layer.sizePct)
   const h = w * (crop.h / crop.w)
@@ -119,7 +115,7 @@ export function drawChestLayer(
   const ctx = canvas.getContext('2d', { alpha: true })!
   ctx.imageSmoothingQuality = 'high'
   const { unit, crop, car, items } = placeChestLayer(canvas, layer, images, artUnitPct)
-  ctx.drawImage(images.car, crop.minX, crop.minY, crop.w, crop.h, car.x, car.y, car.w, car.h)
+  drawCar(ctx, images.car, crop, car)
   for (const text of layer.texts) drawFreeText(ctx, unit, text)
   drawCornerItems(ctx, unit, items)
 }
@@ -159,15 +155,15 @@ export async function buildChestPrintPng(layer: ChestLayer, productType: string)
   return canvasToBlob(await renderChestLayer(layer, productType), 'image/png')
 }
 
-export async function buildCutoutPng(carUrl: string): Promise<Blob> {
+export async function buildCutoutPng(carUrl: string, rotation: number): Promise<Blob> {
   const img = await loadImageElement(carUrl)
-  const bounds = getCarAlphaBounds(img) ?? { minX: 0, minY: 0, w: img.naturalWidth, h: img.naturalHeight }
+  const crop = getCarCrop(img, rotation)
   const canvas = document.createElement('canvas')
-  canvas.width = bounds.w
-  canvas.height = bounds.h
-  canvas
-    .getContext('2d', { alpha: true })!
-    .drawImage(img, bounds.minX, bounds.minY, bounds.w, bounds.h, 0, 0, bounds.w, bounds.h)
+  canvas.width = Math.ceil(crop.w)
+  canvas.height = Math.ceil(crop.h)
+  const ctx = canvas.getContext('2d', { alpha: true })!
+  ctx.imageSmoothingQuality = 'high'
+  drawCar(ctx, img, crop, { x: 0, y: 0, w: crop.w, h: crop.h })
   return canvasToBlob(canvas, 'image/png')
 }
 

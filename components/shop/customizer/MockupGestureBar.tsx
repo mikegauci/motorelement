@@ -1,8 +1,9 @@
 'use client'
 
 import { HelpCircle, Minus, Plus, RotateCcw } from 'lucide-react'
-import type { CornerControls, GestureTarget } from './gestures'
+import type { CornerControls, GestureTarget, TiltControls } from './gestures'
 import CornerIcon from './parts/CornerIcon'
+import TiltRow from './parts/TiltRow'
 import type { GestureOutline } from '@/hooks/useMockupGestures'
 
 interface MockupGestureBarProps {
@@ -12,6 +13,7 @@ interface MockupGestureBarProps {
   onReset: (id: string) => void
   onHelp: () => void
   cornerControls: CornerControls | null
+  tiltControls: TiltControls | null
   tone?: 'page' | 'overlay'
 }
 
@@ -30,6 +32,7 @@ export default function MockupGestureBar({
   onReset,
   onHelp,
   cornerControls,
+  tiltControls,
   tone = 'page',
 }: MockupGestureBarProps) {
   if (targets.length === 0) return null
@@ -102,17 +105,20 @@ export default function MockupGestureBar({
           </div>
         </div>
       )}
+      {selectedTarget && tiltControls && (
+        <TiltRow key={selectedTarget.id} label={selectedTarget.ariaLabel} tilt={tiltControls} idleClass={chipIdle} />
+      )}
       <div className="flex items-center gap-1.5">
         <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted" role="status" aria-live="polite">
           {selectedTarget
-            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)} Tap outside it to finish.`
+            ? `${selectedTarget.label} selected. ${gestureHint(selectedTarget)}${tiltControls ? ' Use the slider to tilt.' : ''} Tap outside it to finish.`
             : 'Tap the design or a chip to choose what to edit.'}
         </p>
         {selectedTarget && (
           <button
             type="button"
             onClick={() => onReset(selectedTarget.id)}
-            aria-label={`Reset ${selectedTarget.ariaLabel.toLowerCase()} position and size`}
+            aria-label={`Reset ${selectedTarget.ariaLabel.toLowerCase()} settings`}
             className={`flex h-7 shrink-0 items-center gap-1 border px-2.5 font-sub text-[11px] font-bold uppercase tracking-widest transition-colors ${chipIdle}`}
           >
             <RotateCcw size={12} aria-hidden />

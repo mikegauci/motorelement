@@ -85,6 +85,7 @@ function largeCarOnly(snapshot: Record<string, unknown>) {
     carImageDataUrl: second.photo ?? null,
     customerNotes: second.notes ?? '',
     composedPromptNotes: second.composedNotes ?? '',
+    carRotation: second.carRotation ?? null,
     revisions: second.revisions ?? [],
     viewIndex: second.viewIndex ?? Math.max(0, (second.revisions?.length ?? 0) - 1),
   }

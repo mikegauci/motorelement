@@ -10,6 +10,7 @@ import {
   type ChestCorner,
 } from '@/components/shop/customizer/chestLayer'
 import { transparentRevision, useCarGeneration } from './useCarGeneration'
+import { useCarTilt } from './useCarTilt'
 import { clearPending } from './useGenerationJob'
 
 export interface SecondCarSnapshot {
@@ -25,6 +26,7 @@ export interface SecondCarSnapshot {
   tweakNotes: string
   revisions: Revision[]
   viewIndex: number
+  carRotation?: number | null
 }
 
 export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string | null) {
@@ -57,9 +59,12 @@ export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string 
     [gen.revisions, gen.viewIndex],
   )
 
+  const tilt = useCarTilt(placeholderUrl ? null : (ownRevision?.generationId ?? null))
+
   function replacePhoto(dataUrl: string) {
     clearPending(PENDING_SECOND_GENERATION_KEY)
     gen.resetCarGeneration()
+    tilt.reset()
     setLocked(false)
     setComposedNotes('')
     setPhoto(dataUrl)
@@ -70,6 +75,7 @@ export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string 
   function clearCar() {
     clearPending(PENDING_SECOND_GENERATION_KEY)
     gen.resetCarGeneration()
+    tilt.reset()
     setSameAsFirst(false)
     setPhoto(null)
     setNotes('')
@@ -92,6 +98,7 @@ export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string 
     if (CORNER_OPTIONS.some(({ value }) => value === s.chestCorner)) setChestCorner(s.chestCorner!)
     if (typeof s.chestSizePct === 'number') setChestSizePctRaw(clampChestSizePct(s.chestSizePct))
     setSameAsFirst(s.sameAsFirst === true)
+    tilt.restore(s.carRotation)
     if (typeof s.photo === 'string') setPhoto(s.photo)
     if (typeof s.notes === 'string') setNotes(s.notes)
     if (typeof s.composedNotes === 'string') setComposedNotes(s.composedNotes)
@@ -107,6 +114,7 @@ export function useSecondCar(firstCarUrl: string | null, placeholderUrl: string 
 
   return {
     gen,
+    tilt,
     firstOnChest,
     setFirstOnChest,
     chestCorner,

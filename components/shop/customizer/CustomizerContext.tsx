@@ -90,6 +90,8 @@ interface CustomizerContextValue {
   setCustomersCornerOptIn: (enabled: boolean) => void
   carGenerationId: string | null
   setCarGenerationId: (id: string | null) => void
+  carRotation: number
+  setCarRotation: (degrees: number) => void
   carGenerating: boolean
   setCarGenerating: (running: boolean) => void
   mockupTextDragStart: MockupTextDragStart | null
@@ -167,6 +169,7 @@ export function CustomizerProvider({
   const [designerPriority, setDesignerPriority] = useState(false)
   const [customersCornerOptIn, setCustomersCornerOptIn] = useState(false)
   const [carGenerationId, setCarGenerationId] = useState<string | null>(null)
+  const [carRotation, setCarRotation] = useState(0)
   const [carGenerating, setCarGenerating] = useState(false)
   const [mockupTextDragStart, setMockupTextDragStartState] = useState<MockupTextDragStart | null>(null)
   const setMockupTextDragStart = useCallback((start: MockupTextDragStart | null) => {
@@ -272,6 +275,8 @@ export function CustomizerProvider({
         setCustomersCornerOptIn,
         carGenerationId,
         setCarGenerationId,
+        carRotation,
+        setCarRotation,
         carGenerating,
         setCarGenerating,
         mockupTextDragStart,
