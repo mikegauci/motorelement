@@ -5,12 +5,15 @@ import styles from './styles'
 import { clampAdjust, clampCarScale, clampBgScale } from './helpers'
 import { useCustomizer } from './CustomizerContext'
 import SliderRow from './parts/SliderRow'
+import { MAX_CAR_ROTATION } from '@/lib/shop/carRotation'
+import type { TiltControls } from './gestures'
 
 interface CompositeEditorProps {
   carAdjustYPct: number
   setCarAdjustYPct: (v: number) => void
   carScale: number
   setCarScale: (v: number) => void
+  tilt: TiltControls
   bgScale: number
   setBgScale: (v: number) => void
   setCompositionZoom: (v: number) => void
@@ -36,6 +39,7 @@ export default function CompositeEditor({
   setCarAdjustYPct,
   carScale,
   setCarScale,
+  tilt,
   bgScale,
   setBgScale,
   setCompositionZoom,
@@ -53,6 +57,11 @@ export default function CompositeEditor({
 
   function showArtworkSide() {
     setMockupViewSide(artworkSide)
+  }
+
+  function setTilt(degrees: number) {
+    showArtworkSide()
+    tilt.set(degrees)
   }
 
   useEffect(() => {
@@ -115,6 +124,19 @@ export default function CompositeEditor({
             }}
           />
           <SliderRow
+            label="Car tilt"
+            displayValue={`${tilt.degrees}°`}
+            min={-MAX_CAR_ROTATION}
+            max={MAX_CAR_ROTATION}
+            value={tilt.degrees}
+            disabled={backgroundControlsLocked}
+            nudgeDownDisabled={tilt.degrees <= -MAX_CAR_ROTATION}
+            nudgeUpDisabled={tilt.degrees >= MAX_CAR_ROTATION}
+            onNudgeDown={() => setTilt(tilt.degrees - 1)}
+            onNudgeUp={() => setTilt(tilt.degrees + 1)}
+            onChange={setTilt}
+          />
+          <SliderRow
             label="Background size"
             displayValue={`${Math.round(bgScale * 100)}%`}
             min={80}
@@ -167,6 +189,7 @@ export default function CompositeEditor({
               setCarAdjustXPct(0)
               setCarAdjustYPct(0)
               setCarScale(1)
+              tilt.set(tilt.autoDegrees)
               setCompositionZoom(1)
               setBgScale(1)
               setMockupPlacement({
@@ -179,6 +202,16 @@ export default function CompositeEditor({
           >
             Reset all
           </button>
+          {tilt.autoDegrees !== 0 && (
+            <button
+              type="button"
+              className={styles.btn}
+              onClick={() => setTilt(tilt.autoDegrees)}
+              disabled={backgroundControlsLocked || tilt.degrees === tilt.autoDegrees}
+            >
+              Auto level car
+            </button>
+          )}
         </div>
       </div>
     </div>

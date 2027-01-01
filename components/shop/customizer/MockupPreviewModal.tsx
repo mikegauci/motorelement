@@ -340,6 +340,7 @@ export default function MockupPreviewModal({ open, onClose }: Props) {
               onReset={mockupGestures.reset}
               onHelp={() => setGestureGuideOpen(true)}
               cornerControls={gestures.selectedTarget && mockupGestures.cornerControls(gestures.selectedTarget.id)}
+              tiltControls={gestures.selectedTarget && mockupGestures.tiltControls(gestures.selectedTarget.id)}
               tone="overlay"
             />
           </div>

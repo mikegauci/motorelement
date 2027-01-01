@@ -8,6 +8,7 @@ import { normalizeTextLayer, normalizePrintZoneCornerImage, clampCompositeZoom, 
 import { createSideLogos, hasLogo, normalizeSideLogos, placeLayers, type SideLogos } from '@/components/shop/customizer/sideContent'
 import type { SecondCarSnapshot } from './useSecondCar'
 import { otherSide } from '@/lib/shop/oppositeSide'
+import { clampCarRotation } from '@/lib/shop/carRotation'
 import { readPending } from './useGenerationJob'
 
 interface SessionState {
@@ -27,6 +28,7 @@ interface SessionState {
   carAdjustXPct: number
   carAdjustYPct: number
   carScale: number
+  carRotation: number | null
   compositionZoom: number
   bgScale: number
   textLayers: TextLayer[]
@@ -57,6 +59,7 @@ interface SessionSetters {
   setCarAdjustXPct: (v: number) => void
   setCarAdjustYPct: (v: number) => void
   setCarScale: (v: number) => void
+  setCarRotation: (v: number) => void
   setCompositionZoom: (v: number) => void
   setBgScale: (v: number) => void
   setTextLayers: (v: TextLayer[]) => void
@@ -121,6 +124,7 @@ export function useSession(state: SessionState, setters: SessionSetters) {
         if (typeof s.carAdjustXPct === 'number') setters.setCarAdjustXPct(s.carAdjustXPct)
         if (typeof s.carAdjustYPct === 'number') setters.setCarAdjustYPct(s.carAdjustYPct)
         if (typeof s.carScale === 'number') setters.setCarScale(s.carScale)
+        if (typeof s.carRotation === 'number') setters.setCarRotation(clampCarRotation(s.carRotation))
         if (typeof s.compositionZoom === 'number') {
           setters.setCompositionZoom(clampCompositeZoom(s.compositionZoom))
         } else if (typeof s.backgroundZoom === 'number') {

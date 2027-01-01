@@ -41,6 +41,7 @@ interface CompositeCanvasDeps {
   carAdjustYPct: number
   setCarAdjustYPct: (v: number) => void
   carScale: number
+  carRotation: number
   compositionZoom: number
   setCompositionZoom: (v: number | ((prev: number) => number)) => void
   bgScale: number
@@ -84,6 +85,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
   const carAdjustXRef = useRef(0)
   const carAdjustYRef = useRef(0)
   const carScaleRef = useRef(1)
+  const carRotationRef = useRef(0)
   const compositionZoomRef = useRef(1)
   const bgScaleRef = useRef(1)
   const artworkSideRef = useRef<ArtworkSide>('front')
@@ -133,10 +135,11 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
     carAdjustXRef.current = deps.carAdjustXPct
     carAdjustYRef.current = deps.carAdjustYPct
     carScaleRef.current = deps.carScale
+    carRotationRef.current = deps.carRotation
     compositionZoomRef.current = deps.compositionZoom
     bgScaleRef.current = deps.bgScale
     schedulePaint()
-  }, [deps.carAdjustXPct, deps.carAdjustYPct, deps.carScale, deps.compositionZoom, deps.bgScale])
+  }, [deps.carAdjustXPct, deps.carAdjustYPct, deps.carScale, deps.carRotation, deps.compositionZoom, deps.bgScale])
 
   const frontLogoSrc = hasLogo(deps.sides.front.logo) ? deps.sides.front.logo.src : null
   const backLogoSrc = hasLogo(deps.sides.back.logo) ? deps.sides.back.logo.src : null
@@ -272,7 +275,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
         keepBackgroundDarks: isEmblemPresetUrl(deps.selectedBackgroundSrc),
         cropBackgroundToArtwork: deps.selectedBackgroundIsCustom,
         carOffsetXPct: carAdjustXRef.current, carOffsetYPct: carAdjustYRef.current,
-        carScale: carScaleRef.current, textLayers: sidesRef.current[carSide].texts,
+        carScale: carScaleRef.current, carRotation: carRotationRef.current, textLayers: sidesRef.current[carSide].texts,
         compositionZoom: compositionZoomRef.current,
         bgScale: bgScaleRef.current,
       })
@@ -392,6 +395,7 @@ export function useCompositeCanvas(deps: CompositeCanvasDeps) {
       carOffsetXPct: carAdjustXRef.current,
       carOffsetYPct: carAdjustYRef.current,
       carScale: carScaleRef.current,
+      carRotation: carRotationRef.current,
       compositionZoom: compositionZoomRef.current,
       bgScale: bgScaleRef.current,
     })

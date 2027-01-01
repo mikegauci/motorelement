@@ -128,7 +128,7 @@ export default function ProductPage({
   const offers = useCartOffers();
   const bundlePercent = offers.bundle.percent;
   const {
-    setTshirtBaseImage, artworkUrl, compositeDataUrl,
+    setTshirtBaseImage, artworkUrl, carRotation, compositeDataUrl,
     textOnlyDataUrl, cornersOnlyDataUrl,
     otherCornersDataUrl, logosReady,
     mockupPlacement, setProductType, setSelectedColorHex, setSelectedColorTitle, generationStatus,
@@ -457,6 +457,7 @@ export default function ProductPage({
   function currentPrintSources(): PrintFileSources {
     return {
       artworkUrl,
+      carRotation,
       compositeDataUrl,
       textOnlyDataUrl,
       cornersOnlyDataUrl,
@@ -820,7 +821,7 @@ export default function ProductPage({
           if (printSources.chestLayer) {
             persistedDownloadSecondCarUrl = await uploadDirect(
               "download",
-              await buildCutoutPng(printSources.chestLayer.carUrl),
+              await buildCutoutPng(printSources.chestLayer.carUrl, printSources.chestLayer.rotation),
             );
           }
         }

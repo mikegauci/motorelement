@@ -26,6 +26,7 @@ import {
   type GestureShape,
   type GestureTarget,
   type MockupGestureController,
+  type TiltControls,
 } from '@/components/shop/customizer/gestures'
 import { SMALL_TEXT_SIZE_PCT, hasLogo, type DesignSides } from '@/components/shop/customizer/sideContent'
 import { useCustomizer, type ArtworkSide } from '@/components/shop/customizer/CustomizerContext'
@@ -47,6 +48,7 @@ interface SmallCarGestures {
   setCorner: (corner: PrintZoneCorner) => void
   sizePct: number
   setSizePct: (sizePct: number) => void
+  tilt: TiltControls
 }
 
 interface MockupGestureDeps {
@@ -61,6 +63,7 @@ interface MockupGestureDeps {
   setCarAdjustYPct: (v: number) => void
   carScale: number
   setCarScale: (v: number) => void
+  carTilt: TiltControls
   compositionZoom: number
   bgScale: number
   setBgScale: (v: number) => void
@@ -247,6 +250,11 @@ function buildCornerControls(deps: () => MockupGestureDeps, id: string): CornerC
   }
 }
 
+function tiltOf(deps: MockupGestureDeps, id: string): TiltControls | null {
+  if (id === CAR_TARGET_ID) return deps.carTilt
+  return id === SMALL_CAR_TARGET_ID ? deps.smallCar?.tilt ?? null : null
+}
+
 function beginSession(deps: () => MockupGestureDeps, id: string): GestureSession | null {
   const start = deps()
   if (id === CAR_TARGET_ID) {
@@ -312,6 +320,7 @@ function resetTarget(deps: MockupGestureDeps, id: string) {
     deps.setCarAdjustXPct(0)
     deps.setCarAdjustYPct(0)
     deps.setCarScale(1)
+    deps.carTilt.set(deps.carTilt.autoDegrees)
     return
   }
   if (id === BACKGROUND_TARGET_ID) {
@@ -325,6 +334,7 @@ function resetTarget(deps: MockupGestureDeps, id: string) {
   if (id === SMALL_CAR_TARGET_ID) {
     deps.smallCar?.setCorner(DEFAULT_CHEST_CORNER)
     deps.smallCar?.setSizePct(CHEST_SIZE_RANGE.initial)
+    deps.smallCar?.tilt.set(deps.smallCar.tilt.autoDegrees)
     return
   }
   if (id === LOGO_TARGET_ID) {
@@ -349,6 +359,7 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
 
   const targetsKey = (['front', 'back'] as const)
     .flatMap((side) => buildTargets(deps, side).map((t) => `${side}:${t.id}:${t.label}:${t.inCorner}:${side === deps.viewSide ? cornerOf(deps, t.id) : ''}`))
+    .concat([deps.carTilt, deps.smallCar?.tilt].map((tilt) => (tilt ? `tilt:${tilt.degrees}:${tilt.autoDegrees}` : '')))
     .join('|')
 
   const logoIsBadge = !!cornerBadge(viewedLogo(deps).presetId)
@@ -365,6 +376,7 @@ export function useMockupGestureController(deps: MockupGestureDeps) {
         if (layerId) depsRef.current.setSelectedTextLayerId(layerId)
       },
       cornerControls: (id) => buildCornerControls(() => depsRef.current, id),
+      tiltControls: (id) => tiltOf(depsRef.current, id),
     }
   }, [setGestureTargetId])
 

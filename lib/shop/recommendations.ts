@@ -1,3 +1,5 @@
+import { parseLevelRotation } from './carRotation'
+
 export const CAR_ORIGINS = ['jdm', 'euro', 'us', 'other'] as const
 export const CAR_ERAS = ['classic', 'retro', 'modern'] as const
 
@@ -14,6 +16,7 @@ export interface CarTags {
   body: CarBody | null
   bodyColor: string
   bodyColorHex: string | null
+  levelRotation: number | null
 }
 
 export const CAR_ORIGIN_LABELS: Record<CarOrigin, string> = {
@@ -240,5 +243,6 @@ export function parseCarTags(value: unknown): CarTags | null {
     body: (CAR_BODIES as readonly string[]).includes(body) ? (body as CarBody) : null,
     bodyColor: typeof rawColor === 'string' ? rawColor.trim().slice(0, 40).toLowerCase() : '',
     bodyColorHex: hex,
+    levelRotation: parseLevelRotation(v),
   }
 }

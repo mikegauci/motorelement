@@ -13,7 +13,7 @@ const presetIds = BACKGROUND_PRESETS.map((p) => p.id);
 const nameOf = (id: string) => BACKGROUND_PRESETS.find((p) => p.id === id)?.name ?? id;
 
 function car(origin: CarTags["origin"], era: CarTags["era"], body: CarTags["body"]): CarTags {
-  return { make: null, origin, era, body, bodyColor: "", bodyColorHex: null };
+  return { make: null, origin, era, body, bodyColor: "", bodyColorHex: null, levelRotation: null };
 }
 
 const cases: { label: string; tags: CarTags; expected: string[] }[] = [
