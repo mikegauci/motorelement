@@ -45,7 +45,7 @@ const camaroExamples = new Map([
   ["Third generation", ["third", "Red Camaro against a Retrowave sunset and palm trees"]],
   ["Fourth generation", ["fourth", "White Camaro under the lights of Las Vegas"]],
   ["Fifth generation", ["fifth", "Black Camaro with white stripes against the New York skyline"]],
-  ["Sixth generation", ["sixth", "Blue Camaro with a white Chevrolet bowtie in the upper left corner"]],
+  ["Sixth generation", ["sixth", "Blue sixth-generation Camaro in front of the US flag"]],
 ]);
 
 const guides = new Map([
