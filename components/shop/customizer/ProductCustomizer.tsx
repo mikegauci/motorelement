@@ -1106,6 +1106,17 @@ export default function ProductCustomizer() {
   const stepState = (index: number): StepState =>
     stepStatus.done[index] ? 'done' : stepStatus.current === index ? 'current' : 'upcoming'
   const carStepCollapsed = vehicleLocked && !carStepExpanded
+  const carError = carGen.status.startsWith('error:') ? carGen.status.slice('error:'.length) : null
+  const carErrorNotice = carError && !isDesignerMode && (
+    <div className="mt-3 text-sm">
+      <p className="m-0 break-words text-redline" role="alert">{carError}</p>
+      {!studio && (
+        <p className="mt-2 text-muted">
+          Having trouble with your artwork? <ProductHelpLink topic="artwork">Need help?</ProductHelpLink>
+        </p>
+      )}
+    </div>
+  )
   const canStartFresh = vehicleLocked || illustrationMode != null || carGen.revisions.length > 0
 
   function renderBackgroundPresets() {
@@ -1369,11 +1380,7 @@ export default function ProductCustomizer() {
             onCustomersCornerOptInChange={setCustomersCornerOptIn}
           />
           {!isDesignerMode && <GenerationAllowance />}
-          {!studio && !isDesignerMode && carGen.status.startsWith('error') && (
-            <p className="mt-3 text-sm text-muted">
-              Having trouble with your artwork? <ProductHelpLink topic="artwork">Need help?</ProductHelpLink>
-            </p>
-          )}
+          {!vehicleLocked && carErrorNotice}
           {showResults && (
             <div className="mt-5">
               {carGen.revisions.length > 1 && (
@@ -1447,6 +1454,7 @@ export default function ProductCustomizer() {
                     </div>
                   )}
                 </div>
+                {carErrorNotice}
                 {!studio && !carGen.running && !carGen.status.startsWith('error') && (
                   <p className="mt-3 text-xs text-muted">
                     Artwork not quite right? <ProductHelpLink topic="artwork">Need help?</ProductHelpLink>

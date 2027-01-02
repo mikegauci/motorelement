@@ -20,6 +20,13 @@ interface CarGenerationDeps {
   setTweakNotes: (v: string) => void
 }
 
+const CONNECTION_MESSAGE = 'We lost the connection. Check your internet and try again.'
+
+function failureMessage(err: unknown, fallback: string) {
+  if (err instanceof TypeError) return CONNECTION_MESSAGE
+  return (err instanceof Error && err.message) || fallback
+}
+
 export function transparentRevision(revisions: Revision[], viewIndex: number): Revision | null {
   const viewed = revisions[viewIndex]
   if (viewed?.transparent) return viewed
@@ -77,7 +84,7 @@ export function useCarGeneration(deps: CarGenerationDeps, pendingKey = PENDING_G
     } catch (err: unknown) {
       if (!job.isRunActive(runId)) return
       job.stopTimer()
-      setStatus('error:' + ((err as Error).message || 'Generation failed'))
+      setStatus('error:' + failureMessage(err, 'Generation failed'))
       clearPending(pendingKey)
     } finally {
       job.endRun(runId)
@@ -112,7 +119,7 @@ export function useCarGeneration(deps: CarGenerationDeps, pendingKey = PENDING_G
         }),
       })
       if (res.status === 413) { setStatus('error:Image too large — try a smaller photo or lower resolution'); return }
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
       reportGenerationSubmit(res.status, data)
       if (!data.requestId || !data.endpointId) throw new Error(data.error || 'Failed to start generation')
       job.setActiveRequest({ requestId: data.requestId, endpointId: data.endpointId })
@@ -130,7 +137,7 @@ export function useCarGeneration(deps: CarGenerationDeps, pendingKey = PENDING_G
       if (job.isRunActive(runId)) {
         job.stopTimer()
         clearPending(pendingKey)
-        setStatus('error:' + (err as Error).message)
+        setStatus('error:' + failureMessage(err, 'Generation failed'))
       }
     } finally {
       job.endRun(runId)

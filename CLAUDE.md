@@ -15,6 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run test:gift-reminders` — gift reminder tests: holiday dates, confirming, sending, editing, stopping, limits and cleanup, on the same kind of disposable database
 - `npm run test:analytics` — cookie choice tests: when Google Analytics starts, stops and clears its cookies, and what closing the banner means
 - `npm run test:popup` — first-order popup timing tests: held back during a design, exit intent, cookie choices, the eligibility check, and when it opens later
+- `npm run test:generation` — failed generation tests: what staff and customers are told, and the once-a-day empty balance email
 - `npm run test:cars` — car page tests: draft privacy, publish rules, staff-only actions, slugs, images, layout, the five-car rule for links and counting orders by car, on the same kind of disposable database
 - `npm run test:cutout` — car cut-out tests: which boxed-in white gaps are cleared, and that windows and white cars are left alone
 - `npm run test:tilt` — car tilt tests: reading the auto-level answer, ignoring unsure or extreme ones, limits, and the size of a turned car
@@ -75,6 +76,7 @@ The customer journey on a product page ([components/shop/customizer/ProductCusto
 
 1. **Vehicle input** → uploaded car photo + customer notes posted to `POST /api/generate` (`action: 'submit'`).
 2. **fal.ai job** — `app/api/generate/route.ts` uploads the photo and a fixed style reference (`public/style-reference/style-reference.png`) to fal, queues the model (`openai/gpt-image-2/edit` for cars, `fal-ai/nano-banana-2*` for backgrounds, `fal-ai/gemini-3-pro-image-preview/edit` for tweaks), and polls via `action: 'status'`. The same route handles background generation (`mode: 'background'`) and iterative tweaks (`tweakImageUrl` / `backgroundTweakImageUrl`).
+   When fal refuses a job, `lib/generation/providerError.ts` picks the message: staff see fal's reason, customers a plain one without the provider's name. An empty fal balance also emails `ADMIN_ALERT_EMAIL`, at most once a day.
 3. **Persistence** — when a job completes, `lib/customizer/persistGeneratedToSupabase.ts` downloads the fal-hosted image and writes it to the `car-images` or `backgrounds` Supabase bucket, inserting a row in `generated_car_images` / `generated_backgrounds`. Failures are logged but do not break the response.
 4. **Composite editing** — `CompositeEditor`, `TextLayerEditor`, `BackgroundPresets` etc. let the user position artwork + text on the t-shirt. The hook `useCompositeCanvas` rasterizes the layers; `lib/customizer/persistArtworkToSupabase.ts` and `persistCustomBackground.ts` save the final assets. Live Mockup (`MockupPreview`) overlays the design on a blank garment; the Preview modal opens a larger view.
 5. **Cart & checkout** — `useCart` (a hook backed by `CartProvider`) holds items; `POST /api/checkout` builds a Stripe Checkout Session via `lib/stripe/helpers.ts#createCheckoutSession`, attaching the artwork URLs (front/back) in metadata.
