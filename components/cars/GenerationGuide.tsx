@@ -39,11 +39,21 @@ const civicExamples = new Map([
   ["Eleventh", ["sedan", "Light blue Civic sedan against a Retrowave sunset"]],
 ]);
 
+const camaroExamples = new Map([
+  ["First generation", ["first", "Blue Camaro with a black roof in front of the US flag"]],
+  ["Second generation", ["second", "Yellow Camaro beside the beach in Miami"]],
+  ["Third generation", ["third", "Red Camaro against a Retrowave sunset and palm trees"]],
+  ["Fourth generation", ["fourth", "White Camaro under the lights of Las Vegas"]],
+  ["Fifth generation", ["fifth", "Black Camaro with white stripes against the New York skyline"]],
+  ["Sixth generation", ["sixth", "Blue Camaro with a white Chevrolet bowtie in the upper left corner"]],
+]);
+
 const guides = new Map([
   ["ford-mustang", { prefix: "mustang", examples: mustangExamples }],
   ["bmw-3-series", { prefix: "bmw", examples: bmwExamples }],
   ["chevrolet-corvette", { prefix: "corvette", examples: corvetteExamples }],
   ["honda-civic", { prefix: "civic", examples: civicExamples }],
+  ["chevrolet-camaro", { prefix: "camaro", examples: camaroExamples }],
 ]);
 
 export function hasGenerationGuide(slug: string) {
